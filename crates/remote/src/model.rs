@@ -63,6 +63,10 @@ pub struct Snapshot {
     pub audience_qr: String,
     pub qa_open: bool,
     pub reactions_on: bool,
+    /// Khán giả được xem mọi slide (không chỉ tới slide đã chiếu).
+    pub share_all: bool,
+    /// Khán giả được tải bộ slide (file do app đặt qua `RemoteServer::set_download`).
+    pub download: bool,
     pub qa_list: Vec<Question>,
     /// Biểu mẫu đang chạy (bản đầy đủ cho diễn giả; khán giả nhận bản lọc).
     pub form: Option<FormRun>,
@@ -87,6 +91,8 @@ impl Default for Snapshot {
             audience_qr: "hidden".into(),
             qa_open: true,
             reactions_on: true,
+            share_all: false,
+            download: false,
             qa_list: Vec::new(),
             form: None,
             total: 0,

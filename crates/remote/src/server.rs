@@ -141,6 +141,8 @@ enum Bus {
 struct St {
     snapshot: Snapshot,
     deck: Option<Arc<RemoteDeck>>,
+    /// File khán giả tải về (`/watch/download`), do app tạo.
+    download: Option<(PathBuf, String)>,
     rev: u64,
     draw_seq: u64,
     draw_log: VecDeque<(u64, Value)>,
@@ -206,7 +208,7 @@ impl Inner {
     }
     fn audience_value(&self, st: &St) -> Value {
         let s = self.effective(st);
-        audience_payload(st.rev, st.draw_seq, &s, st.deck.as_deref())
+        audience_payload(st.rev, st.draw_seq, &s, st.deck.as_deref(), st.download.is_some())
     }
     fn notify_counts(&self) {
         let mut st = self.st.lock().unwrap();
@@ -294,6 +296,7 @@ impl RemoteServer {
             st: Mutex::new(St {
                 snapshot: Snapshot::default(),
                 deck: None,
+                download: None,
                 rev: 1,
                 draw_seq: 0,
                 draw_log: VecDeque::new(),
@@ -331,7 +334,16 @@ impl RemoteServer {
 
     /// Bộ slide đang mở (None khi chưa mở). Gọi `broadcast` sau đó để điện thoại cập nhật.
     pub fn set_deck(&self, deck: Option<RemoteDeck>) {
-        self.inner.st.lock().unwrap().deck = deck.map(Arc::new);
+        let mut st = self.inner.st.lock().unwrap();
+        st.deck = deck.map(Arc::new);
+        st.download = None;
+    }
+
+    /// File cho khán giả tải (`/watch/download`) và tên gợi ý khi lưu; None để gỡ.
+    /// Chỉ tải được khi snapshot có `download = true`.
+    pub fn set_download(&self, file: Option<(PathBuf, String)>) {
+        self.inner.st.lock().unwrap().download = file;
+        self.inner.broadcast(None);
     }
 
     /// Phát trạng thái mới cho mọi điện thoại (SSE + long-poll). `qaList`/`poll` lấy từ
@@ -626,6 +638,19 @@ async fn handle(
         if get && (deck_match.is_some() || p.starts_with("/watch/deck/")) {
             return serve_deck_file(&inner, p, deck_match).await;
         }
+        if get && p == "/watch/download" {
+            let (file, allowed) = { let st = inner.st.lock().unwrap(); (st.download.clone(), st.snapshot.download) };
+            let Some((path, name)) = file.filter(|_| allowed) else { return text(StatusCode::FORBIDDEN, "Diễn giả chưa cho tải bộ slide.") };
+            return match tokio::fs::File::open(&path).await {
+                Ok(f) => {
+                    let mut r = resp(StatusCode::OK, "text/html; charset=utf-8", Body::from_stream(tokio_util::io::ReaderStream::new(f)));
+                    let enc = percent_encoding::utf8_percent_encode(&name, percent_encoding::NON_ALPHANUMERIC).to_string();
+                    if let Ok(v) = format!("attachment; filename=\"slides.html\"; filename*=UTF-8''{enc}").parse() { r.headers_mut().insert(axum::http::header::CONTENT_DISPOSITION, v); }
+                    r
+                }
+                Err(_) => empty(StatusCode::NOT_FOUND),
+            };
+        }
         if post && p == "/watch/react" {
             let ip = client_ip(&headers, addr);
             {
@@ -761,7 +786,8 @@ async fn serve_deck_file(inner: &Inner, p: &str, deck_match: Option<(&str, &str,
     };
     let (deck, max_r) = {
         let st = inner.st.lock().unwrap();
-        (st.deck.clone(), st.snapshot.index.max(st.snapshot.max_reached))
+        let all = if st.snapshot.share_all { usize::MAX } else { 0 };
+        (st.deck.clone(), st.snapshot.index.max(st.snapshot.max_reached).max(all))
     };
     let Some(d) = deck.filter(|d| d.id.is_empty() || d.id == deck_id) else {
         return resp(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Deck not found");

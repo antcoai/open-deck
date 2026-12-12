@@ -304,6 +304,12 @@ pub enum Msg {
     FormExport(Option<PathBuf>, bool),
     /// ẩn / hiện một từ của đám mây (câu, khoá từ)
     FormHideWord(usize, String),
+    /// cho khán giả xem toàn bộ slide
+    ShareAll,
+    /// cho khán giả tải bộ slide
+    AllowDownload,
+    /// file tải về đã tạo xong (đường dẫn hoặc lỗi)
+    DownloadReady(Result<PathBuf, String>),
 }
 
 /// Hỏi hệ số phóng và cỡ thật của cửa sổ rồi gửi `then`.
@@ -801,7 +807,8 @@ impl App {
     /// Trạng thái gửi cho điện thoại (snapshot() của main.js).
     pub fn snapshot(&self) -> remote::Snapshot {
         let mut s = remote::Snapshot { total: self.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0), audience_qr: self.remote.qr_mode.clone(),
-            qa_open: self.remote.qa_open, reactions_on: self.remote.reactions_on, index: self.idx, ..Default::default() };
+            qa_open: self.remote.qa_open, reactions_on: self.remote.reactions_on, index: self.idx,
+            share_all: self.remote.share_all, download: self.remote.allow_download, ..Default::default() };
         if let Some(sh) = &self.showing {
             let v = &sh.show;
             s.index = v.index;
@@ -1538,6 +1545,34 @@ impl App {
             Msg::FormOpen(id) => self.form_open_id(&id),
             Msg::FormExport(p, csv) => self.form_export(p, csv),
             Msg::FormHideWord(q, k) => self.form_hide_word(q, &k),
+            Msg::ShareAll => { self.remote.share_all = !self.remote.share_all; self.sync() }
+            Msg::AllowDownload => {
+                self.remote.allow_download = !self.remote.allow_download;
+                if !self.remote.allow_download || self.remote.download_busy { return self.sync() }
+                let Some(d) = self.deck.clone() else { return self.sync() };
+                // tạo bản HTML không ghi chú trong cache rồi giao cho máy chủ
+                self.remote.download_busy = true;
+                let out = self.dirs.cache.join("share").join(format!("{}.html", export::file_name(&d, export::Kind::Html).trim_end_matches(".html")));
+                let t = Task::perform(async move {
+                    tokio::task::spawn_blocking(move || {
+                        if let Some(p) = out.parent() { std::fs::create_dir_all(p).map_err(|e| e.to_string())? }
+                        export::html_public(&d, &out, &|| false).map_err(|e| e.to_string())?;
+                        Ok(out)
+                    }).await.map_err(|e| e.to_string())?
+                }, Msg::DownloadReady);
+                Task::batch([self.sync(), t])
+            }
+            Msg::DownloadReady(r) => {
+                self.remote.download_busy = false;
+                match r {
+                    Ok(p) => {
+                        let name = self.deck.as_ref().map(|d| format!("{}.html", d.title)).unwrap_or_else(|| "slides.html".into());
+                        if let Some(srv) = &self.remote.server { srv.set_download(Some((p, name))) }
+                    }
+                    Err(e) => { self.remote.allow_download = false; self.toast(format!("Không tạo được file tải về: {e}")) }
+                }
+                self.sync()
+            }
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
@@ -1611,7 +1646,7 @@ impl App {
                 self.remote.apply("qaSpotlight", &serde_json::json!(id));
                 self.remote.apply("formOpen", &serde_json::json!({"form": crate::formsctl::sample_form()}));
                 self.selftest_answers();
-                Task::batch([self.update(Msg::PPop(Some(PPop::Engage))), self.update(Msg::QrMode("card".into()))])
+                Task::batch([self.update(Msg::PPop(Some(PPop::Engage))), self.update(Msg::QrMode("card".into())), self.update(Msg::ShareAll), self.update(Msg::AllowDownload)])
             }
             1100 => { mark("engage"); Task::none() }
             1104 => self.update(Msg::EngageTab(crate::remotectl::ETab::Forms)),
@@ -1624,6 +1659,7 @@ impl App {
             1260 => { mark("ovtext"); Task::none() }
             1280 => self.update(Msg::AudCmd("formStage".into(), serde_json::json!({"q": 4}))),
             1320 => { mark("ovscale"); Task::none() }
+            1330 => { mark(&format!("dl {}", self.remote.info.audience_url.replacen("/watch?", "/watch/download?", 1))); Task::none() }
             1340 => { mark(&format!("phone {}", self.remote.info.audience_url)); Task::none() }
             1460 => self.update(Msg::PPop(Some(PPop::Timer))),
             1500 => { mark("timerpop"); Task::none() }

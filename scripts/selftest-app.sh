@@ -9,6 +9,10 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
   echo "$a $b $rest"
   # máy chủ QR: trang khán giả phải trả 200
   if [[ $a == MARK && $b == url && -n $rest ]]; then echo "HTTP $(curl -s -o /dev/null -w '%{http_code}' "$rest")"; fi
+  # khán giả tải bộ slide: phải 200 (bỏ ghi chú đã có test trong crate export, file nhúng base64)
+  if [[ $a == MARK && $b == dl && -n $rest ]]; then
+    curl -s -o "$OUT/dl.html" -w 'DL %{http_code} %{size_download}\n' "$rest"
+  fi
   # trang khán giả trên "điện thoại" (Chrome không giao diện, khung 390x844)
   if [[ $a == MARK && $b == phone && -n $rest ]] && command -v google-chrome >/dev/null; then
     # chạy nền, không đụng màn ảo (DISPLAY rỗng), để không chặn các bước chụp sau
