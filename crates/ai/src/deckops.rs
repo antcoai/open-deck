@@ -378,7 +378,17 @@ impl DeckOps for FileDeck {
     fn write_file(&self, abs: &Path, text: &str, touch: Touch) -> Result<(), String> {
         touch(abs);
         self.backup(abs);
-        std::fs::write(abs, text).map_err(|e| e.to_string())
+        std::fs::write(abs, text).map_err(|e| e.to_string())?;
+        // slide dùng hiệu ứng của gói thêm mà deck.css chưa có gói → nối gói vào
+        if abs.extension().is_some_and(|e| e == "html") && deck::fx::uses(text) {
+            let css = self.need()?.root.join("assets/deck.css");
+            if let Some(out) = std::fs::read_to_string(&css).ok().and_then(|c| deck::fx::with_pack(&c)) {
+                touch(&css);
+                self.backup(&css);
+                std::fs::write(&css, out).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
     }
     fn add_slides(&self, pos: usize, list: &[NewSlide], touch: Touch) -> Result<(), String> {
         let mut l = self.read_list()?;

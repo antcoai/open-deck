@@ -72,6 +72,7 @@ name = "ai"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "capture",
  "chrono",
  "deck",
  "futures-util",
@@ -79,11 +80,13 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "image",
  "libc",
  "markup5ever_rcdom",
  "pdf-extract",
  "rand 0.8.8",
  "regex",
+ "replica",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -1317,6 +1320,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 name = "deck"
 version = "0.0.0"
 dependencies = [
+ "regex",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

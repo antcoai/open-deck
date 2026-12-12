@@ -5,7 +5,13 @@ use image::{imageops, imageops::FilterType, DynamicImage, GenericImageView, Imag
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 
+pub use image::RgbImage as Image;
 pub type R<T> = Result<T, String>;
+
+/// Thu về bề ngang `w`, giữ tỉ lệ.
+pub fn fit_width(im: &RgbImage, w: u32) -> RgbImage {
+    imageops::resize(im, w, (w * im.height() / im.width().max(1)).max(1), FilterType::Triangle)
+}
 
 pub fn load(bytes: &[u8]) -> R<RgbImage> {
     image::load_from_memory(bytes).map(|i| i.to_rgb8()).map_err(|e| format!("Không đọc được ảnh: {e}"))
@@ -338,14 +344,14 @@ pub fn compare_sheet(goc: &RgbImage, ban: &RgbImage) -> RgbImage {
 }
 
 /// Cắt vùng (toạ độ khung 1920 rộng) khỏi ảnh gốc, giữ độ phân giải gốc.
-pub fn crop(bytes: &[u8], x: f64, y: f64, w: f64, h: f64) -> R<DynamicImage> {
+pub fn crop(bytes: &[u8], x: f64, y: f64, w: f64, h: f64) -> R<RgbImage> {
     let im = image::load_from_memory(bytes).map_err(|e| format!("Không đọc được ảnh: {e}"))?;
     let k = im.width() as f64 / 1920.0;
     let (cx, cy) = ((x * k).max(0.0) as u32, (y * k).max(0.0) as u32);
     if cx >= im.width() || cy >= im.height() { return Err("Vùng cắt nằm ngoài ảnh.".into()) }
     let cw = ((w * k) as u32).min(im.width() - cx).max(1);
     let ch = ((h * k) as u32).min(im.height() - cy).max(1);
-    Ok(im.view(cx, cy, cw, ch).to_image().into())
+    Ok(DynamicImage::ImageRgba8(im.view(cx, cy, cw, ch).to_image()).to_rgb8())
 }
 
 pub fn png(img: &RgbImage) -> Vec<u8> {

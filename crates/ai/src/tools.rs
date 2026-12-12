@@ -15,6 +15,8 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex};
 
+mod clone_tools;
+
 /// Định nghĩa một công cụ (gửi cho MCP tools/list và Gemini functionDeclarations).
 #[derive(Debug, Clone, Serialize, serde::Deserialize, PartialEq)]
 pub struct ToolDef {
@@ -401,7 +403,10 @@ impl Tools {
                 let src = self.tx(|touch| self.ops.upload(&d.slides[0].file, &at.name, &bytes, touch))?;
                 Ok(text(format!("Dùng trong slide: <img src=\"{src}\" alt=\"\">")))
             }
-            _ => Err(format!("Không có công cụ {name}")),
+            _ => match self.clone_call(name, &a).await {
+                Some(r) => r,
+                None => Err(format!("Không có công cụ {name}")),
+            },
         }
     }
 

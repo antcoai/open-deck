@@ -4,13 +4,16 @@
 
 use super::logic::{esc, fmt_num, js_round, rgb_hex, sec2, to_fixed};
 
-pub const ANIMS: [(&str, &str); 11] = [("", "Không có"), ("up", "Trượt lên"), ("down", "Trượt xuống"), ("left", "Từ trái vào"), ("right", "Từ phải vào"), ("fade", "Hiện dần"),
-    ("zoom", "Phóng to"), ("pop", "Nảy ra"), ("blur", "Rõ dần"), ("rise", "Nhô lên 3D"), ("wipe", "Quét ngang")];
-pub const TRANS: [(&str, &str); 4] = [("", "Mờ dần (mặc định)"), ("slide", "Trượt sang"), ("zoom", "Phóng to"), ("none", "Không hiệu ứng")];
+pub const ANIMS: [(&str, &str); 19] = [("", "Không có"), ("up", "Trượt lên"), ("down", "Trượt xuống"), ("left", "Từ trái vào"), ("right", "Từ phải vào"), ("fade", "Hiện dần"),
+    ("zoom", "Phóng to"), ("pop", "Nảy ra"), ("blur", "Rõ dần"), ("rise", "Nhô lên 3D"), ("wipe", "Quét ngang"),
+    ("mask", "Hiện trong mặt nạ (tiêu đề)"), ("grow", "Mọc lên từ đáy (cột)"), ("growx", "Dài ra từ trái (thanh)"), ("flip", "Lật 3D"), ("tilt", "Nghiêng vào 3D"),
+    ("stamp", "Đóng dấu (con số)"), ("split", "Mở từ giữa (đường kẻ)"), ("slidein", "Trượt dài từ mép")];
+pub const TRANS: [(&str, &str); 7] = [("", "Mờ dần (mặc định)"), ("slide", "Trượt sang"), ("zoom", "Phóng to"), ("push", "Đẩy lên"), ("wipe", "Quét chéo"), ("iris", "Mở tròn"), ("none", "Không hiệu ứng")];
 pub const VARS: [&str; 14] = ["--navy", "--teal", "--teal-2", "--mint", "--mint-2", "--mint-soft", "--clay", "--gold", "--sky", "--plum", "--red", "--ink", "--muted", "--paper"];
 pub const EASES: [(&str, &str); 7] = [("", "Mặc định"), ("cubic-bezier(.2,.7,.2,1)", "Mượt, chậm dần"), ("ease-in-out", "Êm hai đầu"), ("linear", "Đều"),
     ("ease-in", "Nhanh dần"), ("cubic-bezier(.3,1.6,.5,1)", "Nảy nhẹ"), ("cubic-bezier(.68,-0.55,.27,1.55)", "Bật lò xo")];
-pub const LOOPS: [(&str, &str); 4] = [("kb", "Phóng chậm (ảnh nền)"), ("bob", "Nhấp nhô"), ("pulse", "Nhịp sáng"), ("spin-slow", "Xoay chậm")];
+pub const LOOPS: [(&str, &str); 7] = [("kb", "Phóng chậm (ảnh nền)"), ("bob", "Nhấp nhô"), ("pulse", "Nhịp sáng"), ("spin-slow", "Xoay chậm"),
+    ("m-float", "Trôi nhẹ"), ("m-shine", "Ánh sáng lướt"), ("m-orbit", "Xoay vòng rất chậm")];
 
 const ALIGN_BTNS: [(&str, &str, &str); 6] = [
     ("l", "Căn trái", "<path d=\"M4 3v18M8 7h10v4H8zM8 14h6v4H8z\"/>"),

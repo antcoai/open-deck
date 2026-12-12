@@ -494,5 +494,166 @@
    ],
    "additionalProperties": false
   }
+ },
+ {
+  "name": "clone_web",
+  "description": "Đọc một trang web công khai bằng trình duyệt ẩn. mode=layout: dựng luôn các slide sao y bố cục trang (mỗi màn 1080px thành 1 slide, đúng vị trí, màu, font Google gần nhất, ảnh tải về bộ), thêm vào bộ đang mở. mode=content: trả nội dung chính (markdown) và ảnh đã tải về bộ để viết slide trình bày nội dung. mode=style: trả màu, font của trang và ảnh chụp để áp phong cách bằng apply_style. Trả kèm ảnh chụp trang gốc.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "url": {
+     "type": "string",
+     "description": "link trang (http/https)"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "layout",
+      "content",
+      "style"
+     ],
+     "description": "layout | content | style"
+    },
+    "screens": {
+     "type": "integer",
+     "description": "số màn tối đa (1–8, mặc định 4)"
+    },
+    "after": {
+     "type": "integer",
+     "description": "layout: thêm sau slide số mấy (mặc định cuối bộ)"
+    },
+    "anim": {
+     "type": "boolean",
+     "description": "layout: thêm hiệu ứng xuất hiện theo thứ tự đọc"
+    }
+   },
+   "required": [
+    "url",
+    "mode"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "analyze_image",
+  "description": "Đo ảnh đính kèm (slide, poster, ảnh mẫu) để dựng lại: các khối x y w h theo khung 1920 rộng, màu chủ đạo, loại (chữ/icon, ảnh, khối màu, đường kẻ), bảng màu gợi ý nền/chữ/nhấn. Trả kèm ảnh đã đánh số từng khối.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "mã ảnh đính kèm"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "compare_slide",
+  "description": "So slide trong bộ với ảnh gốc đính kèm: điểm giống 0–100 (≥ 90 là sát), 3 ô lệch nhất, ảnh so sánh (trên: gốc | bản dựng; dưới: chồng 50% | khác biệt đỏ). Dùng lặp lại khi clone ảnh cho tới khi đủ sát.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "slide": {
+     "type": "integer",
+     "description": "số slide"
+    },
+    "id": {
+     "type": "string",
+     "description": "mã ảnh gốc đính kèm"
+    }
+   },
+   "required": [
+    "slide",
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "crop_image",
+  "description": "Cắt một vùng của ảnh đính kèm (toạ độ khung 1920 rộng, như analyze_image) thành ảnh trong bộ, trả đường dẫn cho <img src>. Dùng cho ảnh, logo, hình minh hoạ trong mẫu (ảnh tạm, nhắc người dùng thay).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "name": {
+     "type": "string",
+     "description": "tên file gợi ý"
+    }
+   },
+   "required": [
+    "id",
+    "x",
+    "y",
+    "w",
+    "h"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "apply_style",
+  "description": "Áp phong cách cho cả bộ: màu nền, chữ, nhấn (#rrggbb) và font Google cho tiêu đề/thân (tự tải về bộ, font không có trên Google Fonts thì đổi sang font gần nhất). Chạy lại thì thay phong cách cũ.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "bg": {
+     "type": "string",
+     "description": "nền slide"
+    },
+    "ink": {
+     "type": "string",
+     "description": "chữ chính"
+    },
+    "accent": {
+     "type": "string",
+     "description": "màu nhấn chính"
+    },
+    "accent2": {
+     "type": "string",
+     "description": "màu nhấn phụ"
+    },
+    "dark": {
+     "type": "string",
+     "description": "nền slide tối (bìa, chuyển phần)"
+    },
+    "heading_font": {
+     "type": "string",
+     "description": "tên font tiêu đề, vd Playfair Display"
+    },
+    "body_font": {
+     "type": "string",
+     "description": "tên font thân"
+    },
+    "radius": {
+     "type": "integer",
+     "description": "bo góc thẻ (px)"
+    }
+   },
+   "required": [
+    "bg",
+    "ink",
+    "accent"
+   ],
+   "additionalProperties": false
+  }
  }
 ]

@@ -56,7 +56,8 @@ mod tests {
     #[test]
     fn khuon_va_chuan() {
         assert!(SYSTEM.starts_with("Bạn là trợ lý làm slide ngay trong app HTML Presenter."));
-        assert!(SYSTEM.ends_with("bắt chước đúng cấu trúc slide sẵn có của bộ đó."));
+        assert!(SYSTEM.contains("bắt chước đúng cấu trúc slide sẵn có của bộ đó."));
+        assert!(SYSTEM.trim_end().ends_with("giữ cảm giác của mẫu (bo góc, mật độ, cách dùng màu nhấn)."));
         let s = standard();
         assert!(s.contains("# Slide mẫu: bìa\n<!") || s.contains("# Slide mẫu: bìa\n"));
         assert!(TEMPLATE.iter().any(|(p, _)| *p == "assets/fonts/bvp-1.woff2"));

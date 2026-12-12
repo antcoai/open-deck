@@ -15,7 +15,7 @@ use std::path::{Component as PC, Path, PathBuf};
 /// CSS chèn vào slide khi mở trong trình sửa (`?hpedit`).
 pub const EDIT_HEAD: &str = "<style data-hpedit>
 [data-a],[data-a] *,.bar-fill,.draw,[data-hp]{transition:none!important}
-.kb,.bob,.spin-slow,.pulse,.blob{animation-play-state:paused!important}
+.kb,.bob,.spin-slow,.pulse,.blob,.m-float,.m-orbit,.m-marquee,.m-shine::after{animation-play-state:paused!important}
 [contenteditable=true]{outline:none;cursor:text;caret-color:#d35230}
 aside.notes{display:none!important}
 </style>";
@@ -268,6 +268,13 @@ impl Editor {
         self.touch(abs);
         self.backup(abs)?;
         std::fs::write(abs, text)?;
+        // slide dùng hiệu ứng của gói thêm mà deck.css chưa có gói → nối gói vào
+        if abs.extension().is_some_and(|e| e == "html") && deck::fx::uses(text) {
+            let css = self.deck.root.join("assets/deck.css");
+            if let Some(out) = std::fs::read_to_string(&css).ok().and_then(|c| deck::fx::with_pack(&c)) {
+                self.write(&css, &out)?;
+            }
+        }
         Ok(())
     }
 
