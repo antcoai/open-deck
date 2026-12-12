@@ -4286,6 +4286,7 @@ dependencies = [
  "iced",
  "open",
  "present",
+ "regex",
  "remote",
  "rfd",
  "serde_json",

@@ -288,3 +288,20 @@ async fn clone_anh_do_cat_va_ap_phong_cach() {
     let e = x.call("clone_web", json!({ "url": "http://127.0.0.1:8080/", "mode": "layout" })).await.unwrap_err();
     assert!(e.contains("công khai") || e.contains("Chrome"), "{e}");
 }
+
+/// Cần mạng và Chrome: cargo test -p ai --test tools clone_web_that -- --ignored
+#[tokio::test]
+#[ignore]
+async fn clone_web_that() {
+    let x = setup();
+    let r = x.call("clone_web", json!({ "url": "https://www.rust-lang.org", "mode": "layout", "screens": 2 })).await.unwrap();
+    assert!(r.contains("Đã thêm slide 6–7"), "{r}");
+    let html = std::fs::read_to_string(x.dir.join("slides").join(x.deck().slides[5].file.trim_start_matches("slides/"))).unwrap();
+    assert!(html.contains("assets/img/web-") && html.contains("Fira Sans"), "{}", &html[..html.len().min(2000)]);
+    assert!(x.dir.join("assets/fonts/google.css").exists());
+    let c = x.call("clone_web", json!({ "url": "https://www.rust-lang.org", "mode": "content" })).await.unwrap();
+    assert!(c.contains("Nội dung chính") && c.contains("Rust"), "{c}");
+    let s = x.call("clone_web", json!({ "url": "https://www.rust-lang.org", "mode": "style" })).await.unwrap();
+    assert!(s.contains("Gợi ý apply_style"), "{s}");
+    println!("{r}\n---\n{}\n---\n{s}", &c[..c.len().min(1500)]);
+}

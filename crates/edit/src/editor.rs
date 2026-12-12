@@ -15,7 +15,7 @@ use std::path::{Component as PC, Path, PathBuf};
 /// CSS chèn vào slide khi mở trong trình sửa (`?hpedit`).
 pub const EDIT_HEAD: &str = "<style data-hpedit>
 [data-a],[data-a] *,.bar-fill,.draw,[data-hp]{transition:none!important}
-.kb,.bob,.spin-slow,.pulse,.blob,.m-float,.m-orbit,.m-marquee,.m-shine::after{animation-play-state:paused!important}
+.kb,.bob,.spin-slow,.pulse,.blob{animation-play-state:paused!important}
 [contenteditable=true]{outline:none;cursor:text;caret-color:#d35230}
 aside.notes{display:none!important}
 </style>";

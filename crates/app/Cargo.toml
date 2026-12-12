@@ -19,6 +19,7 @@ edit = { path = "../edit" }
 ai = { path = "../ai" }
 gamma = { path = "../gamma" }
 base64 = "0.22"
+regex = "1"
 futures = "0.3"
 wry = "0.58"
 serde_json.workspace = true

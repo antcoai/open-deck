@@ -139,6 +139,8 @@ pub struct App {
     pub toast: Option<(String, Instant)>,
     pub ai_text: text_editor::Content,
     pub ai_files: Vec<PathBuf>,
+    /// kiểu tạo ở ô Tạo slide: clone ảnh / clone web / lấy phong cách / slide từ web (None = bình thường)
+    pub clone_mode: Option<crate::clonemode::CloneMode>,
     pub notes_size: f32,
     pub export: Option<ExportPanel>,
     pub remote: Remote,
@@ -205,6 +207,7 @@ pub enum Msg {
     AiAttach,
     AiAttached(Vec<PathBuf>),
     AiUnattach(usize),
+    CloneMode(Option<crate::clonemode::CloneMode>),
     AiGo,
     VideoOpen(PathBuf),
     VideoReveal(PathBuf),
@@ -369,7 +372,7 @@ impl App {
         let mut app = App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
-            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
+            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
@@ -1136,11 +1139,19 @@ impl App {
             }, Msg::AiAttached),
             Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
+            Msg::CloneMode(m) => { self.clone_mode = if self.clone_mode == m { None } else { m }; self.ai.home_err = None; Task::none() }
             Msg::AiGo if self.gm.selected => self.update(Msg::Gm(Gm::Generate)),
             Msg::AiGo => {
                 self.ai.home_err = None;
-                let t = self.ai_text.text();
+                let mut t = self.ai_text.text();
                 if t.trim().is_empty() && self.ai_files.is_empty() { return Task::none() }
+                if let Some(m) = self.clone_mode {
+                    match m.prompt(&t, &self.ai_files) {
+                        Ok(p) => t = p,
+                        Err(e) => { self.ai.home_err = Some(e); return Task::none() }
+                    }
+                }
+                self.clone_mode = None;
                 self.ai.files = self.ai_files.iter().filter_map(|p| {
                     let name = p.file_name()?.to_string_lossy().into_owned();
                     let b = std::fs::read(p).ok()?;
@@ -1636,7 +1647,10 @@ impl App {
         let mark = |s: &str| { use std::io::Write; println!("MARK {s}"); let _ = std::io::stdout().flush(); };
         // mốc in ra trước, bước kế tiếp chạy sau ~40 nhịp để kịp chụp màn hình
         match n {
+            // trang chủ chụp kèm hàng kiểu tạo, đang chọn "Clone trang web"
+            90 => { self.clone_mode = Some(crate::clonemode::CloneMode::Web); self.ai_text = text_editor::Content::with_text("https://www.rust-lang.org lấy 2 màn đầu"); Task::none() }
             120 => { mark("home"); Task::none() }
+            158 => { self.clone_mode = None; self.ai_text = text_editor::Content::new(); Task::none() }
             160 => self.update(Msg::Page(Page::Videos)),
             200 => { mark("videos"); Task::none() }
             240 => { let p = std::env::var("OPENDECK_SELFTEST").unwrap_or_default(); self.update(Msg::Open(p.into())) }

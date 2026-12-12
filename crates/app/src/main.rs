@@ -3,6 +3,7 @@
 
 mod aictl;
 mod app;
+mod clonemode;
 mod formsctl;
 mod jobs;
 mod layout;

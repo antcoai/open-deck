@@ -110,6 +110,13 @@ pub fn ink_pill(_t: &Theme, s: button::Status) -> button::Style {
         text_color: Color::WHITE, border: border::rounded(999), ..Default::default()
     }
 }
+/// Nút chọn kiểu bo tròn hẳn, viền mảnh (hàng "Clone ảnh · Clone trang web…").
+pub fn chip(_t: &Theme, s: button::Status) -> button::Style {
+    button::Style {
+        background: Some(Background::Color(if hovered(s) { HOV } else { Color::WHITE })),
+        text_color: INK, border: Border { color: LINE2, width: 1.0, radius: 999.0.into() }, ..Default::default()
+    }
+}
 /// Nút nhỏ có viền trên nền trắng ("Tải về", "Chỉnh sửa").
 pub fn small(_t: &Theme, s: button::Status) -> button::Style {
     button::Style {
