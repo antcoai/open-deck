@@ -45,6 +45,12 @@ pub struct Remote {
     /// Câu hỏi nhanh soạn ngay trong popup "Tương tác".
     pub quick: FormQuestion,
     pub quick_on: bool,
+    /// Khán giả được xem toàn bộ slide.
+    pub share_all: bool,
+    /// Khán giả được tải bộ slide (HTML không kèm ghi chú).
+    pub allow_download: bool,
+    /// Đang tạo file tải về.
+    pub download_busy: bool,
     pub last_sent: Option<Snapshot>,
     pub error: String,
     // ───── máy chủ phòng ─────
@@ -70,7 +76,7 @@ impl Remote {
         Remote {
             server: None, info: RemoteInfo::default(), audience: remote::AudienceState::shared(), tunnel, tunnel_status, tunnel_rx: rx,
             starting: false, tab: RTab::Audience, etab: ETab::Qa, qr_mode: "hidden".into(), qa_open: true, reactions_on: true,
-            custom_url: String::new(), quick: quick_blank(QType::Single), quick_on: false, last_sent: None, error: String::new(),
+            custom_url: String::new(), quick: quick_blank(QType::Single), quick_on: false, share_all: false, allow_download: false, download_busy: false, last_sent: None, error: String::new(),
             relay_url: String::new(), relay_token: String::new(), room: None, room_link: None, relay_host: None, relay_status: None,
             relay_tx: Arc::new(Mutex::new(relay_tx)), relay_rx, relay_busy: false, relay_err: String::new(),
         }

@@ -124,18 +124,33 @@ fn js(v: &serde_json::Value) -> String {
     serde_json::to_string(v).unwrap().replace('<', "\\u003c")
 }
 
-fn read(f: &Path) -> std::io::Result<Vec<u8>> {
+fn read(f: &Path, public: bool) -> std::io::Result<Vec<u8>> {
     let b = std::fs::read(f)?;
     let name = f.to_string_lossy();
     if Regex::new(r"(?i)\.(html?|m?js)$").unwrap().is_match(&name) {
         let s = String::from_utf8_lossy(&b);
-        return Ok(PATHNAME.replace_all(&s, "window.__hpPath").into_owned().into_bytes());
+        let s = PATHNAME.replace_all(&s, "window.__hpPath").into_owned();
+        // bản cho khán giả: bỏ hẳn ghi chú diễn giả
+        let s = if public && name.to_lowercase().contains(".htm") { strip_notes(&s) } else { s };
+        return Ok(s.into_bytes());
     }
     Ok(b)
 }
 
+/// Bỏ `<aside class="notes">…</aside>` khỏi một trang slide.
+pub fn strip_notes(html: &str) -> String {
+    static ASIDE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    ASIDE.get_or_init(|| Regex::new(r#"(?i)<aside\b[^>]*class\s*=\s*["'][^"']*\bnotes\b[^"']*["'][^>]*>[\s\S]*?</aside>"#).unwrap())
+        .replace_all(html, "").into_owned()
+}
+
 /// Ghi bộ slide thành một file HTML `out`.
-pub fn html(deck: &Deck, out: &Path, cancel: &dyn Fn() -> bool) -> std::io::Result<()> {
+pub fn html(deck: &Deck, out: &Path, cancel: &dyn Fn() -> bool) -> std::io::Result<()> { write_html(deck, out, cancel, false) }
+
+/// Như [`html`] nhưng không kèm ghi chú diễn giả (để gửi cho khán giả / đăng lên mạng).
+pub fn html_public(deck: &Deck, out: &Path, cancel: &dyn Fn() -> bool) -> std::io::Result<()> { write_html(deck, out, cancel, true) }
+
+fn write_html(deck: &Deck, out: &Path, cancel: &dyn Fn() -> bool, public: bool) -> std::io::Result<()> {
     let slides: Vec<String> = deck.slides.iter().map(|s| s.file.clone()).collect();
     let files = used(&deck.root, &slides);
     let mut w = std::io::BufWriter::new(std::fs::File::create(out)?);
@@ -161,7 +176,7 @@ nav button{{width:34px;height:34px;border:0;border-radius:9px;background:none;co
         let ty = file_type(p).unwrap_or("application/octet-stream");
         map.insert(p.clone(), serde_json::json!([i, ty]));
         // file slide hỏng/thiếu: như bản gốc, báo lỗi
-        let body = read(&deck.root.join(p))?;
+        let body = read(&deck.root.join(p), public)?;
         writeln!(w, "<script type=\"text/plain\" id=\"f{i}\">{}</script>", b64.encode(body))?;
     }
     let data = serde_json::json!({

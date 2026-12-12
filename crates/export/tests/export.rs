@@ -347,3 +347,24 @@ async fn pdf_and_pptx_from_chrome() {
         eprintln!("giữ lại {}", d.display());
     }
 }
+
+#[test]
+fn html_public_has_no_notes() {
+    let d = tmp("htmlpub");
+    std::fs::create_dir_all(d.join("slides")).unwrap();
+    std::fs::write(d.join("deck.json"), r#"{"title":"T","slides":["slides/a.html"]}"#).unwrap();
+    std::fs::write(d.join("slides/a.html"), r#"<html><body><h1>Chào</h1><aside class="notes">BÍ MẬT diễn giả</aside></body></html>"#).unwrap();
+    let dk = deck::load(&d).unwrap();
+    let decode = |p: &std::path::Path| {
+        let h = std::fs::read_to_string(p).unwrap();
+        let blob = regex::Regex::new(r#"<script type="text/plain" id="f\d+">([A-Za-z0-9+/=]*)</script>"#).unwrap();
+        blob.captures_iter(&h).map(|c| String::from_utf8_lossy(&base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &c[1]).unwrap()).into_owned()).collect::<String>()
+    };
+    let (a, b) = (d.join("a.html"), d.join("b.html"));
+    export::html(&dk, &a, &|| false).unwrap();
+    export::html_public(&dk, &b, &|| false).unwrap();
+    assert!(decode(&a).contains("BÍ MẬT"));
+    let pub_ = decode(&b);
+    assert!(!pub_.contains("BÍ MẬT") && pub_.contains("Chào"));
+    let _ = std::fs::remove_dir_all(d);
+}

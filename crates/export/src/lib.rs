@@ -8,7 +8,7 @@ mod pptx;
 mod zip;
 
 pub use capture::{Cancel, Capturer, SlideShot};
-pub use html::{html, used};
+pub use html::{html, html_public, strip_notes, used};
 pub use pdf::pdf;
 pub use pptx::{pptx, PptxSlide};
 pub use zip::{default_zip_path, export_zip};

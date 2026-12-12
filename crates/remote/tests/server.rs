@@ -346,3 +346,33 @@ async fn quiz_and_collect_routes() {
     assert!(s.contains("\"responders\":1"));
     while t.ev.try_recv().is_ok() {}
 }
+
+#[tokio::test]
+async fn share_all_and_download() {
+    let t = setup().await;
+    let k = t.code();
+    // chưa cho xem toàn bộ: slide 3 bị chặn, tên slide chưa chiếu bị ẩn, không tải được
+    assert_eq!(t.get(&format!("/watch/{k}/deck/d1/slides/03.html")).await.0, 403);
+    assert_eq!(t.get(&format!("/watch/download?k={k}")).await.0, 403);
+    let file = t._dir.path().join("pub.html");
+    std::fs::write(&file, "<html>bản công khai</html>").unwrap();
+    t.srv.set_download(Some((file, "Bộ thử.html".into())));
+    assert_eq!(t.get(&format!("/watch/download?k={k}")).await.0, 403); // có file nhưng diễn giả chưa bật
+    t.srv.broadcast(&Snapshot { total: 3, share_all: true, download: true, ..Default::default() });
+    let (code, body) = t.get(&format!("/watch/{k}/deck/d1/slides/03.html")).await;
+    assert_eq!(code, 200);
+    assert!(!body.contains("ghi chú bí mật"));
+    let (_, st) = t.get(&format!("/watch/state?k={k}")).await;
+    let st: Value = serde_json::from_str(&st).unwrap();
+    assert_eq!((st["state"]["maxReached"].as_u64(), st["state"]["shareAll"].as_bool(), st["state"]["download"].as_bool()), (Some(2), Some(true), Some(true)));
+    assert_eq!(st["deck"]["slides"][2]["title"], "Tiêu đề 3");
+    let r = t.c.get(format!("{}/watch/download?k={k}", t.base)).send().await.unwrap();
+    assert_eq!(r.status().as_u16(), 200);
+    assert!(r.headers()["content-disposition"].to_str().unwrap().contains("attachment"));
+    assert_eq!(r.text().await.unwrap(), "<html>bản công khai</html>");
+    // gỡ file: trạng thái báo không tải được nữa
+    t.srv.set_download(None);
+    let (_, st) = t.get(&format!("/watch/state?k={k}")).await;
+    assert_eq!(serde_json::from_str::<Value>(&st).unwrap()["state"]["download"], false);
+    t.srv.stop().await;
+}

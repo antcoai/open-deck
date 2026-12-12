@@ -104,6 +104,11 @@ pub fn engage_pop(a: &App) -> Column<'_, Msg> {
             seg_btn(format!("{}Nhận câu hỏi", if r.qa_open { "✓ " } else { "" }), r.qa_open, Some(Msg::AudCmd("qaToggle".into(), json!(null)))),
             seg_btn(format!("{}Cảm xúc bay", if r.reactions_on { "✓ " } else { "" }), r.reactions_on, Some(Msg::AudCmd("reactionsToggle".into(), json!(null)))),
         ].spacing(6));
+        c = c.push(row![
+            seg_btn(format!("{}Xem mọi slide", if r.share_all { "✓ " } else { "" }), r.share_all, Some(Msg::ShareAll)),
+            seg_btn(if r.download_busy { "Đang tạo file…".into() } else { format!("{}Cho tải slide", if r.allow_download { "✓ " } else { "" }) },
+                r.allow_download, (!r.download_busy).then_some(Msg::AllowDownload)),
+        ].spacing(6));
         c = c.push(wide("Xuất danh sách Q&A (.md)".into(), false, Some(Msg::QaExport)));
         if !a.engage.qa_prep.is_empty() {
             let mut prep = column![text(format!("💡 Gợi ý trả lời Q&A chuẩn bị trước ({})", a.engage.qa_prep.len())).size(12.5).font(SEMI).color(P_TXT)].spacing(6);

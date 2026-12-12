@@ -157,6 +157,7 @@ pub struct App {
     pub hover_strip: Option<usize>,
     pub engage: Engage,
     pub forms: crate::formsctl::FormsUi,
+    pub share: crate::sharectl::ShareUi,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -296,6 +297,8 @@ pub enum Msg {
     QaExport,
     /// sửa biểu mẫu (màn Sửa, thẻ Biểu mẫu)
     Forms(crate::formsctl::FEd),
+    /// hộp Chia sẻ (link xem trên máy chủ phòng)
+    Share(crate::sharectl::Sh),
     /// câu hỏi nhanh trong popup Tương tác
     Quick(crate::formsctl::QuickEd),
     /// mở biểu mẫu soạn sẵn theo id
@@ -306,6 +309,12 @@ pub enum Msg {
     FormHideWord(usize, String),
     /// màn "Dữ liệu" (kết quả đố vui, thu thập, khảo sát)
     Data(crate::formsctl::DEd),
+    /// cho khán giả xem toàn bộ slide
+    ShareAll,
+    /// cho khán giả tải bộ slide
+    AllowDownload,
+    /// file tải về đã tạo xong (đường dẫn hoặc lỗi)
+    DownloadReady(Result<PathBuf, String>),
 }
 
 /// Hỏi hệ số phóng và cỡ thật của cửa sổ rồi gửi `then`.
@@ -360,7 +369,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -390,7 +399,7 @@ impl App {
         self.videos = library::videos(&self.dirs.videos());
     }
 
-    fn save_prefs(&self) {
+    pub(crate) fn save_prefs(&self) {
         if let Err(e) = self.prefs.save(&self.dirs.data.join("prefs.json")) { eprintln!("Không lưu được thiết lập: {e}") }
     }
 
@@ -403,7 +412,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -803,7 +812,8 @@ impl App {
     /// Trạng thái gửi cho điện thoại (snapshot() của main.js).
     pub fn snapshot(&self) -> remote::Snapshot {
         let mut s = remote::Snapshot { total: self.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0), audience_qr: self.remote.qr_mode.clone(),
-            qa_open: self.remote.qa_open, reactions_on: self.remote.reactions_on, index: self.idx, ..Default::default() };
+            qa_open: self.remote.qa_open, reactions_on: self.remote.reactions_on, index: self.idx,
+            share_all: self.remote.share_all, download: self.remote.allow_download, ..Default::default() };
         if let Some(sh) = &self.showing {
             let v = &sh.show;
             s.index = v.index;
@@ -965,7 +975,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.ai.conn.open { return None }
+        if self.guide.is_some() || self.ai.conn.open || self.share.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -990,6 +1000,7 @@ impl App {
             return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
         }
         if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
+        if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
             if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
@@ -1537,11 +1548,40 @@ impl App {
                 }, |r| match r { Ok(()) => Msg::Ignore, Err(e) => Msg::Toast(format!("Không lưu được: {e}")) })
             }
             Msg::Forms(e) => self.forms_update(e),
+            Msg::Share(m) => self.share_update(m),
             Msg::Quick(e) => self.quick_update(e),
             Msg::FormOpen(id) => self.form_open_id(&id),
             Msg::FormExport(p, csv) => self.form_export(p, csv),
             Msg::FormHideWord(q, k) => self.form_hide_word(q, &k),
             Msg::Data(e) => self.data_update(e),
+            Msg::ShareAll => { self.remote.share_all = !self.remote.share_all; self.sync() }
+            Msg::AllowDownload => {
+                self.remote.allow_download = !self.remote.allow_download;
+                if !self.remote.allow_download || self.remote.download_busy { return self.sync() }
+                let Some(d) = self.deck.clone() else { return self.sync() };
+                // tạo bản HTML không ghi chú trong cache rồi giao cho máy chủ
+                self.remote.download_busy = true;
+                let out = self.dirs.cache.join("share").join(format!("{}.html", export::file_name(&d, export::Kind::Html).trim_end_matches(".html")));
+                let t = Task::perform(async move {
+                    tokio::task::spawn_blocking(move || {
+                        if let Some(p) = out.parent() { std::fs::create_dir_all(p).map_err(|e| e.to_string())? }
+                        export::html_public(&d, &out, &|| false).map_err(|e| e.to_string())?;
+                        Ok(out)
+                    }).await.map_err(|e| e.to_string())?
+                }, Msg::DownloadReady);
+                Task::batch([self.sync(), t])
+            }
+            Msg::DownloadReady(r) => {
+                self.remote.download_busy = false;
+                match r {
+                    Ok(p) => {
+                        let name = self.deck.as_ref().map(|d| format!("{}.html", d.title)).unwrap_or_else(|| "slides.html".into());
+                        if let Some(srv) = &self.remote.server { srv.set_download(Some((p, name))) }
+                    }
+                    Err(e) => { self.remote.allow_download = false; self.toast(format!("Không tạo được file tải về: {e}")) }
+                }
+                self.sync()
+            }
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
@@ -1615,7 +1655,7 @@ impl App {
                 self.remote.apply("qaSpotlight", &serde_json::json!(id));
                 self.remote.apply("formOpen", &serde_json::json!({"form": crate::formsctl::sample_form()}));
                 self.selftest_answers();
-                Task::batch([self.update(Msg::PPop(Some(PPop::Engage))), self.update(Msg::QrMode("card".into()))])
+                Task::batch([self.update(Msg::PPop(Some(PPop::Engage))), self.update(Msg::QrMode("card".into())), self.update(Msg::ShareAll), self.update(Msg::AllowDownload)])
             }
             1100 => { mark("engage"); Task::none() }
             1104 => self.update(Msg::EngageTab(crate::remotectl::ETab::Forms)),
@@ -1628,6 +1668,7 @@ impl App {
             1260 => { mark("ovtext"); Task::none() }
             1280 => self.update(Msg::AudCmd("formStage".into(), serde_json::json!({"q": 4}))),
             1320 => { mark("ovscale"); Task::none() }
+            1330 => { mark(&format!("dl {}", self.remote.info.audience_url.replacen("/watch?", "/watch/download?", 1))); Task::none() }
             1340 => { mark(&format!("phone {}", self.remote.info.audience_url)); Task::none() }
             // đố vui: phòng chờ → câu 1 → đáp án → bảng xếp hạng → quay số
             1560 => {
@@ -1683,18 +1724,29 @@ impl App {
             3260 => { mark("guide"); Task::none() }
             3300 => { self.guide = Some(5); Task::none() }
             3360 => { mark("guide2"); Task::none() }
-            3420 => Task::batch([self.update(Msg::Guide(Guide::Close)), self.update(Msg::Page(Page::Data))]),
-            3440 => {
+            // chia sẻ qua link (script chạy kèm opendeck-relay riêng nếu có)
+            3380 => Task::batch([self.update(Msg::Guide(Guide::Close)), self.update(Msg::Page(Page::Deck)), self.update(Msg::Share(crate::sharectl::Sh::Open))]),
+            3440 => { mark("sharenew"); Task::none() }
+            3460 => {
+                self.share.download = true;
+                self.update(Msg::Share(crate::sharectl::Sh::Create))
+            }
+            3560 => { mark(&format!("shareurl {}", self.share.info.as_ref().map(|i| i.url.clone()).unwrap_or_default())); Task::none() }
+            3660 => self.update(Msg::Share(crate::sharectl::Sh::Refresh)),
+            3740 => { mark(&format!("sharestats opens={}", self.share.info.as_ref().map(|i| i.stats.opens).unwrap_or(0))); mark("share"); Task::none() }
+            3780 => self.update(Msg::Share(crate::sharectl::Sh::Close)),
+            3800 => self.update(Msg::Page(Page::Data)),
+            3820 => {
                 let p = self.forms.data.runs.iter().find(|r| r.1.form.kind == deck::forms::FormKind::Quiz).map(|r| r.0.clone());
                 self.update(Msg::Data(crate::formsctl::DEd::Select(p)))
             }
-            3480 => { mark(&format!("datarows {}", self.forms.data.runs.len())); mark("data"); Task::none() }
-            3500 => {
+            3860 => { mark(&format!("datarows {}", self.forms.data.runs.len())); mark("data"); Task::none() }
+            3880 => {
                 let p = self.forms.data.runs.iter().find(|r| r.1.form.kind == deck::forms::FormKind::Collect).map(|r| r.0.clone());
                 self.update(Msg::Data(crate::formsctl::DEd::Select(p)))
             }
-            3540 => { mark("datacollect"); Task::none() }
-            3560 => self.update(Msg::CloseRequested(self.main)),
+            3920 => { mark("datacollect"); Task::none() }
+            3940 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }

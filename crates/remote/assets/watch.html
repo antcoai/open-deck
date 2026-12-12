@@ -20,6 +20,7 @@
   button{border:1px solid var(--line);background:var(--card);color:var(--txt);border-radius:10px;font:inherit;cursor:pointer;touch-action:manipulation}
   .nav button{height:30px;padding:0 10px;font-size:12.5px;font-weight:600}
   .nav button[disabled]{opacity:.35}
+  .nav .dl{display:inline-grid;place-items:center;height:30px;min-width:30px;padding:0 8px;border-radius:10px;border:1px solid var(--mint);color:#bff3e1;background:#123d33;text-decoration:none;font-size:14px;font-weight:700}
   .stageHost{position:relative;flex:1;min-height:0;background:#000;overflow:hidden}
   .stage{position:absolute;left:50%;top:50%;transform-origin:center center;background:#000;overflow:hidden}
   .stage iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#fff}
@@ -135,6 +136,7 @@
       <button id="bPrev">◀</button>
       <span id="pos">-/-</span>
       <button id="bNext">▶</button>
+      <a id="bDl" class="dl" href="#" download style="display:none" title="Tải bộ slide">⬇</a>
     </div>
   </header>
 
@@ -243,6 +245,9 @@
     const showIdx = reviewIdx != null ? reviewIdx : liveIdx;
 
     $('pos').textContent = (showIdx + 1) + '/' + deck.slides.length;
+    const dl = $('bDl');
+    dl.style.display = state.download ? 'inline-grid' : 'none';
+    if (state.download) { dl.href = 'watch/download?k=' + encodeURIComponent(k); dl.title = en ? 'Download slides' : 'Tải bộ slide'; }
     $('bPrev').disabled = showIdx <= 0;
     $('bNext').disabled = showIdx >= maxR;
     const lt = $('liveTag');

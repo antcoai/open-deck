@@ -38,8 +38,9 @@ pub(crate) fn presenter_payload(rev: u64, draw_seq: u64, s: &Snapshot, audience_
 }
 
 /// Khán giả: không có ghi chú, không có câu hỏi chưa chiếu, tên slide chưa tới bị ẩn.
-pub(crate) fn audience_payload(rev: u64, draw_seq: u64, s: &Snapshot, deck: Option<&RemoteDeck>) -> Value {
-    let max_r = s.max_reached;
+pub(crate) fn audience_payload(rev: u64, draw_seq: u64, s: &Snapshot, deck: Option<&RemoteDeck>, can_download: bool) -> Value {
+    // diễn giả cho xem toàn bộ: mọi slide coi như đã chiếu
+    let max_r = if s.share_all { deck.map(|d| d.slides.len().saturating_sub(1)).unwrap_or(s.max_reached).max(s.max_reached) } else { s.max_reached };
     let qa: Vec<Value> = s.qa_list.iter().filter(|q| q.spotlight)
         .map(|q| json!({ "id": q.id, "author": q.author, "text": q.text, "spotlight": true }))
         .collect();
@@ -56,6 +57,8 @@ pub(crate) fn audience_payload(rev: u64, draw_seq: u64, s: &Snapshot, deck: Opti
             "showing": s.showing,
             "qaOpen": s.qa_open,
             "reactionsOn": s.reactions_on,
+            "shareAll": s.share_all,
+            "download": s.download && can_download,
             "lang": if s.lang.is_empty() { "vi" } else { s.lang.as_str() },
             "qaList": qa,
             "form": form,
