@@ -1,0 +1,20 @@
+[package]
+name = "replica"
+version = "0.0.0"
+edition.workspace = true
+
+[dependencies]
+capture = { path = "../capture" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "fs"] }
+regex = "1"
+url = "2"
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+deck = { path = "../deck" }

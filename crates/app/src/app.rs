@@ -413,7 +413,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -976,7 +976,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.ai.conn.open || self.share.open || self.cloud.panel { return None }
+        if self.guide.is_some() || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1002,6 +1002,7 @@ impl App {
         }
         if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
+        if name == "Escape" && self.cloud.login.is_some() { return self.update(Msg::Cloud(crate::cloudctl::Cl::LoginClose)) }
         if name == "Escape" && self.cloud.panel { return self.update(Msg::Cloud(crate::cloudctl::Cl::PanelClose)) }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
@@ -1721,17 +1722,21 @@ impl App {
             3180 => { mark(&format!("sharestats opens={}", self.share.info.as_ref().map(|i| i.stats.opens).unwrap_or(0))); mark("share"); Task::none() }
             3220 => self.update(Msg::Share(crate::sharectl::Sh::Close)),
             // workspace đám mây (cùng máy chủ): đăng ký → đưa lên → bình luận → lưu v2 → xung đột → tải bản mới
+            3224 => { self.cloud.email = "selftest@opendeck.vn".into(); self.update(Msg::Cloud(crate::cloudctl::Cl::LoginOpen(crate::cloudctl::After::Share))) }
+            3236 => { mark("sharelogin"); Task::none() }
             3240 => self.update(Msg::Page(Page::Cloud)),
+            3280 => self.update(Msg::Cloud(crate::cloudctl::Cl::LoginClose)),
             3300 => { mark("cloudlogin"); Task::none() }
-            3320 => {
+            3310 => {
                 use crate::cloudctl::Cl;
                 self.cloud.server = self.prefs.relay_url();
-                self.cloud.signup = true;
                 self.cloud.name = "Người tự kiểm tra".into();
                 self.cloud.email = "selftest@opendeck.vn".into();
                 self.cloud.pass = "selftest-mk1".into();
-                self.update(Msg::Cloud(Cl::Login))
+                self.update(Msg::Cloud(Cl::Signup(true)))
             }
+            3360 => { mark("cloudpopup"); Task::none() }
+            3380 => self.update(Msg::Cloud(crate::cloudctl::Cl::Login)),
             3420 => { mark("cloudhome"); Task::none() }
             3440 => Task::batch([self.update(Msg::Page(Page::Deck)), self.update(Msg::Cloud(crate::cloudctl::Cl::PanelOpen))]),
             3500 => { mark("cloudup"); Task::none() }

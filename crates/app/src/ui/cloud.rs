@@ -36,31 +36,112 @@ fn folder_opts(a: &App, with_all: bool, editable_only: bool) -> Vec<FolderPick> 
     v
 }
 
-/// Hộp đăng nhập / tạo tài khoản.
-fn login(a: &App) -> Element<'_, Msg> {
+fn host(server: &str) -> String {
+    let s = server.trim().trim_end_matches('/');
+    s.strip_prefix("https://").or_else(|| s.strip_prefix("http://")).unwrap_or(s).to_string()
+}
+
+fn link<'a>(t: &'a str, m: Msg) -> Element<'a, Msg> {
+    button(text(t).size(13.5).font(SEMI).color(BLUE)).padding([2, 2]).style(|_, _| button::Style::default()).on_press(m).into()
+}
+
+fn field_label<'a>(t: &'a str) -> Element<'a, Msg> { text(t).size(12.5).font(SEMI).color(INK).into() }
+
+fn big_input<'a>(ph: &'a str, v: &'a str, f: fn(String) -> Cl) -> iced::widget::TextInput<'a, Msg> {
+    text_input(ph, v).on_input(move |s| Msg::Cloud(f(s))).on_submit(Msg::Cloud(Cl::Login)).padding([11, 14]).size(14.5).style(input)
+}
+
+/// Nút chính rộng hết thẻ.
+fn wide<'a>(t: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
+    let w = button(container(text(t).size(14.5).font(SEMI).color(Color::WHITE)).center_x(Length::Fill)).padding([12, 16]).width(Length::Fill).style(|_, s| {
+        let bg = match s { button::Status::Hovered => rgb(0x34373c), button::Status::Disabled => rgb(0x8b8e94), _ => INK };
+        button::Style { background: Some(bg.into()), text_color: Color::WHITE, border: iced::Border { radius: 11.0.into(), ..Default::default() }, ..Default::default() }
+    });
+    match m { Some(m) => w.on_press(m).into(), None => w.into() }
+}
+
+/// Popup đăng nhập / tạo tài khoản workspace.
+pub fn login_layer(a: &App) -> Option<Element<'_, Msg>> {
     let c = &a.cloud;
+    let after = c.login?;
     let busy = c.busy.is_some();
-    let field = |ph: &'static str, v: &str, f: fn(String) -> Cl| text_input(ph, v).on_input(move |s| Msg::Cloud(f(s))).on_submit(Msg::Cloud(Cl::Login)).padding([10, 12]).size(14).style(input);
-    let mut col = column![
-        text(if c.signup { "Tạo tài khoản workspace" } else { "Đăng nhập workspace" }).size(22).font(BOLD).color(INK),
-        text("Bộ slide chung của nhóm, lưu trên máy chủ OpenDeck: mở ở máy nào cũng được, có lịch sử phiên bản và bình luận.").size(13.5).color(MUTED),
-        label("MÁY CHỦ"), field("https://slide.congty.vn", &c.server, Cl::Server),
-    ].spacing(8);
-    if c.signup { col = col.push(label("TÊN HIỂN THỊ")).push(field("Nguyễn Văn An", &c.name, Cl::Name)) }
-    col = col.push(label("EMAIL")).push(field("ban@congty.vn", &c.email, Cl::Email))
-        .push(label("MẬT KHẨU")).push(field("Ít nhất 8 ký tự", &c.pass, Cl::Pass).secure(true));
-    if c.signup {
-        col = col.push(label("MÃ MỜI")).push(field("Dán mã trong link mời (người đầu tiên thì bỏ trống)", &c.invite, Cl::Invite));
-    }
-    if let Some(e) = &c.err { col = col.push(note(e.clone(), RED_T, rgb(0xfdecea))) }
-    col = col.push(Space::new().height(4))
-        .push(row![
-            b(if c.signup { "Tạo tài khoản" } else { "Đăng nhập" }, true, (!busy).then_some(Msg::Cloud(Cl::Login))),
-            text(c.busy.unwrap_or("")).size(13).color(MUTED),
-            Space::new().width(Length::Fill),
-            button(text(if c.signup { "Đã có tài khoản? Đăng nhập" } else { "Có link mời? Tạo tài khoản" }).size(13).color(BLUE)).padding([4, 2]).style(|_, _| button::Style::default()).on_press(Msg::Cloud(Cl::Signup(!c.signup))),
-        ].spacing(10).align_y(Alignment::Center));
-    container(sbox(col)).max_width(520).into()
+    let (title, sub) = match (c.signup, after) {
+        (true, _) => ("Tạo tài khoản", "Dùng link mời của quản trị để vào workspace của nhóm."),
+        (false, crate::cloudctl::After::Share) => ("Đăng nhập để chia sẻ", "Link chia sẻ được lưu trên máy chủ của nhóm và gắn với tài khoản của bạn."),
+        (false, crate::cloudctl::After::Panel) => ("Đăng nhập để đồng bộ", "Lưu bộ slide lên máy chủ chung, mở ở máy khác, xem phiên bản và bình luận."),
+        _ => ("Đăng nhập OpenDeck", "Workspace chung của nhóm: bộ slide, phiên bản, bình luận và link chia sẻ."),
+    };
+    let logo = container(icon(super::icons::CLOUD, 24.0, Color::WHITE)).center(46).style(panel(INK, 13.0, None));
+    let head = row![logo, Space::new().width(Length::Fill),
+        button(text("×").size(22).color(MUTED)).padding([0, 8]).style(flat).on_press(Msg::Cloud(Cl::LoginClose))].align_y(Alignment::Start);
+    let server: Element<Msg> = if c.edit_server || c.server.trim().is_empty() {
+        column![field_label("Máy chủ"), big_input("https://slide.congty.vn", &c.server, Cl::Server)].spacing(6).into()
+    } else {
+        container(row![
+            container(Space::new()).width(8).height(8).style(panel(GREEN, 4.0, None)),
+            text("Máy chủ").size(12.5).color(MUTED),
+            text(host(&c.server)).size(13.5).font(SEMI).color(INK).width(Length::Fill),
+            link("Đổi", Msg::Cloud(Cl::EditServer)),
+        ].spacing(8).align_y(Alignment::Center)).padding([9, 12]).width(Length::Fill).style(panel(rgb(0xf6f7f9), 10.0, Some(LINE))).into()
+    };
+    let pass = row![
+        big_input("Ít nhất 8 ký tự", &c.pass, Cl::Pass).secure(!c.show_pass).width(Length::Fill),
+        button(text(if c.show_pass { "Ẩn" } else { "Hiện" }).size(13).color(MUTED)).padding([11, 12]).style(flat).on_press(Msg::Cloud(Cl::ShowPass)),
+    ].spacing(4).align_y(Alignment::Center);
+    let mut form = column![server].spacing(14);
+    if c.signup { form = form.push(column![field_label("Họ và tên"), big_input("Nguyễn Văn An", &c.name, Cl::Name)].spacing(6)) }
+    form = form.push(column![field_label("Email"), big_input("ban@congty.vn", &c.email, Cl::Email)].spacing(6))
+        .push(column![field_label("Mật khẩu"), pass].spacing(6));
+    if c.signup { form = form.push(column![field_label("Mã mời"), big_input("Phần sau “invite=” trong link mời", &c.invite, Cl::Invite),
+        text("Người đầu tiên trên máy chủ mới thì để trống: bạn sẽ là quản trị.").size(12).color(MUTED2)].spacing(6)) }
+    if let Some(e) = &c.err { form = form.push(note(e.clone(), RED_T, rgb(0xfdecea))) }
+    let go = if c.signup { if busy { "Đang tạo tài khoản…" } else { "Tạo tài khoản" } } else if busy { "Đang đăng nhập…" } else { "Đăng nhập" };
+    let ready = !busy && !c.server.trim().is_empty() && !c.email.trim().is_empty() && !c.pass.is_empty();
+    form = form.push(Space::new().height(2)).push(wide(go, ready.then_some(Msg::Cloud(Cl::Login))));
+    let switch = row![
+        text(if c.signup { "Đã có tài khoản?" } else { "Chưa có tài khoản?" }).size(13.5).color(MUTED),
+        link(if c.signup { "Đăng nhập" } else { "Tạo bằng link mời" }, Msg::Cloud(Cl::Signup(!c.signup))),
+    ].spacing(6).align_y(Alignment::Center);
+    let body = column![
+        head,
+        column![text(title).size(23).font(BOLD).color(INK), text(sub).size(13.5).color(MUTED)].spacing(6),
+        form,
+        container(Space::new()).width(Length::Fill).height(1).style(fill(LINE)),
+        container(switch).center_x(Length::Fill),
+        container(text("Mật khẩu được băm trên máy chủ, không lưu trên máy này. Phiên đăng nhập giữ 30 ngày.").size(11.5).color(MUTED2).align_x(Alignment::Center)).center_x(Length::Fill),
+    ].spacing(20);
+    let w = (a.size.width * 0.94).min(440.0);
+    let card = container(scrollable(container(body).padding([30, 32])).height(Length::Shrink)).width(w).max_height(a.size.height * 0.94).style(pop(Color::WHITE, Color::TRANSPARENT));
+    Some(iced::widget::stack![
+        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(Color::from_rgba8(15, 23, 42, 0.55)))).on_press(Msg::Ignore),
+        container(card).center(Length::Fill),
+    ].into())
+}
+
+/// Trang Đám mây khi chưa đăng nhập.
+fn hero(a: &App) -> Element<'_, Msg> {
+    let feat = |ic: &'static str, t: &'static str, d: &'static str| -> Element<'_, Msg> {
+        row![container(text(ic).size(17)).center(38).style(panel(rgb(0xf3f4f6), 10.0, None)),
+            column![text(t).size(14).font(SEMI).color(INK), text(d).size(12.5).color(MUTED)].spacing(2)].spacing(14).align_y(Alignment::Center).into()
+    };
+    let (s, _, _) = a.prefs.cloud();
+    let s = if s.is_empty() { a.prefs.relay_url() } else { s };
+    column![
+        container(icon(super::icons::CLOUD, 34.0, Color::WHITE)).center(68).style(panel(INK, 18.0, None)),
+        column![text("Workspace của nhóm").size(28).font(BOLD).color(INK),
+            text("Lưu bộ slide lên máy chủ chung để cả nhóm cùng mở, sửa, góp ý và chia sẻ link.").size(14.5).color(MUTED)].spacing(6),
+        column![
+            feat("☁", "Mở ở máy nào cũng được", "Bộ slide nằm trên máy chủ của nhóm, không cần gửi file qua lại."),
+            feat("⟲", "Lịch sử phiên bản", "Mỗi lần lưu là một phiên bản; xem lại, tải về hay khôi phục bản cũ."),
+            feat("💬", "Bình luận theo slide", "Đồng nghiệp góp ý ngay trên từng slide, đánh dấu xong khi đã sửa."),
+            feat("🔗", "Chia sẻ link xem", "Gửi link có mật khẩu, hạn dùng và thống kê lượt xem."),
+        ].spacing(14),
+        row![
+            container(b("Đăng nhập", true, Some(Msg::Cloud(Cl::LoginOpen(crate::cloudctl::After::Page))))).width(Length::Shrink),
+            b("Tạo tài khoản bằng link mời", false, Some(Msg::Cloud(Cl::Signup(true)))),
+        ].spacing(10),
+        text(if s.trim().is_empty() { "Cần địa chỉ máy chủ OpenDeck của nhóm (hỏi quản trị).".to_string() } else { format!("Máy chủ: {}", host(&s)) }).size(12.5).color(MUTED2),
+    ].spacing(26).max_width(560).into()
 }
 
 fn deck_row<'a>(a: &'a App, d: &'a remote::cloud::CloudDeck) -> Element<'a, Msg> {
@@ -88,7 +169,7 @@ fn deck_row<'a>(a: &'a App, d: &'a remote::cloud::CloudDeck) -> Element<'a, Msg>
 pub fn page(a: &App) -> Element<'_, Msg> {
     let c = &a.cloud;
     let logged = a.cloud_client().is_some();
-    let inner: Element<Msg> = if !logged { login(a) } else {
+    let inner: Element<Msg> = if !logged { hero(a) } else {
         let user = c.user.as_ref();
         let (server, _, _) = a.prefs.cloud();
         let head = row![
@@ -170,7 +251,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let mut body = column![top].spacing(14);
     if let Some(e) = &c.err { body = body.push(note(e.clone(), RED_T, rgb(0xfdecea))) }
     if a.cloud_client().is_none() {
-        body = body.push(login(a));
+        body = body.push(text("Cần đăng nhập để đồng bộ.").size(13.5).color(MUTED));
     } else if let Some(r) = &r {
         // người khác đang mở
         if !c.others.is_empty() {

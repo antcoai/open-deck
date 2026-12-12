@@ -127,14 +127,17 @@ impl Relay {
     fn publisher(&self, h: &HeaderMap) -> Option<String> {
         if self.is_admin(h) { return Some(String::new()) }
         let b = bearer(h)?;
-        self.rooms.lock().unwrap().values().any(|r| r.key == b).then_some(b)
+        if self.rooms.lock().unwrap().values().any(|r| r.key == b) { return Some(b) }
+        // tài khoản workspace đang đăng nhập
+        self.me(h, false).ok().map(|m| format!("ws:{}", m.user.id))
     }
 
     /// Quản trị, người đăng (khoá phòng) hoặc khoá sửa của bản đăng.
     fn share_auth(&self, h: &HeaderMap, id: &str) -> Result<Share, Response> {
         let Some(s) = self.shares.map.lock().unwrap().get(id).cloned() else { return Err(err(StatusCode::NOT_FOUND, "Không có bản chia sẻ này.")) };
         let b = bearer(h).unwrap_or_default();
-        if self.is_admin(h) || (!b.is_empty() && (b == s.key || b == s.owner)) { Ok(s) } else { Err(err(StatusCode::UNAUTHORIZED, "Sai khoá chia sẻ.")) }
+        let ws_owner = s.owner.strip_prefix("ws:").is_some_and(|u| self.me(h, false).is_ok_and(|m| m.user.id == u));
+        if self.is_admin(h) || ws_owner || (!b.is_empty() && (b == s.key || b == s.owner)) { Ok(s) } else { Err(err(StatusCode::UNAUTHORIZED, "Sai khoá chia sẻ.")) }
     }
 
     fn share_view(&self, s: &Share, h: &HeaderMap, with_key: bool) -> Value {

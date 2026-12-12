@@ -12,8 +12,17 @@ use std::time::{Duration, Instant};
 /// Gửi "đang mở" bao lâu một lần.
 const PRESENCE_EVERY: Duration = Duration::from_secs(30);
 
+/// Việc làm tiếp sau khi đăng nhập xong.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum After { Page, Panel, Share }
+
 #[derive(Debug, Clone)]
 pub enum Cl {
+    /// mở popup đăng nhập
+    LoginOpen(After),
+    LoginClose,
+    ShowPass,
+    EditServer,
     Server(String),
     Email(String),
     Pass(String),
@@ -66,6 +75,10 @@ pub struct CloudUi {
     pub name: String,
     pub invite: String,
     pub signup: bool,
+    /// popup đăng nhập đang mở (và việc làm tiếp)
+    pub login: Option<After>,
+    pub show_pass: bool,
+    pub edit_server: bool,
     pub busy: Option<&'static str>,
     pub err: Option<String>,
     pub user: Option<WsUser>,
@@ -145,7 +158,9 @@ impl App {
             self.prefs.set_cloud(&s, &em, "");
             self.save_prefs();
             self.cloud.user = None;
-            self.cloud.err = Some(m.clone());
+            self.cloud.panel = false;
+            self.cloud.login = Some(After::Page);
+            self.cloud.err = Some(format!("{m} Hãy đăng nhập lại."));
             return;
         }
         self.cloud.err = Some(msg_of(e));
@@ -234,12 +249,30 @@ impl App {
 
     pub fn cloud_update(&mut self, m: Cl) -> Task<Msg> {
         match m {
+            Cl::LoginOpen(after) => {
+                self.menu = None;
+                let (s, em, _) = self.prefs.cloud();
+                if self.cloud.server.trim().is_empty() { self.cloud.server = if s.is_empty() { self.prefs.relay_url() } else { s } }
+                if self.cloud.email.is_empty() { self.cloud.email = em }
+                self.cloud.edit_server = self.cloud.server.trim().is_empty();
+                self.cloud.login = Some(after);
+                self.cloud.err = None;
+                self.sync()
+            }
+            Cl::LoginClose => { self.cloud.login = None; self.cloud.busy = None; self.cloud.err = None; self.sync() }
+            Cl::ShowPass => { self.cloud.show_pass = !self.cloud.show_pass; Task::none() }
+            Cl::EditServer => { self.cloud.edit_server = !self.cloud.edit_server; Task::none() }
             Cl::Server(s) => { self.cloud.server = s; Task::none() }
             Cl::Email(s) => { self.cloud.email = s; Task::none() }
             Cl::Pass(s) => { self.cloud.pass = s; Task::none() }
             Cl::Name(s) => { self.cloud.name = s; Task::none() }
             Cl::Invite(s) => { self.cloud.invite = s; Task::none() }
-            Cl::Signup(b) => { self.cloud.signup = b; self.cloud.err = None; Task::none() }
+            Cl::Signup(b) => {
+                self.cloud.signup = b;
+                self.cloud.err = None;
+                if self.cloud.login.is_none() { return self.cloud_update(Cl::LoginOpen(After::Page)) }
+                Task::none()
+            }
             Cl::Login => {
                 let (server, email, pass) = (self.cloud.server.trim().to_string(), self.cloud.email.trim().to_string(), self.cloud.pass.clone());
                 if server.is_empty() || email.is_empty() || pass.is_empty() { self.cloud.err = Some("Nhập địa chỉ máy chủ, email và mật khẩu.".into()); return Task::none() }
@@ -262,7 +295,14 @@ impl App {
                         self.toast(format!("Đã đăng nhập: {}", user.name));
                         self.cloud.user = Some(user);
                         self.cloud.pres_at = None;
-                        self.cloud_list()
+                        self.cloud.show_pass = false;
+                        let after = self.cloud.login.take();
+                        let next = match after {
+                            Some(After::Panel) => self.cloud_update(Cl::PanelOpen),
+                            Some(After::Share) => self.share_update(crate::sharectl::Sh::Open),
+                            _ => Task::none(),
+                        };
+                        Task::batch([self.cloud_list(), next, self.sync()])
                     }
                     Err(e) => { self.cloud.err = Some(e); Task::none() }
                 }
@@ -319,6 +359,7 @@ impl App {
             }
             Cl::PanelOpen => {
                 self.menu = None;
+                if self.cloud_client().is_none() { return self.cloud_update(Cl::LoginOpen(After::Panel)) }
                 self.cloud.panel = true;
                 self.cloud.err = None;
                 let (s, em, _) = self.prefs.cloud();

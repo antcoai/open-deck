@@ -41,6 +41,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(c) = connect::layer(a) { st = st.push(c); }
     if let Some(c) = share::layer(a) { st = st.push(c); }
     if let Some(c) = cloud::layer(a) { st = st.push(c); }
+    if let Some(c) = cloud::login_layer(a) { st = st.push(c); }
     if let Some(g) = guide::layer(a) { st = st.push(g); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
     resize_edges(st.into())

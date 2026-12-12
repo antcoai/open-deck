@@ -165,13 +165,22 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     ].spacing(16);
     let mut body = column![top].spacing(14);
     if let Some(e) = &s.err { body = body.push(note(e.clone(), RED_T, rgb(0xfdecea))) }
-    let need_server = a.prefs.relay_url().trim().is_empty() || (a.prefs.relay_token().trim().is_empty() && a.prefs.relay_room().is_none());
+    let need_server = a.share_cred().is_none();
     match (&s.info, has_ref) {
         (Some(i), _) => body = body.push(linked(a, i)),
         (None, true) => body = body.push(card(text(if s.busy.is_some() { "Đang tải thông tin link…" } else { "Không đọc được link đã tạo. Kiểm tra máy chủ rồi bấm Làm mới." }).size(13.5).color(MUTED))),
         (None, false) => {
-            if need_server { body = body.push(server_box(a)) }
-            body = body.push(fresh(a));
+            if need_server {
+                body = body.push(card(row![
+                    column![text("Đăng nhập để tạo link").size(14.5).font(SEMI).color(INK),
+                        text("Link chia sẻ nằm trên máy chủ OpenDeck của nhóm và gắn với tài khoản của bạn.").size(12.5).color(MUTED)].spacing(2).width(Length::Fill),
+                    b("Đăng nhập", true, Some(Msg::Cloud(crate::cloudctl::Cl::LoginOpen(crate::cloudctl::After::Share)))),
+                ].spacing(12).align_y(Alignment::Center)));
+                body = body.push(button(text(if s.advanced { "Ẩn tuỳ chọn nâng cao" } else { "Nâng cao: dùng token quản trị máy chủ" }).size(12.5).color(MUTED)).padding([2, 2]).style(|_, _| button::Style::default()).on_press(Msg::Share(Sh::Advanced)));
+                if s.advanced { body = body.push(server_box(a)) }
+            } else {
+                body = body.push(fresh(a));
+            }
         }
     }
     if s.info.is_none() && has_ref && s.busy.is_none() {

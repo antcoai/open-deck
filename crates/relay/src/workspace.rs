@@ -220,7 +220,7 @@ impl Relay {
     }
 
     /// Đọc phiên từ Bearer hoặc cookie. `write` = yêu cầu đổi dữ liệu (cookie phải kèm `X-OD`).
-    fn me(&self, h: &HeaderMap, write: bool) -> Result<Me, Response> {
+    pub(crate) fn me(&self, h: &HeaderMap, write: bool) -> Result<Me, Response> {
         let (tok, by_cookie) = match bearer(h) { Some(b) => (b, false), None => match cookie(h, "odws") { Some(c) => (c, true), None => return Err(err(StatusCode::UNAUTHORIZED, "Cần đăng nhập.")) } };
         if by_cookie && write && h.get("x-od").is_none() { return Err(err(StatusCode::FORBIDDEN, "Thiếu header X-OD.")) }
         let hash = sha_hex(&tok);

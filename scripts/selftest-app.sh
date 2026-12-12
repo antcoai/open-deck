@@ -45,7 +45,7 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
     DISPLAY= timeout 25 google-chrome --headless=new --disable-gpu --no-first-run --user-data-dir="$OUT/chrome" --hide-scrollbars \
       --window-size=390,844 --force-device-scale-factor=2 --timeout=3000 --screenshot="$OUT/phone.png" "$rest" >/dev/null 2>&1 &
   fi
-  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|sharenew|share|cloudlogin|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2)$ ]]; then
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|sharenew|share|sharelogin|cloudlogin|cloudpopup|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2)$ ]]; then
     ffmpeg -nostdin -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done
