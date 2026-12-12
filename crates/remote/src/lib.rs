@@ -39,6 +39,7 @@
 mod model;
 mod payload;
 pub mod relay;
+pub mod cloud;
 mod server;
 mod tunnel;
 pub mod results;
