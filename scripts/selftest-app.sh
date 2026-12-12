@@ -5,6 +5,16 @@
 set -uo pipefail
 BIN=$1 DECK=$2 OUT=$3; mkdir -p "$OUT/home/decks"
 cp -r "$DECK" "$OUT/home/decks/" 2>/dev/null
+# máy chủ phòng riêng cho bước chia sẻ (nếu đã build opendeck-relay cạnh app)
+RELAY_BIN=${RELAY_BIN:-$(dirname "$BIN")/opendeck-relay}
+if [[ -x $RELAY_BIN ]]; then
+  RPORT=$((20000 + RANDOM % 20000))
+  RELAY_ADDR=127.0.0.1:$RPORT RELAY_DATA="$OUT/relay" RELAY_ADMIN_TOKEN=selftest "$RELAY_BIN" 2>"$OUT/relay.txt" &
+  RELAY_PID=$!
+  trap 'kill $RELAY_PID 2>/dev/null' EXIT
+  mkdir -p "$OUT/home/data"
+  printf '{"relayUrl":"http://127.0.0.1:%s","relayToken":"selftest"}' "$RPORT" >"$OUT/home/data/prefs.json"
+fi
 OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" | while read -r a b rest; do
   echo "$a $b $rest"
   # máy chủ QR: trang khán giả phải trả 200
@@ -13,13 +23,20 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
   if [[ $a == MARK && $b == dl && -n $rest ]]; then
     curl -s -o "$OUT/dl.html" -w 'DL %{http_code} %{size_download}\n' "$rest"
   fi
+  # link chia sẻ: mở được, gửi vài lượt xem để app đọc thống kê
+  if [[ $a == MARK && $b == shareurl && -n $rest ]]; then
+    echo "SHARE $(curl -s -o /dev/null -w '%{http_code}' "$rest")"
+    for j in '{"v":"selftest01","open":1}' '{"v":"selftest02","open":1}' '{"v":"selftest01","s":0,"ms":42000}' '{"v":"selftest02","s":1,"ms":15000}'; do
+      curl -s -o /dev/null -H 'content-type: application/json' -d "$j" "$rest/beacon"
+    done
+  fi
   # trang khán giả trên "điện thoại" (Chrome không giao diện, khung 390x844)
   if [[ $a == MARK && $b == phone && -n $rest ]] && command -v google-chrome >/dev/null; then
     # chạy nền, không đụng màn ảo (DISPLAY rỗng), để không chặn các bước chụp sau
     DISPLAY= timeout 25 google-chrome --headless=new --disable-gpu --no-first-run --user-data-dir="$OUT/chrome" --hide-scrollbars \
       --window-size=390,844 --force-device-scale-factor=2 --timeout=3000 --screenshot="$OUT/phone.png" "$rest" >/dev/null 2>&1 &
   fi
-  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2)$ ]]; then
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|sharenew|share|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2)$ ]]; then
     ffmpeg -nostdin -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done

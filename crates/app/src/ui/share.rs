@@ -1,0 +1,186 @@
+//! Hộp "Chia sẻ": link xem cố định trên máy chủ phòng, quyền xem, QR, mã nhúng, thống kê.
+
+use super::style::*;
+use crate::app::{App, Msg};
+use crate::sharectl::{dur, Sh, Ttl};
+use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, svg, text, text_input, Column, Space};
+use iced::{Alignment, Border, Color, Element, Length};
+
+const RED_T: Color = rgb(0xb42318);
+const GREEN: Color = rgb(0x15803d);
+
+fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
+    let w = button(text(t).size(13.5).font(SEMI)).padding([9, 14]).style(move |_, s| {
+        let hov = matches!(s, button::Status::Hovered);
+        let dis = matches!(s, button::Status::Disabled);
+        let (bg, fg, line) = if pri { (if hov { rgb(0x34373c) } else { INK }, Color::WHITE, INK) } else { (if hov { rgb(0xf5f6f7) } else { Color::WHITE }, INK, LINE2) };
+        button::Style { background: Some(bg.into()), text_color: if dis { MUTED2 } else { fg }, border: Border { color: line, width: 1.0, radius: 9.0.into() }, ..Default::default() }
+    });
+    match m { Some(m) => w.on_press(m).into(), None => w.into() }
+}
+
+fn danger<'a>(t: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
+    let w = button(text(t).size(13.5).font(SEMI)).padding([9, 14]).style(|_, s| button::Style {
+        background: Some(if matches!(s, button::Status::Hovered) { rgb(0xfdecea) } else { Color::WHITE }.into()), text_color: RED_T,
+        border: Border { color: rgb(0xf3c1bb), width: 1.0, radius: 9.0.into() }, ..Default::default() });
+    match m { Some(m) => w.on_press(m).into(), None => w.into() }
+}
+
+fn label<'a>(t: &'a str) -> Element<'a, Msg> { text(t).size(12).font(BOLD).color(MUTED).into() }
+
+fn note<'a>(t: String, c: Color, bg: Color) -> Element<'a, Msg> {
+    container(text(t).size(13).color(c)).padding([9, 12]).width(Length::Fill).style(panel(bg, 9.0, None)).into()
+}
+
+fn card<'a>(e: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
+    container(e).padding(14).width(Length::Fill).style(panel(rgb(0xf7f8fa), 12.0, Some(LINE))).into()
+}
+
+/// Thiết lập máy chủ khi chưa có.
+fn server_box(a: &App) -> Element<'_, Msg> {
+    let s = &a.share;
+    card(column![
+        text("Máy chủ phòng").size(14).font(SEMI).color(INK),
+        text("Link chia sẻ nằm trên máy chủ phòng OpenDeck của bạn (opendeck-relay), mở được cả khi máy này tắt.").size(12.5).color(MUTED),
+        text_input("https://phong.congty.vn", &s.server).on_input(|v| Msg::Share(Sh::Server(v))).padding([9, 12]).size(13.5).style(input),
+        text_input("Token quản trị", &s.token).secure(true).on_input(|v| Msg::Share(Sh::Token(v))).on_submit(Msg::Share(Sh::SaveServer)).padding([9, 12]).size(13.5).style(input),
+        container(b("Lưu máy chủ", false, (!s.server.trim().is_empty() && !s.token.trim().is_empty()).then_some(Msg::Share(Sh::SaveServer)))).width(Length::Fill).align_x(Alignment::End),
+    ].spacing(8))
+}
+
+fn stats<'a>(a: &'a App, i: &'a remote::relay::ShareInfo) -> Element<'a, Msg> {
+    let st = &i.stats;
+    let num = |n: String, l: &'a str| column![text(n).size(22).font(BOLD).color(INK), text(l).size(12).color(MUTED)].spacing(0).width(Length::Fill);
+    let total: u64 = st.slide_ms.iter().sum();
+    let mut c = column![
+        row![label("THỐNG KÊ"), Space::new().width(Length::Fill),
+            button(text("Làm mới").size(12.5).color(rgb(0x1d4ed8))).padding([2, 4]).style(|_, _| button::Style::default()).on_press(Msg::Share(Sh::Refresh))].align_y(Alignment::Center),
+        row![num(st.opens.to_string(), "lượt mở"), num(st.visitors.to_string(), "người xem"), num(dur(total), "tổng thời gian xem")].spacing(10),
+    ].spacing(10);
+    let titles: Vec<String> = a.deck.as_ref().map(|d| d.slides.iter().map(|s| s.title.clone()).collect()).unwrap_or_default();
+    let max = st.slide_ms.iter().copied().max().unwrap_or(0).max(1);
+    if total > 0 {
+        let mut bars = Column::new().spacing(5);
+        for (k, ms) in st.slide_ms.iter().enumerate().filter(|(_, m)| **m > 0) {
+            let name = titles.get(k).filter(|t| !t.is_empty()).cloned().unwrap_or_else(|| format!("Slide {}", k + 1));
+            let w = (*ms as f32 / max as f32).max(0.02);
+            bars = bars.push(row![
+                text(format!("{}. {name}", k + 1)).size(12.5).color(INK).width(Length::FillPortion(5)),
+                container(row![
+                    container(Space::new()).width(Length::FillPortion((w * 1000.0) as u16)).height(8).style(panel(rgb(0x2563eb), 4.0, None)),
+                    Space::new().width(Length::FillPortion(((1.0 - w) * 1000.0).max(1.0) as u16)),
+                ]).width(Length::FillPortion(4)),
+                text(dur(*ms)).size(12).color(MUTED).width(96).align_x(Alignment::End),
+            ].spacing(8).align_y(Alignment::Center));
+        }
+        c = c.push(bars);
+    } else {
+        c = c.push(text("Chưa có ai xem.").size(12.5).color(MUTED));
+    }
+    card(c)
+}
+
+fn linked<'a>(a: &'a App, i: &'a remote::relay::ShareInfo) -> Element<'a, Msg> {
+    let s = &a.share;
+    let busy = s.busy.is_some();
+    let act = |m: Msg| (!busy).then_some(m);
+    let status: Element<Msg> = if !i.enabled { note("Link đã thu hồi: người xem thấy trang “Link đã bị thu hồi”.".into(), RED_T, rgb(0xfdecea)) }
+        else if !i.active { note("Link đã hết hạn.".into(), RED_T, rgb(0xfdecea)) }
+        else { note(format!("Đang mở · phiên bản {} · {}", i.version, size(i.bytes)), GREEN, rgb(0xeaf7ee)) };
+    let qr = remote::qr_svg(&i.url);
+    let link_row = row![
+        container(text(i.url.clone()).size(13.5).color(INK)).padding([9, 12]).width(Length::Fill).style(panel(Color::WHITE, 9.0, Some(LINE2))),
+        b("Chép link", true, Some(Msg::Share(Sh::Copy(i.url.clone())))),
+        b("Mở", false, Some(Msg::Share(Sh::OpenUrl))),
+    ].spacing(8).align_y(Alignment::Center);
+    let ttl_now = match i.expires_ms { None => Ttl::Never, Some(_) => s.ttl() };
+    let perms = column![
+        label("QUYỀN XEM"),
+        checkbox(i.download).label("Cho người xem tải bộ slide (file HTML, không kèm ghi chú)").on_toggle_maybe((!busy).then_some(|v| Msg::Share(Sh::Download(v)))).size(16).text_size(13.5),
+        row![text("Hạn dùng").size(13.5).color(INK).width(90), pick_list(Ttl::ALL, Some(ttl_now), |t| Msg::Share(Sh::Ttl(t))).text_size(13.5).padding([6, 10]),
+            text(i.expires_ms.map(|e| format!("hết hạn {}", fmt_time(e))).unwrap_or_default()).size(12.5).color(MUTED)].spacing(8).align_y(Alignment::Center),
+        row![text("Mật khẩu").size(13.5).color(INK).width(90),
+            text_input(if i.has_password { "Đã đặt — nhập để đổi" } else { "Không có" }, &s.pass).secure(true).on_input(|v| Msg::Share(Sh::Pass(v))).on_submit(Msg::Share(Sh::SetPass)).padding([7, 10]).size(13.5).width(Length::Fill).style(input),
+            b("Đặt", false, act(Msg::Share(Sh::SetPass)).filter(|_| !s.pass.trim().is_empty())),
+            b("Bỏ", false, act(Msg::Share(Sh::ClearPass)).filter(|_| i.has_password)),
+        ].spacing(8).align_y(Alignment::Center),
+    ].spacing(10);
+    let left = column![link_row, status, perms].spacing(12).width(Length::Fill);
+    let right = column![
+        container(svg(svg::Handle::from_memory(qr.into_bytes())).width(132).height(132)).padding(6).style(panel(Color::WHITE, 10.0, Some(LINE))),
+        text("Quét để xem trên điện thoại").size(11.5).color(MUTED),
+    ].spacing(6).align_x(Alignment::Center);
+    column![
+        card(row![left, right].spacing(16)),
+        stats(a, i),
+        card(column![
+            label("NHÚNG VÀO TRANG WEB"),
+            row![container(text(i.embed.clone()).size(12).font(iced::Font::MONOSPACE).color(MUTED)).padding([8, 10]).width(Length::Fill).style(panel(Color::WHITE, 8.0, Some(LINE2))),
+                b("Chép mã", false, Some(Msg::Share(Sh::Copy(i.embed.clone()))))].spacing(8).align_y(Alignment::Center),
+        ].spacing(8)),
+        row![
+            b("Cập nhật nội dung", true, act(Msg::Share(Sh::Republish))),
+            text("Đăng lại bản sửa mới nhất, giữ nguyên link và thống kê.").size(12.5).color(MUTED).width(Length::Fill),
+            if i.enabled { danger("Thu hồi link", act(Msg::Share(Sh::Enabled(false)))) } else { b("Mở lại link", false, act(Msg::Share(Sh::Enabled(true)))) },
+            danger("Gỡ hẳn", act(Msg::Share(Sh::Delete))),
+        ].spacing(8).align_y(Alignment::Center),
+    ].spacing(12).into()
+}
+
+fn size(b: u64) -> String {
+    if b >= 1_048_576 { format!("{:.1} MB", b as f64 / 1_048_576.0) } else { format!("{} KB", b.div_ceil(1024)) }
+}
+
+fn fmt_time(ms: i64) -> String {
+    let left = ms - crate::remotectl::now_ms();
+    if left <= 0 { return "rồi".into() }
+    let h = left / 3_600_000;
+    if h >= 48 { format!("sau {} ngày", h / 24) } else if h >= 1 { format!("sau {h} giờ") } else { format!("sau {} phút", (left / 60_000).max(1)) }
+}
+
+fn fresh(a: &App) -> Element<'_, Msg> {
+    let s = &a.share;
+    let busy = s.busy.is_some();
+    let n = a.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0);
+    card(column![
+        text("Tạo link xem bộ slide").size(15).font(SEMI).color(INK),
+        text(format!("Người có link xem được {n} slide trên trình duyệt (máy tính hay điện thoại), không cần cài gì. Ghi chú diễn giả không được gửi đi.")).size(13).color(MUTED),
+        checkbox(s.download).label("Cho người xem tải bộ slide").on_toggle(|v| Msg::Share(Sh::Download(v))).size(16).text_size(13.5),
+        row![text("Hạn dùng").size(13.5).color(INK).width(90), pick_list(Ttl::ALL, Some(s.ttl()), |t| Msg::Share(Sh::Ttl(t))).text_size(13.5).padding([6, 10])].spacing(8).align_y(Alignment::Center),
+        row![text("Mật khẩu").size(13.5).color(INK).width(90),
+            text_input("Không bắt buộc", &s.pass).secure(true).on_input(|v| Msg::Share(Sh::Pass(v))).padding([7, 10]).size(13.5).width(Length::Fill).style(input)].spacing(8).align_y(Alignment::Center),
+        container(b("Tạo link", true, (!busy).then_some(Msg::Share(Sh::Create)))).width(Length::Fill).align_x(Alignment::End),
+    ].spacing(10))
+}
+
+pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
+    let s = &a.share;
+    if !s.open { return None }
+    let has_ref = a.share_ref().is_some();
+    let mut top_sub = "Gửi link để người khác xem lại bộ slide, kể cả khi app đã tắt.".to_string();
+    if let Some(busy) = s.busy { top_sub = busy.to_string() }
+    let top = row![
+        column![text("Chia sẻ").size(21).font(BOLD).color(INK), text(top_sub).size(13.5).color(MUTED)].spacing(4).width(Length::Fill),
+        button(text("×").size(22).color(MUTED)).padding([0, 10]).style(flat).on_press(Msg::Share(Sh::Close)),
+    ].spacing(16);
+    let mut body = column![top].spacing(14);
+    if let Some(e) = &s.err { body = body.push(note(e.clone(), RED_T, rgb(0xfdecea))) }
+    let need_server = a.prefs.relay_url().trim().is_empty() || (a.prefs.relay_token().trim().is_empty() && a.prefs.relay_room().is_none());
+    match (&s.info, has_ref) {
+        (Some(i), _) => body = body.push(linked(a, i)),
+        (None, true) => body = body.push(card(text(if s.busy.is_some() { "Đang tải thông tin link…" } else { "Không đọc được link đã tạo. Kiểm tra máy chủ rồi bấm Làm mới." }).size(13.5).color(MUTED))),
+        (None, false) => {
+            if need_server { body = body.push(server_box(a)) }
+            body = body.push(fresh(a));
+        }
+    }
+    if s.info.is_none() && has_ref && s.busy.is_none() {
+        body = body.push(row![b("Làm mới", false, Some(Msg::Share(Sh::Refresh))), danger("Quên link này", Some(Msg::Share(Sh::Deleted(Ok(())))))].spacing(8));
+    }
+    let w = (a.size.width * 0.94).min(720.0);
+    let card = container(scrollable(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(Color::WHITE, Color::TRANSPARENT));
+    Some(iced::widget::stack![
+        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(Color::from_rgba8(15, 23, 42, 0.45)))).on_press(Msg::Ignore),
+        container(card).center(Length::Fill),
+    ].into())
+}

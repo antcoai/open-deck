@@ -45,7 +45,26 @@ RELAY_ADMIN_TOKEN=<chuỗi bí mật> \
 | `GET` | `/j/{id}` | khán giả (chuyển vào trang xem) |
 | mọi phương thức | `/r/{id}/…` | chuyển tiếp tới app |
 
+| `GET` / `POST` | `/api/shares`, POST thân là file HTML, `?title=&download=1&ttlHours=` | quản trị hoặc khoá phòng |
+| `GET` / `PUT` / `PATCH` / `DELETE` | `/api/shares/{id}`, PUT thay nội dung, PATCH `{title?, enabled?, download?, password?, ttlHours?, resetStats?}` | quản trị, khoá phòng đã đăng, hoặc khoá sửa |
+| `GET` | `/api/shares/{id}/qr.svg` | công khai |
+| `GET` / `POST` | `/s/{id}`: trang xem; POST `pw=` để mở khoá mật khẩu; `?download` để tải file | người xem |
+| `POST` | `/s/{id}/beacon` | trang xem gửi thống kê |
+
 Quyền "quản trị" và "khoá phòng" gửi qua header `Authorization: Bearer …`.
+
+## Chia sẻ bộ slide qua link
+
+- Trong app: bấm **Chia sẻ** ở thanh trên. App đăng bộ slide dưới dạng một file HTML, đã bỏ ghi chú diễn giả.
+  - Link `https://<máy chủ>/s/<mã>` vẫn mở được khi máy trình chiếu đã tắt.
+  - Bấm **Cập nhật nội dung** để đăng bản sửa mới. Link và thống kê giữ nguyên.
+- Quyền xem:
+  - thu hồi hoặc mở lại link;
+  - đặt hạn dùng;
+  - đặt mật khẩu (lưu dạng băm sha256 có muối);
+  - cho hoặc không cho tải file.
+- Thống kê (ẩn danh): lượt mở, số người xem khác nhau, thời gian xem từng slide.
+- Dữ liệu lưu ở `$RELAY_DATA/shares.json` và `$RELAY_DATA/shares/<mã>/deck.html`. Mỗi bản đăng tối đa `RELAY_SHARE_MAX_MB` (mặc định 80).
 
 Trang báo cho khán giả:
 - **Phòng khoá:** "Phòng đang khoá".

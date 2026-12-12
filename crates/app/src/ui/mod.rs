@@ -7,6 +7,7 @@ pub mod deckview;
 pub mod editview;
 pub mod engage;
 pub mod forms;
+pub mod share;
 pub mod icons;
 pub mod presenter;
 pub mod shell;
@@ -36,6 +37,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(m) = shell::menu_layer(a) { st = st.push(m); }
     if let Some(x) = shell::export_layer(a) { st = st.push(x); }
     if let Some(c) = connect::layer(a) { st = st.push(c); }
+    if let Some(c) = share::layer(a) { st = st.push(c); }
     if let Some(g) = guide::layer(a) { st = st.push(g); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
     resize_edges(st.into())

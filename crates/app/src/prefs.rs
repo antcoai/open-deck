@@ -118,7 +118,24 @@ impl Prefs {
     pub fn set_relay_room(&mut self, r: Option<&remote::relay::RelayRoom>) {
         match r { Some(r) => { self.raw.insert("relayRoom".into(), json!(r)); } None => { self.raw.remove("relayRoom"); } }
     }
+    /// Link chia sẻ của một bộ slide (theo đường dẫn gói): `{server, id, key}`.
+    /// Khoá sửa nằm trong thiết lập của máy, không ghi vào gói slide.
+    pub fn share_of(&self, deck: &str) -> Option<ShareRef> {
+        let v = self.raw.get("shares")?.get(deck)?;
+        let f = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string).filter(|s| !s.is_empty());
+        Some(ShareRef { server: f("server")?, id: f("id")?, key: f("key")? })
+    }
+    pub fn set_share(&mut self, deck: &str, r: Option<&ShareRef>) {
+        let m = self.raw.entry("shares").or_insert_with(|| json!({}));
+        if !m.is_object() { *m = json!({}) }
+        let m = m.as_object_mut().unwrap();
+        match r { Some(r) => { m.insert(deck.into(), json!({"server": r.server, "id": r.id, "key": r.key})); } None => { m.remove(deck); } }
+    }
 }
+
+/// Bản chia sẻ đã tạo cho một bộ slide.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShareRef { pub server: String, pub id: String, pub key: String }
 
 #[cfg(test)]
 mod tests {

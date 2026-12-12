@@ -10,6 +10,7 @@ mod library;
 mod monitors;
 mod prefs;
 mod remotectl;
+mod sharectl;
 mod ui;
 mod web;
 

@@ -57,6 +57,7 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     let undo = icon_btn(ic::BUNDO, "Hoàn tác (Ctrl/⌘Z)", a.ed.undo.then(|| Msg::EditCmd("undo", serde_json::Value::Null)));
     let redo = icon_btn(ic::BREDO, "Làm lại (Ctrl/⌘⇧Z)", a.ed.redo.then(|| Msg::EditCmd("redo", serde_json::Value::Null)));
     let right = row![undo, redo, Space::new().width(6),
+        button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
         button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)),
     ].spacing(4).align_y(Alignment::Center);
     column![
@@ -86,8 +87,11 @@ pub fn header(a: &App) -> Element<'_, Msg> {
         left = left.push(button(icon(ic::BADD, 18.0, ICO)).padding([5, 7]).style(if a.menu == Some(Menu::Add) { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::Add))));
     }
     let right: Element<Msg> = if in_deck {
-        button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center))
-            .padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)).into()
+        row![
+            button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
+            button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center))
+                .padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)),
+        ].spacing(8).into()
     } else { Space::new().into() };
     column![
         drag_bar(container(row![left, Space::new().width(Length::Fill), right, Space::new().width(10), win_controls(false)].align_y(Alignment::Center))
