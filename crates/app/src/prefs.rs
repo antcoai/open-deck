@@ -131,7 +131,33 @@ impl Prefs {
         let m = m.as_object_mut().unwrap();
         match r { Some(r) => { m.insert(deck.into(), json!({"server": r.server, "id": r.id, "key": r.key})); } None => { m.remove(deck); } }
     }
+    /// Workspace đám mây: máy chủ, email, token phiên (token chỉ nằm trong thiết lập của máy).
+    pub fn cloud(&self) -> (String, String, String) {
+        let g = |k: &str| self.raw.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        (g("cloudServer"), g("cloudEmail"), g("cloudToken"))
+    }
+    pub fn set_cloud(&mut self, server: &str, email: &str, token: &str) {
+        self.raw.insert("cloudServer".into(), json!(server));
+        self.raw.insert("cloudEmail".into(), json!(email));
+        self.raw.insert("cloudToken".into(), json!(token));
+    }
+    /// Bộ slide trên máy này gắn với bộ nào trên đám mây (theo đường dẫn thư mục).
+    pub fn cloud_of(&self, deck: &str) -> Option<CloudRef> {
+        let v = self.raw.get("cloudDecks")?.get(deck)?;
+        let f = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string).filter(|s| !s.is_empty());
+        Some(CloudRef { server: f("server")?, id: f("id")?, version: v.get("version").and_then(Value::as_u64).unwrap_or(0) as u32 })
+    }
+    pub fn set_cloud_ref(&mut self, deck: &str, r: Option<&CloudRef>) {
+        let m = self.raw.entry("cloudDecks").or_insert_with(|| json!({}));
+        if !m.is_object() { *m = json!({}) }
+        let m = m.as_object_mut().unwrap();
+        match r { Some(r) => { m.insert(deck.into(), json!({"server": r.server, "id": r.id, "version": r.version})); } None => { m.remove(deck); } }
+    }
 }
+
+/// Bộ slide trên đám mây: máy chủ, mã, phiên bản đang có ở máy này.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CloudRef { pub server: String, pub id: String, pub version: u32 }
 
 /// Bản chia sẻ đã tạo cho một bộ slide.
 #[derive(Debug, Clone, PartialEq)]

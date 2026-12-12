@@ -57,7 +57,8 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     let undo = icon_btn(ic::BUNDO, "Hoàn tác (Ctrl/⌘Z)", a.ed.undo.then(|| Msg::EditCmd("undo", serde_json::Value::Null)));
     let redo = icon_btn(ic::BREDO, "Làm lại (Ctrl/⌘⇧Z)", a.ed.redo.then(|| Msg::EditCmd("redo", serde_json::Value::Null)));
     let right = row![undo, redo, Space::new().width(6),
-        button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
+        button(row![icon(ic::CLOUD, 15.0, INK), text(cloud_label(a)).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
+            button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
         button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)),
     ].spacing(4).align_y(Alignment::Center);
     column![
@@ -88,6 +89,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     }
     let right: Element<Msg> = if in_deck {
         row![
+            button(row![icon(ic::CLOUD, 15.0, INK), text(cloud_label(a)).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
             button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
             button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center))
                 .padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)),
@@ -98,6 +100,15 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(BG))),
         container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
     ].into()
+}
+
+/// Nhãn nút Đám mây: phiên bản và số người đang mở cùng.
+fn cloud_label(a: &App) -> String {
+    match a.cloud_ref() {
+        Some(r) if !a.cloud.others.is_empty() => format!("v{} · {} người", r.version, a.cloud.others.len() + 1),
+        Some(r) => format!("v{}", r.version),
+        None => "Đám mây".into(),
+    }
 }
 
 fn rail_btn<'a>(src: &'static str, tip: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
@@ -111,6 +122,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         rail_btn(ic::HOME, "Trang chủ", a.page == Page::Start, Msg::Page(Page::Start)),
         rail_btn(ic::SLIDES, "Slides của tôi", a.page == Page::Slides, Msg::Page(Page::Slides)),
         rail_btn(ic::VIDEOS, "Videos của tôi", a.page == Page::Videos, Msg::Page(Page::Videos)),
+        rail_btn(ic::CLOUD, "Đám mây của nhóm", a.page == Page::Cloud, Msg::Page(Page::Cloud)),
         Space::new().height(Length::Fill),
         rail_btn(ic::BHELP, "Hướng dẫn sử dụng", false, Msg::Guide(crate::app::Guide::Open)),
     ].spacing(4).padding([10, 10]).align_x(Alignment::Center);
