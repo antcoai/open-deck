@@ -1629,43 +1629,72 @@ impl App {
             1280 => self.update(Msg::AudCmd("formStage".into(), serde_json::json!({"q": 4}))),
             1320 => { mark("ovscale"); Task::none() }
             1340 => { mark(&format!("phone {}", self.remote.info.audience_url)); Task::none() }
-            1460 => self.update(Msg::PPop(Some(PPop::Timer))),
-            1500 => { mark("timerpop"); Task::none() }
-            1540 => Task::batch([self.update(Msg::PPop(None)), self.key("g", false)]),
-            1580 => { mark("grid"); Task::none() }
-            1620 => Task::batch([self.key("Escape", false), self.key("b", false)]),
-            1670 => { mark("black"); Task::none() }
-            1710 => Task::batch([self.key("b", false), self.key("End", false)]),
-            1760 => self.key("ArrowRight", false),
-            1820 => { mark("end"); Task::none() }
-            1860 => self.key("Escape", false),
-            1920 => { mark(&format!("ended {}", self.showing.is_none())); Task::none() }
+            // đố vui: phòng chờ → câu 1 → đáp án → bảng xếp hạng → quay số
+            1560 => {
+                self.selftest_quiz_open();
+                Task::batch([self.update(Msg::PPop(Some(PPop::Engage))), self.update(Msg::EngageTab(crate::remotectl::ETab::Forms)), self.sync()])
+            }
+            1600 => { mark("quizlobby"); Task::none() }
+            1620 => { let t = self.update(Msg::AudCmd("quizNext".into(), serde_json::json!(null))); self.selftest_quiz_answers(); Task::batch([t, self.sync()]) }
+            1660 => { mark("quizq"); mark(&format!("phonequiz {}", self.remote.info.audience_url)); Task::none() }
+            1720 => self.update(Msg::AudCmd("quizNext".into(), serde_json::json!(null))),
+            1760 => { mark("quizreveal"); Task::none() }
+            1780 => self.update(Msg::AudCmd("quizNext".into(), serde_json::json!(null))),
+            1820 => { mark("quizboard"); Task::none() }
+            1840 => self.update(Msg::AudCmd("formDraw".into(), serde_json::json!(null))),
+            1880 => { mark("quizdraw"); Task::none() }
+            // biểu mẫu thu thập
+            1900 => { self.selftest_collect(); self.sync() }
+            1940 => { mark("collect"); mark(&format!("phonecollect {}", self.remote.info.audience_url)); Task::none() }
+            1990 => self.update(Msg::AudCmd("formClear".into(), serde_json::json!(null))),
+            2020 => self.update(Msg::PPop(Some(PPop::Timer))),
+            2060 => { mark("timerpop"); Task::none() }
+            2100 => Task::batch([self.update(Msg::PPop(None)), self.key("g", false)]),
+            2140 => { mark("grid"); Task::none() }
+            2180 => Task::batch([self.key("Escape", false), self.key("b", false)]),
+            2230 => { mark("black"); Task::none() }
+            2270 => Task::batch([self.key("b", false), self.key("End", false)]),
+            2320 => self.key("ArrowRight", false),
+            2380 => { mark("end"); Task::none() }
+            2420 => self.key("Escape", false),
+            2480 => { mark(&format!("ended {}", self.showing.is_none())); Task::none() }
             // màn sửa slide + thẻ Trợ lý AI + bảng chọn AI ở trang chủ
-            1940 => self.update(Msg::EditOpen),
-            2060 => { mark(&format!("edit {} ready={}", self.page == Page::Edit, self.ed.ready)); Task::none() }
+            2500 => self.update(Msg::EditOpen),
+            2620 => { mark(&format!("edit {} ready={}", self.page == Page::Edit, self.ed.ready)); Task::none() }
             // bấm chọn tiêu đề trên slide (sự kiện chuột giả, trong iframe của trang sửa)
-            2080 => self.edit_js(r#"(()=>{const f=document.querySelector('iframe');const d=f&&f.contentDocument;const e=d&&d.querySelector('h1[data-hp],h2[data-hp],p[data-hp]');if(!e)return;const r=e.getBoundingClientRect();const o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,view:f.contentWindow};e.dispatchEvent(new f.contentWindow.MouseEvent('mousedown',o));e.dispatchEvent(new f.contentWindow.MouseEvent('mouseup',o));e.dispatchEvent(new f.contentWindow.MouseEvent('click',o));})()"#.to_string()),
-            2120 => { mark(&format!("editsel label={:?}", self.ed.sel_label)); Task::none() }
-            2140 => self.update(Msg::EditRight(RightTab::Ai)),
-            2220 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
-            2240 => {
+            2640 => self.edit_js(r#"(()=>{const f=document.querySelector('iframe');const d=f&&f.contentDocument;const e=d&&d.querySelector('h1[data-hp],h2[data-hp],p[data-hp]');if(!e)return;const r=e.getBoundingClientRect();const o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,view:f.contentWindow};e.dispatchEvent(new f.contentWindow.MouseEvent('mousedown',o));e.dispatchEvent(new f.contentWindow.MouseEvent('mouseup',o));e.dispatchEvent(new f.contentWindow.MouseEvent('click',o));})()"#.to_string()),
+            2680 => { mark(&format!("editsel label={:?}", self.ed.sel_label)); Task::none() }
+            2700 => self.update(Msg::EditRight(RightTab::Ai)),
+            2780 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
+            2800 => {
                 // chỉ trong bộ nhớ (không ghi vào gói slide đang thử)
                 if let Ok(f) = serde_json::from_value::<deck::forms::Form>(crate::formsctl::sample_form()) { self.engage.forms.push(deck::forms::Form { slide: 2, auto_open: true, ..f }) }
                 self.forms.sel = self.engage.forms.len() - 1;
                 Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::EditLeft(LeftTab::Forms))])
             }
-            2280 => { mark("editforms"); Task::none() }
-            2300 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start))]),
-            2340 => self.update(Msg::Menu(Some(Menu::Ai))),
-            2400 => { mark("aimenu"); Task::none() }
-            2440 => { self.menu = None; self.update(Msg::Ac(Ac::Open)) }
-            2560 => { mark(&format!("connect loaded={}", self.ai.conn.loaded)); Task::none() }
-            2600 => Task::batch([self.update(Msg::Ac(Ac::Close)), self.update(Msg::Guide(Guide::Open))]),
-            2620 => { self.guide = Some(3); Task::none() }
-            2700 => { mark("guide"); Task::none() }
-            2740 => { self.guide = Some(5); Task::none() }
-            2800 => { mark("guide2"); Task::none() }
-            2860 => Task::batch([self.update(Msg::Guide(Guide::Close)), self.update(Msg::CloseRequested(self.main))]),
+            2840 => { mark("editforms"); Task::none() }
+            2860 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start))]),
+            2900 => self.update(Msg::Menu(Some(Menu::Ai))),
+            2960 => { mark("aimenu"); Task::none() }
+            3000 => { self.menu = None; self.update(Msg::Ac(Ac::Open)) }
+            3120 => { mark(&format!("connect loaded={}", self.ai.conn.loaded)); Task::none() }
+            3160 => Task::batch([self.update(Msg::Ac(Ac::Close)), self.update(Msg::Guide(Guide::Open))]),
+            3180 => { self.guide = Some(3); Task::none() }
+            3260 => { mark("guide"); Task::none() }
+            3300 => { self.guide = Some(5); Task::none() }
+            3360 => { mark("guide2"); Task::none() }
+            3420 => Task::batch([self.update(Msg::Guide(Guide::Close)), self.update(Msg::Page(Page::Data))]),
+            3440 => {
+                let p = self.forms.data.runs.iter().find(|r| r.1.form.kind == deck::forms::FormKind::Quiz).map(|r| r.0.clone());
+                self.update(Msg::Data(crate::formsctl::DEd::Select(p)))
+            }
+            3480 => { mark(&format!("datarows {}", self.forms.data.runs.len())); mark("data"); Task::none() }
+            3500 => {
+                let p = self.forms.data.runs.iter().find(|r| r.1.form.kind == deck::forms::FormKind::Collect).map(|r| r.0.clone());
+                self.update(Msg::Data(crate::formsctl::DEd::Select(p)))
+            }
+            3540 => { mark("datacollect"); Task::none() }
+            3560 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }

@@ -463,3 +463,41 @@ impl App {
         a.apply_cmd("formStage", &json!({ "q": 2 }));
     }
 }
+
+impl App {
+    /// Tự kiểm tra: mở đố vui thử, 5 người chơi vào phòng chờ.
+    pub fn selftest_quiz_open(&mut self) {
+        let f: Form = serde_json::from_value(json!({ "id": "stquiz", "title": "Đố vui khởi động", "kind": "quiz", "questions": [
+            { "id": "a", "type": "single", "text": "Thủ đô của Việt Nam là thành phố nào?", "options": ["TP. Hồ Chí Minh", "Hà Nội", "Đà Nẵng", "Huế"], "correct": [1], "seconds": 20 },
+            { "id": "b", "type": "multi", "text": "Những số nào là số chẵn?", "options": ["3", "4", "7", "10"], "correct": [1, 3], "seconds": 30 }
+        ] })).unwrap();
+        let _ = self.form_open(&f);
+        if let Ok(mut a) = self.remote.audience.lock() {
+            let Some(rid) = a.run.as_ref().map(|r| r.run_id.clone()) else { return };
+            for (i, n) in ["Mèo Mướp", "Cún Con", "Gà Tre", "Sóc Nâu", "Thỏ Trắng"].iter().enumerate() { let _ = a.form_join(&rid, n, &format!("demo{i}")); }
+        }
+    }
+
+    pub fn selftest_quiz_answers(&mut self) {
+        let Ok(mut a) = self.remote.audience.lock() else { return };
+        let Some(rid) = a.run.as_ref().map(|r| r.run_id.clone()) else { return };
+        for (i, v) in [1, 1, 0, 1].iter().enumerate() {
+            std::thread::sleep(Duration::from_millis(30));
+            let _ = a.form_answer(&rid, "a", &json!(v), &format!("demo{i}"));
+        }
+    }
+
+    /// Tự kiểm tra: mở biểu mẫu thu thập, 3 người gửi thông tin.
+    pub fn selftest_collect(&mut self) {
+        let f = Form { id: "stcol".into(), ..Form::new_kind(FormKind::Collect, "Nhận tài liệu sau buổi") };
+        let ids: Vec<String> = f.questions.iter().map(|q| q.id.clone()).collect();
+        let _ = self.form_open(&f);
+        let Ok(mut a) = self.remote.audience.lock() else { return };
+        let Some(rid) = a.run.as_ref().map(|r| r.run_id.clone()) else { return };
+        for (i, (n, e, p)) in [("Nguyễn Thu Lan", "lan@congty.vn", "0912 345 678"), ("Trần Minh Huy", "huy@congty.vn", "0987654321"), ("Lê Hà", "ha@truong.edu.vn", "")].iter().enumerate() {
+            let mut ans = json!({ ids[0].clone(): n, ids[1].clone(): e });
+            if !p.is_empty() { ans[ids[2].clone()] = json!(p) }
+            let _ = a.form_submit(&rid, &ans, true, &format!("col{i}"));
+        }
+    }
+}
