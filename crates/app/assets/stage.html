@@ -78,5 +78,26 @@ body.audience .qrBtns{display:none}
 .pbar .row{display:flex;justify-content:space-between;gap:16px;font-size:15px;margin-bottom:4px}
 .pbar .tr{height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
 .pbar .fl{height:100%;border-radius:999px;background:linear-gradient(90deg,#18705f,#7fdcc1);transition:width .35s ease}
+.pbar .row i{font-style:normal;font-weight:500;color:#a9b8ba}
+.pbar.top .row span{font-weight:700}
+.pbar.top .fl{background:linear-gradient(90deg,#1f9c80,#a7f3d0)}
+#pollSpot{min-width:420px;max-width:min(640px,48vw)}
+#pollSpot.wide{max-width:min(980px,64vw);min-width:min(640px,64vw)}
+.fEmpty{font-size:16px;color:#a9b8ba;padding:10px 0 4px}
+.cloud{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:center;gap:4px 18px;padding:6px 4px 2px;line-height:1.15}
+.cloud span{font-weight:700;transition:font-size .35s ease}
+.cloud .w1{font-size:18px;opacity:.8}.cloud .w2{font-size:24px;opacity:.88}.cloud .w3{font-size:32px}.cloud .w4{font-size:42px}.cloud .w5{font-size:54px;font-weight:800}
+.cloud .c0{color:#7fdcc1}.cloud .c1{color:#fbbf24}.cloud .c2{color:#93c5fd}.cloud .c3{color:#f9a8d4}.cloud .c4{color:#e2e8f0}
+.tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px}
+.tcard{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px 14px;font-size:17px;line-height:1.4;animation:tIn .35s ease}
+@keyframes tIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.savg{font-size:44px;font-weight:800;line-height:1;margin:2px 0 12px}
+.savg small{font-size:18px;color:#a9b8ba;font-weight:600}
+.scols{display:flex;gap:10px;align-items:flex-end}
+.scol{flex:1;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:14px}
+.scol b{font-size:13px;color:#a9b8ba;font-weight:600}
+.sbar{width:100%;height:90px;border-radius:8px;background:rgba(255,255,255,.08);display:flex;align-items:flex-end;overflow:hidden}
+.sbar div{width:100%;background:linear-gradient(0deg,#18705f,#7fdcc1);transition:height .35s ease}
+.slab{display:flex;justify-content:space-between;font-size:13px;color:#a9b8ba;margin-top:6px}
 </style></head>
 <body><div id="stage"></div><div id="msg"></div><div id="jump"></div><div id="cover"></div></body></html>

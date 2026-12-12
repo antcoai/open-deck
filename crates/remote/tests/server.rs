@@ -142,7 +142,7 @@ async fn cmd_whitelist() {
     assert_eq!((s, j), (200, json!({ "ok": true })));
     tokio::time::sleep(Duration::from_millis(20)).await;
     assert_eq!(t.next_event(), Some(RemoteEvent::Cmd { name: "goto".into(), arg: json!(2) }));
-    for bad in ["start", "edit", "setAudienceDisplay", "pollCreate", ""] {
+    for bad in ["start", "edit", "setAudienceDisplay", "pollCreate", "formOpen", ""] {
         let (s, j) = t.post(&path, json!({ "type": bad }), "1.1.1.1").await;
         assert_eq!((s, j), (400, json!({ "ok": false, "error": "Unsupported cmd" })), "{bad}");
     }
@@ -210,28 +210,45 @@ async fn questions_reactions_and_cap() {
 }
 
 #[tokio::test]
-async fn one_vote_per_voter() {
+async fn form_answers() {
     let mut t = setup().await;
-    let vote = format!("/watch/vote?k={}", t.code());
-    assert_eq!(t.post(&vote, json!({ "option": 0, "voterId": "a" }), "1.2.3.4").await.0, 400); // chưa có bình chọn
-    assert!(t.audience.lock().unwrap().apply_cmd("pollCreate", &json!({ "question": "Chọn?", "options": ["X", " ", "Y", "Z"] })));
-    assert_eq!(t.audience.lock().unwrap().poll.as_ref().unwrap().options.len(), 3);
-    assert_eq!(t.post(&vote, json!({ "option": 1, "voterId": "a" }), "1.2.3.4").await, (200, json!({ "ok": true })));
-    assert_eq!(t.post(&vote, json!({ "option": 0, "voterId": "a" }), "1.2.3.4").await, (400, json!({ "ok": false, "error": "Không thể bình chọn." })));
-    assert_eq!(t.post(&vote, json!({ "option": 9, "voterId": "b" }), "1.2.3.4").await.0, 400);
-    assert_eq!(t.post(&vote, json!({ "option": 1.5, "voterId": "b" }), "1.2.3.4").await.0, 400);
-    assert_eq!(t.post(&vote, json!({ "option": 1, "voterId": "b" }), "1.2.3.4").await.0, 200);
-    // không có voterId → theo IP
-    assert_eq!(t.post(&vote, json!({ "option": 0 }), "5.5.5.5").await.0, 200);
-    assert_eq!(t.post(&vote, json!({ "option": 0 }), "5.5.5.5").await.0, 400);
+    let ans = format!("/watch/answer?k={}", t.code());
+    assert_eq!(t.post(&ans, json!({ "runId": "x", "qid": "q1", "value": 0, "voterId": "a" }), "1.2.3.4").await.0, 400); // chưa có biểu mẫu
+    let form = json!({ "id": "f1", "title": "KS", "questions": [
+        { "id": "q1", "type": "single", "text": "Chọn?", "options": ["X", " ", "Y", "Z"] },
+        { "id": "q2", "type": "text", "text": "Góp ý?" }
+    ] });
+    assert!(t.audience.lock().unwrap().apply_cmd("formOpen", &json!({ "form": form })));
+    let run = t.audience.lock().unwrap().run.as_ref().unwrap().run_id.clone();
+    assert_eq!(t.audience.lock().unwrap().run.as_ref().unwrap().form.questions[0].options.len(), 3);
+    let a = |q: &str, v: Value, who: &str| json!({ "runId": run, "qid": q, "value": v, "voterId": who });
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    assert_eq!(t.post(&ans, a("q1", json!(1), "a"), "1.2.3.4").await, (200, json!({ "ok": true })));
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    assert_eq!(t.post(&ans, a("q1", json!(0), "a"), "1.2.3.4").await, (400, json!({ "ok": false, "error": "Bạn đã trả lời câu này rồi." })));
+    assert_eq!(t.post(&ans, a("q1", json!(9), "b"), "1.2.3.4").await.0, 400);
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    assert_eq!(t.post(&ans, a("q1", json!(1), "b"), "1.2.3.4").await.0, 200);
+    // gửi dồn dập cùng một người → 429
+    assert_eq!(t.post(&ans, a("q2", json!("hay"), "b"), "1.2.3.4").await.0, 429);
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    assert_eq!(t.post(&ans, a("q2", json!("bí mật"), "b"), "1.2.3.4").await.0, 200);
     let (_, st) = t.get(&format!("/watch/state?k={}", t.code())).await;
     let st: Value = serde_json::from_str(&st).unwrap();
-    assert_eq!(st["state"]["poll"]["options"][1]["votes"], 2);
-    assert_eq!(st["state"]["poll"]["options"][0]["votes"], 1);
+    assert_eq!(st["state"]["form"]["result"]["counts"], json!([0, 2, 0]));
+    assert_eq!(st["state"]["form"]["responders"], 2);
+    assert!(st["state"].get("poll").is_none());
+    // câu trả lời tự do chỉ lộ ra khi đang chiếu câu đó, và không có voter
+    assert!(!st.to_string().contains("bí mật"));
+    t.audience.lock().unwrap().apply_cmd("formStage", &json!({ "q": 1 }));
+    t.srv.broadcast(&Snapshot { total: 3, ..Default::default() });
+    let (_, st) = t.get(&format!("/watch/state?k={}", t.code())).await;
+    assert!(st.contains("bí mật") && !st.contains("\"voter\""));
     tokio::time::sleep(Duration::from_millis(20)).await;
-    assert_eq!(t.next_event(), Some(RemoteEvent::Vote { option: 1, voter: "a".into() }));
-    t.audience.lock().unwrap().poll_close();
-    assert_eq!(t.post(&vote, json!({ "option": 0, "voterId": "c" }), "1.2.3.4").await.0, 400);
+    assert_eq!(t.next_event(), Some(RemoteEvent::Answer { run_id: run.clone(), qid: "q1".into() }));
+    t.audience.lock().unwrap().form_close();
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    assert_eq!(t.post(&ans, a("q1", json!(0), "c"), "1.2.3.4").await.0, 400);
     t.srv.stop().await;
 }
 

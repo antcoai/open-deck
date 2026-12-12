@@ -30,11 +30,46 @@
   .cardPop{margin:8px 12px 0;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:none;flex-direction:column;gap:8px;max-height:34vh;overflow:auto}
   .cardPop.on{display:flex}
   .cardPop h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mint)}
-  .pollOpts{display:grid;gap:6px}
-  .pollOpt{position:relative;overflow:hidden;text-align:left;padding:9px 12px;border-radius:10px;display:flex;justify-content:space-between;font-size:13.5px}
-  .pollOpt .fill{position:absolute;left:0;top:0;bottom:0;background:rgba(43,182,140,.22);z-index:0}
-  .pollOpt span{position:relative;z-index:1}
-  .pollOpt.picked{border-color:var(--mint)}
+  .formBtn{height:40px;padding:0 12px;background:#123d33;border-color:var(--mint);color:#bff3e1;font-size:13px;font-weight:700;white-space:nowrap;display:none;position:relative}
+  .formBtn.on{display:block}
+  .formBtn .dot{position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--acc);display:none}
+  .formBtn.new .dot{display:block}
+  .fsheet{width:min(560px,100%);max-height:88vh;background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;display:flex;flex-direction:column}
+  .fhead{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
+  .fhead b{flex:1;font-size:16px;line-height:1.3}
+  .fhead .x{width:34px;height:34px;border-radius:50%;font-size:16px}
+  .fsub{padding:0 16px 10px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line)}
+  .fbody{overflow:auto;padding:12px 16px 20px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+  .fq{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:9px;background:#15181a}
+  .fq.stage{border-color:var(--mint);box-shadow:0 0 0 1px var(--mint) inset}
+  .fq .qn{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--mut);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+  .fq .live2{color:var(--mint)}
+  .fq .qt{font-size:15px;font-weight:650;line-height:1.4}
+  .fq .hint{font-size:12px;color:var(--mut)}
+  .opt{display:flex;align-items:center;gap:10px;text-align:left;padding:11px 12px;border-radius:11px;font-size:14px;position:relative;overflow:hidden}
+  .opt .mk{flex:none;width:18px;height:18px;border:2px solid var(--mut);border-radius:50%}
+  .opt.multi .mk{border-radius:5px}
+  .opt.sel{border-color:var(--mint);background:rgba(43,182,140,.12)}
+  .opt.sel .mk{border-color:var(--mint);background:var(--mint);box-shadow:inset 0 0 0 3px #15181a}
+  .opt[disabled]{cursor:default}
+  .opt .fill{position:absolute;left:0;top:0;bottom:0;background:rgba(43,182,140,.18);z-index:0;transition:width .4s}
+  .opt span{position:relative;z-index:1}
+  .opt .pc{margin-left:auto;font-weight:700;font-size:13px}
+  .fq input,.fq textarea{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0f1112;color:var(--txt);font:inherit;font-size:14px}
+  .fq textarea{min-height:76px;resize:none}
+  .scale{display:flex;gap:6px;flex-wrap:wrap}
+  .scale button{flex:1 0 0;min-width:38px;height:44px;font-size:15px;font-weight:700;border-radius:10px}
+  .scale button.sel{background:var(--mint);border-color:var(--mint);color:#06281f}
+  .slab{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mut)}
+  .fsend{align-self:flex-end;background:var(--mint);border-color:var(--mint);color:#06281f;padding:9px 18px;font-weight:800}
+  .fsend[disabled]{opacity:.4}
+  .done{font-size:12.5px;color:var(--mint);font-weight:700}
+  .res{display:flex;flex-direction:column;gap:6px;border-top:1px dashed var(--line);padding-top:9px}
+  .res .rl{font-size:11px;color:var(--mut);font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+  .cloud{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;justify-content:center}
+  .tlist{display:flex;flex-direction:column;gap:6px}
+  .tlist div{background:#0f1112;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
+  .fclosed{padding:10px 12px;border-radius:10px;background:rgba(211,82,48,.14);color:#ffb39e;font-size:13px}
   .bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--card);border-top:1px solid var(--line)}
   .reacts{display:flex;gap:5px;flex:1}
   .reacts button{flex:1;height:40px;font-size:18px;border-radius:10px}
@@ -70,12 +105,6 @@
     <div id="spotText" style="font-size:14px;line-height:1.45"></div>
   </div>
 
-  <div class="cardPop" id="pollBox">
-    <h4 id="pollHead">Bình chọn trực tiếp</h4>
-    <div id="pollQ" style="font-size:14px;font-weight:600"></div>
-    <div class="pollOpts" id="pollOpts"></div>
-  </div>
-
   <div class="stageHost" id="host">
     <div class="stage" id="stage">
       <iframe id="frame" title="slide"></iframe>
@@ -93,6 +122,7 @@
       <button data-r="💡">💡</button>
       <button data-r="❓">❓</button>
     </div>
+    <button class="formBtn" id="bForm"><span id="bFormTxt">📝 Biểu mẫu</span><i class="dot"></i></button>
     <button class="qaBtn" id="bAsk">Hỏi Q&amp;A</button>
   </div>
 
@@ -107,6 +137,13 @@
       </div>
     </div>
   </div>
+  <div class="modal" id="formModal">
+    <div class="fsheet">
+      <div class="fhead"><b id="fTitle"></b><button class="x" id="fClose" aria-label="Đóng">✕</button></div>
+      <div class="fsub" id="fSub"></div>
+      <div class="fbody" id="fBody"></div>
+    </div>
+  </div>
   <div class="toast" id="toast"></div>
 <script>
 (() => {
@@ -118,7 +155,6 @@
   const storeSet = (key, val) => { try { localStorage.setItem(key, val); } catch {} };
   let voterId = storeGet('hp_voter');
   if (!voterId) { voterId = Math.random().toString(36).slice(2) + Date.now().toString(36); storeSet('hp_voter', voterId); }
-  const pickedKey = id => 'hp_vote_' + id;
 
   const cid = Math.random().toString(36).slice(2, 10);
   let state = null, deck = null, reviewIdx = null, loadedKey = null, lastPt = null;
@@ -206,20 +242,7 @@
       $('spotText').textContent = (spot.author ? spot.author + ': ' : '') + spot.text;
     }
 
-    const p = state.poll;
-    $('pollBox').classList.toggle('on', !!p);
-    if (p) {
-      $('pollHead').textContent = (en ? 'Live Poll' : 'Bình chọn trực tiếp') + (p.open ? '' : (en ? ' (Closed)' : ' (Đã đóng)'));
-      $('pollQ').textContent = p.question;
-      const totalV = p.options.reduce((s, o) => s + o.votes, 0) || 0;
-      const picked = storeGet(pickedKey(p.id));
-      $('pollOpts').innerHTML = p.options.map((o, idx) => {
-        const pct = totalV ? Math.round((o.votes / totalV) * 100) : 0;
-        return '<button class="pollOpt' + (String(idx) === picked ? ' picked' : '') + '" data-vi="' + idx + '"' + (!p.open || picked != null ? ' disabled' : '') + '>'
-          + '<div class="fill" style="width:' + pct + '%"></div>'
-          + '<span>' + esc(o.text) + '</span><span>' + pct + '% (' + o.votes + ')</span></button>';
-      }).join('');
-    }
+    renderForm(en);
 
     $('bAsk').textContent = state.qaOpen ? (en ? 'Ask Q&A' : 'Hỏi Q&A') : (en ? 'Q&A Closed' : 'Q&A tạm đóng');
     $('bAsk').disabled = !state.qaOpen;
@@ -270,17 +293,174 @@
     } else toast(r.error || 'Lỗi gửi câu hỏi');
   };
 
-  $('pollOpts').onclick = async e => {
-    const b = e.target.closest('[data-vi]'); if (!b || !state || !state.poll) return;
-    const idx = Number(b.dataset.vi);
-    const pid = state.poll.id;
-    const r = await fetch('watch/vote?k=' + encodeURIComponent(k), {
+  // ───── Biểu mẫu ─────
+  const TYPE_VI = { single: 'Chọn một', multi: 'Chọn nhiều', wordcloud: 'Đám mây từ', text: 'Trả lời tự do', scale: 'Thang điểm' };
+  const TYPE_EN = { single: 'Single choice', multi: 'Multiple choice', wordcloud: 'Word cloud', text: 'Open text', scale: 'Rating' };
+  let fRun = null, fStage = undefined, fOpen = null, fDraft = {}, fInpKey = {}, fResKey = {};
+  const ansKey = run => 'od_ans_' + run;
+  const getAns = run => { try { return JSON.parse(storeGet(ansKey(run)) || '{}') || {}; } catch { return {}; } };
+  const setAns = (run, qid, v) => { const a = getAns(run); a[qid] = v; storeSet(ansKey(run), JSON.stringify(a)); };
+  const pickLimit = q => (q.maxPick && q.maxPick < (q.options || []).length) ? q.maxPick : (q.options || []).length;
+  const wordLimit = q => Math.min(3, Math.max(1, q.maxWords || 1));
+  const range = q => [q.min === 0 ? 0 : 1, q.max === 10 ? 10 : 5];
+
+  function hint(q, en) {
+    if (q.type === 'multi') { const n = pickLimit(q); return en ? 'Pick up to ' + n : 'Chọn tối đa ' + n; }
+    if (q.type === 'wordcloud') { const n = wordLimit(q); return n > 1 ? (en ? 'Up to ' + n + ' words' : 'Tối đa ' + n + ' từ') : (en ? 'One word or short phrase' : 'Một từ hoặc cụm từ ngắn'); }
+    if (q.type === 'text') return en ? 'Up to 300 characters' : 'Tối đa 300 ký tự';
+    return '';
+  }
+
+  function answerText(q, v, en) {
+    if (v == null) return '';
+    if (q.type === 'single' || q.type === 'multi') return [].concat(v).map(i => (q.options || [])[i]).filter(Boolean).join(', ');
+    if (q.type === 'wordcloud') return [].concat(v).join(', ');
+    return String(v);
+  }
+
+  function inputHtml(q, i, en, open, mine) {
+    if (mine != null) return '<div class="done">✓ ' + (en ? 'Sent' : 'Đã gửi') + ': <span style="color:var(--txt);font-weight:500">' + esc(answerText(q, mine, en)) + '</span></div>';
+    if (!open) return '<div class="fclosed">' + (en ? 'Responses are closed.' : 'Diễn giả đã đóng nhận trả lời.') + '</div>';
+    const d = fDraft[q.id];
+    const send = '<button class="fsend" data-send="' + i + '">' + (en ? 'Send' : 'Gửi') + '</button>';
+    if (q.type === 'single' || q.type === 'multi') {
+      const sel = [].concat(d == null ? [] : d);
+      return (q.options || []).map((o, j) => '<button class="opt' + (q.type === 'multi' ? ' multi' : '') + (sel.includes(j) ? ' sel' : '') + '" data-opt="' + j + '"><i class="mk"></i><span>' + esc(o) + '</span></button>').join('') + send;
+    }
+    if (q.type === 'wordcloud') {
+      let h = '';
+      for (let w = 0; w < wordLimit(q); w++) h += '<input data-word="' + w + '" maxlength="25" placeholder="' + (en ? 'Word ' : 'Từ ') + (w + 1) + '" value="' + esc((d || [])[w] || '') + '">';
+      return h + send;
+    }
+    if (q.type === 'text') return '<textarea data-text maxlength="300" placeholder="' + (en ? 'Your answer…' : 'Câu trả lời của bạn…') + '">' + esc(d || '') + '</textarea>' + send;
+    if (q.type === 'scale') {
+      const [lo, hi] = range(q);
+      let h = '<div class="scale">';
+      for (let v = lo; v <= hi; v++) h += '<button data-score="' + v + '" class="' + (d === v ? 'sel' : '') + '">' + v + '</button>';
+      h += '</div>';
+      if (q.minLabel || q.maxLabel) h += '<div class="slab"><span>' + esc(q.minLabel) + '</span><span>' + esc(q.maxLabel) + '</span></div>';
+      return h + send;
+    }
+    return '';
+  }
+
+  function resultHtml(r, en) {
+    const tot = r.total || 0;
+    let h = '<div class="rl">' + (en ? 'Live results · ' : 'Kết quả trực tiếp · ') + tot + (en ? ' responses' : ' người') + '</div>';
+    if (r.type === 'single' || r.type === 'multi') {
+      const sum = r.type === 'single' ? r.counts.reduce((a, b) => a + b, 0) : tot;
+      h += r.options.map((o, j) => { const pc = sum ? Math.round(r.counts[j] / sum * 100) : 0;
+        return '<div class="opt" style="cursor:default"><div class="fill" style="width:' + pc + '%"></div><span>' + esc(o) + '</span><span class="pc">' + pc + '%</span></div>'; }).join('');
+    } else if (r.type === 'wordcloud') {
+      const mx = Math.max(1, ...r.words.map(w => w.count));
+      h += r.words.length ? '<div class="cloud">' + r.words.map(w => '<span style="font-size:' + (13 + Math.round(w.count / mx * 15)) + 'px;font-weight:' + (w.count === mx ? 800 : 600) + '">' + esc(w.text) + '</span>').join('') + '</div>' : '<div class="hint">' + (en ? 'No words yet.' : 'Chưa có từ nào.') + '</div>';
+    } else if (r.type === 'text') {
+      h += '<div class="tlist">' + (r.items.length ? r.items.slice(0, 8).map(t => '<div>' + esc(t.text) + '</div>').join('') : '<span class="hint">' + (en ? 'No answers yet.' : 'Chưa có câu trả lời.') + '</span>') + '</div>';
+    } else if (r.type === 'scale') {
+      const sum = r.counts.reduce((a, b) => a + b, 0);
+      h += '<div style="font-size:22px;font-weight:800">' + (r.avg == null ? '–' : String(r.avg).replace('.', en ? '.' : ',')) + '<span style="font-size:13px;color:var(--mut);font-weight:600"> / ' + r.max + '</span></div>';
+      h += r.counts.map((c, j) => { const pc = sum ? Math.round(c / sum * 100) : 0;
+        return '<div class="opt" style="cursor:default;padding:6px 10px"><div class="fill" style="width:' + pc + '%"></div><span>' + (r.min + j) + '</span><span class="pc">' + c + '</span></div>'; }).join('');
+    }
+    return h;
+  }
+
+  function renderForm(en) {
+    const f = state.form;
+    const btn = $('bForm');
+    if (!f) {
+      btn.classList.remove('on');
+      $('formModal').classList.remove('on');
+      fRun = null;
+      return;
+    }
+    const n = f.questions.length;
+    const mine = getAns(f.runId);
+    const left = f.questions.filter(q => mine[q.id] == null).length;
+    btn.classList.add('on');
+    btn.classList.toggle('new', f.open && left > 0);
+    $('bFormTxt').textContent = '📝 ' + (en ? 'Form' : 'Biểu mẫu') + (f.open && left ? ' (' + left + ')' : '');
+    if (f.runId !== fRun) {
+      fRun = f.runId; fDraft = {}; fInpKey = {}; fResKey = {}; fStage = undefined;
+      $('fBody').innerHTML = f.questions.map((q, i) => '<div class="fq" data-q="' + i + '">'
+        + '<div class="qn"><span>' + (en ? 'Q' : 'Câu ') + (i + 1) + '/' + n + ' · ' + (en ? TYPE_EN : TYPE_VI)[q.type] + '</span><span class="live2"></span></div>'
+        + '<div class="qt">' + esc(q.text) + '</div>'
+        + (hint(q, en) ? '<div class="hint">' + hint(q, en) + '</div>' : '')
+        + '<div class="inp"></div><div class="res" style="display:none"></div></div>').join('');
+      if (storeGet('od_seen_run') !== f.runId) { storeSet('od_seen_run', f.runId); if (f.open) $('formModal').classList.add('on'); }
+    }
+    $('fTitle').textContent = f.title;
+    $('fSub').textContent = (f.open ? (en ? 'Open · ' : 'Đang nhận trả lời · ') : (en ? 'Closed · ' : 'Đã đóng · '))
+      + f.responders + (en ? ' responded · anonymous' : ' người đã trả lời · ẩn danh');
+    f.questions.forEach((q, i) => {
+      const box = $('fBody').children[i]; if (!box) return;
+      const ik = (mine[q.id] != null ? 'a' : '-') + (f.open ? 'o' : 'c');
+      if (fInpKey[i] !== ik) { fInpKey[i] = ik; box.querySelector('.inp').innerHTML = inputHtml(q, i, en, f.open, mine[q.id]); }
+      const onStage = f.stageQ === i;
+      box.classList.toggle('stage', onStage);
+      box.querySelector('.live2').textContent = onStage ? (en ? '● ON SCREEN' : '● ĐANG CHIẾU') : '';
+      const r = onStage && f.result && f.result.q === i && (mine[q.id] != null || !f.open) ? f.result : null;
+      const rk = r ? JSON.stringify(r) : '';
+      if (fResKey[i] !== rk) { fResKey[i] = rk; const el = box.querySelector('.res'); el.style.display = r ? 'flex' : 'none'; el.innerHTML = r ? resultHtml(r, en) : ''; }
+    });
+    if (f.stageQ !== fStage) {
+      fStage = f.stageQ;
+      const el = f.stageQ == null ? null : $('fBody').children[f.stageQ];
+      if (el && $('formModal').classList.contains('on')) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }
+
+  $('bForm').onclick = () => { if (state && state.form) $('formModal').classList.add('on'); };
+  $('fClose').onclick = () => $('formModal').classList.remove('on');
+  $('formModal').onclick = e => { if (e.target === $('formModal')) $('formModal').classList.remove('on'); };
+
+  $('fBody').addEventListener('input', e => {
+    const box = e.target.closest('.fq'); if (!box || !state || !state.form) return;
+    const q = state.form.questions[+box.dataset.q];
+    if (e.target.dataset.word != null) { const a = fDraft[q.id] || []; a[+e.target.dataset.word] = e.target.value; fDraft[q.id] = a; }
+    else if (e.target.dataset.text != null) fDraft[q.id] = e.target.value;
+  });
+
+  $('fBody').addEventListener('click', async e => {
+    const box = e.target.closest('.fq'); if (!box || !state || !state.form) return;
+    const f = state.form, i = +box.dataset.q, q = f.questions[i], en = state.lang === 'en';
+    const o = e.target.closest('[data-opt]'), sc = e.target.closest('[data-score]'), sd = e.target.closest('[data-send]');
+    if (o) {
+      const j = +o.dataset.opt;
+      if (q.type === 'single') fDraft[q.id] = j;
+      else {
+        const a = [].concat(fDraft[q.id] || []);
+        const at = a.indexOf(j);
+        if (at >= 0) a.splice(at, 1);
+        else if (a.length >= pickLimit(q)) { toast(en ? 'Pick up to ' + pickLimit(q) : 'Chỉ chọn tối đa ' + pickLimit(q)); return; }
+        else a.push(j);
+        fDraft[q.id] = a;
+      }
+      box.querySelectorAll('[data-opt]').forEach(b => b.classList.toggle('sel', [].concat(fDraft[q.id]).includes(+b.dataset.opt)));
+      return;
+    }
+    if (sc) { fDraft[q.id] = +sc.dataset.score; box.querySelectorAll('[data-score]').forEach(b => b.classList.toggle('sel', b === sc)); return; }
+    if (!sd) return;
+    let v = fDraft[q.id];
+    if (q.type === 'wordcloud') v = (v || []).map(w => (w || '').trim()).filter(Boolean);
+    if (q.type === 'text') v = (v || '').trim();
+    const empty = v == null || v === '' || (Array.isArray(v) && !v.length);
+    if (empty) { toast(en ? 'Please answer first.' : 'Bạn chưa trả lời câu này.'); return; }
+    sd.disabled = true;
+    const r = await fetch('watch/answer?k=' + encodeURIComponent(k), {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ option: idx, voterId }),
+      body: JSON.stringify({ runId: f.runId, qid: q.id, value: v, voterId }),
     }).then(x => x.json()).catch(() => ({}));
-    if (r.ok) { storeSet(pickedKey(pid), String(idx)); toast('✓'); }
-    else if (r.error) toast(r.error);
-  };
+    sd.disabled = false;
+    if (r.ok || /rồi|already/.test(r.error || '')) {
+      setAns(f.runId, q.id, v);
+      fInpKey[i] = null; fResKey[i] = null;
+      if (r.ok) toast(en ? 'Sent ✓' : 'Đã gửi ✓');
+      render();
+      const next = $('fBody').children[i + 1];
+      if (r.ok && next && getAns(f.runId)[f.questions[i + 1].id] == null) next.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } else toast(r.error || (en ? 'Could not send.' : 'Không gửi được, thử lại nhé.'));
+  });
 
   function onDraw(ev) {
     if (reviewIdx != null || !deck) return;

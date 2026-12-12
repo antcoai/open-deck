@@ -24,7 +24,7 @@ pub const ALLOWED_CMDS: &[&str] = &[
     "black", "white", "replay", "timerToggle", "timerReset", "end",
     "audienceQrMode", "audienceQrCycle",
     "qaToggle", "reactionsToggle", "qaAnswer", "qaSpotlight", "qaDelete",
-    "pollToggleShow", "pollClose",
+    "formClose", "formReopen", "formStage", "formStageNext", "formStagePrev",
 ];
 
 /// Cảm xúc khán giả được phép gửi.
@@ -39,6 +39,7 @@ const PEER_TTL: Duration = Duration::from_secs(35);
 const DRAW_LOG: usize = 120;
 const REACT_GAP: Duration = Duration::from_millis(900);
 const QA_GAP: Duration = Duration::from_millis(4000);
+const ANSWER_GAP: Duration = Duration::from_millis(400);
 
 /// Điều điện thoại báo về app.
 #[derive(Debug, Clone, PartialEq)]
@@ -50,8 +51,8 @@ pub enum RemoteEvent {
     Reaction { emoji: String, at: i64 },
     /// Câu hỏi mới — đã được thêm vào `AudienceState` và máy chủ đã phát lại trạng thái.
     Question(Question),
-    /// Phiếu bầu hợp lệ — đã được cộng vào `AudienceState` và máy chủ đã phát lại trạng thái.
-    Vote { option: usize, voter: String },
+    /// Câu trả lời biểu mẫu hợp lệ — đã được ghi vào `AudienceState` và máy chủ đã phát lại trạng thái.
+    Answer { run_id: String, qid: String },
     /// Số điện thoại diễn giả / khán giả đang kết nối thay đổi.
     ClientsChanged { clients: usize, audience_count: usize },
 }
@@ -145,6 +146,7 @@ struct St {
     draw_log: VecDeque<(u64, Value)>,
     last_react: HashMap<String, Instant>,
     last_qa: HashMap<String, Instant>,
+    last_answer: HashMap<String, Instant>,
     presenter_peers: HashMap<String, Instant>,
     audience_peers: HashMap<String, Instant>,
     last_counts: (usize, usize),
@@ -297,6 +299,7 @@ impl RemoteServer {
                 draw_log: VecDeque::new(),
                 last_react: HashMap::new(),
                 last_qa: HashMap::new(),
+                last_answer: HashMap::new(),
                 presenter_peers: HashMap::new(),
                 audience_peers: HashMap::new(),
                 last_counts: (0, 0),
@@ -664,25 +667,33 @@ async fn handle(
             let _ = inner.events.send(RemoteEvent::Question(qn));
             return json_plain(StatusCode::OK, json!({ "ok": true }));
         }
-        if post && p == "/watch/vote" {
+        if post && p == "/watch/answer" {
             let Some(j) = parse_body(&body) else { return bad_body() };
-            // như JS: String(j.voterId || clientIp(req))
+            // người xem: voterId do trang tạo (localStorage); thiếu thì dùng IP
             let voter: String = match j.get("voterId") {
-                None | Some(Value::Null) | Some(Value::Bool(false)) => client_ip(&headers, addr),
-                Some(Value::String(s)) if s.is_empty() => client_ip(&headers, addr),
-                Some(Value::Number(n)) if n.as_f64() == Some(0.0) => client_ip(&headers, addr),
-                Some(Value::String(s)) => s.clone(),
-                Some(v) => v.to_string(),
+                Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_string(),
+                _ => client_ip(&headers, addr),
             }.chars().take(64).collect();
-            let opt = j.get("option").cloned().unwrap_or(Value::Null);
-            let opt = match &opt { Value::String(s) => s.trim().parse::<f64>().map(|f| json!(f)).unwrap_or(Value::Null), o => o.clone() };
-            let ok = inner.audience.lock().unwrap().poll_vote(&opt, &voter);
-            if ok {
-                inner.broadcast(None);
-                let _ = inner.events.send(RemoteEvent::Vote { option: opt.as_f64().unwrap_or(0.0) as usize, voter });
-                return json_plain(StatusCode::OK, json!({ "ok": true }));
+            {
+                let mut st = inner.st.lock().unwrap();
+                if st.last_answer.get(&voter).is_some_and(|t| t.elapsed() < ANSWER_GAP) {
+                    return json_plain(StatusCode::TOO_MANY_REQUESTS, json!({ "ok": false, "error": "Thao tác hơi nhanh, vui lòng thử lại." }));
+                }
+                if st.last_answer.len() > 5000 { st.last_answer.retain(|_, t| t.elapsed() < ANSWER_GAP); }
+                st.last_answer.insert(voter.clone(), Instant::now());
             }
-            return json_plain(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": "Không thể bình chọn." }));
+            let run_id = j.get("runId").and_then(Value::as_str).unwrap_or("").to_string();
+            let qid = j.get("qid").and_then(Value::as_str).unwrap_or("").to_string();
+            let value = j.get("value").cloned().unwrap_or(Value::Null);
+            let res = inner.audience.lock().unwrap().form_answer(&run_id, &qid, &value, &voter);
+            return match res {
+                Ok(()) => {
+                    inner.broadcast(None);
+                    let _ = inner.events.send(RemoteEvent::Answer { run_id, qid });
+                    json_plain(StatusCode::OK, json!({ "ok": true }))
+                }
+                Err(e) => json_plain(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": e })),
+            };
         }
         return empty(StatusCode::NOT_FOUND);
     }

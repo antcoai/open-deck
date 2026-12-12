@@ -147,12 +147,10 @@ pub struct Qr {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Spot { pub author: String, pub text: String }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct Poll { pub question: String, pub options: Vec<(String, u64)>, pub open: bool }
-
 /// Trạng thái lớp phủ màn chiếu do app gửi qua `overlay(state_json)`.
+/// `form` là kết quả câu biểu mẫu đang chiếu (`FormRun::stage_view` của crate remote), giữ dạng JSON.
 #[derive(Debug, Clone, PartialEq, Default)]
-pub struct OverlayState { pub qr: Qr, pub spotlight: Option<Spot>, pub poll: Option<Poll>, pub en: bool }
+pub struct OverlayState { pub qr: Qr, pub spotlight: Option<Spot>, pub form: Option<Value>, pub en: bool }
 
 fn s(v: &Value) -> String { v.as_str().unwrap_or_default().to_string() }
 fn pos(v: &Value, d: f64) -> f64 { v.as_f64().filter(|x| x.is_finite()).map(|x| x.clamp(0.0, 1.0)).unwrap_or(d) }
@@ -165,20 +163,16 @@ pub fn parse_state(text: &str) -> Option<OverlayState> {
                   x: pos(&q["x"], QR_POS.0), y: pos(&q["y"], QR_POS.1) };
     let spotlight = v["spotlight"].as_object().map(|o| Spot { author: s(&o["author"]), text: s(&o["text"]) })
         .filter(|sp| !sp.text.is_empty());
-    let poll = v["poll"].as_object().map(|o| Poll {
-        question: s(&o["question"]),
-        options: o["options"].as_array().map(|a| a.iter().map(|x| (s(&x["text"]), x["votes"].as_u64().unwrap_or(0))).collect()).unwrap_or_default(),
-        open: o["open"].as_bool().unwrap_or(true),
-    });
-    Some(OverlayState { qr, spotlight, poll, en: v["lang"].as_str() == Some("en") })
+    let form = Some(v["form"].clone()).filter(|f| f.is_object() && f["type"].is_string());
+    Some(OverlayState { qr, spotlight, form, en: v["lang"].as_str() == Some("en") })
 }
 
 /// Phần nào cần vẽ lại khi trạng thái đổi từ `prev` sang `next`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
-pub struct Changes { pub qr_dom: bool, pub qr_pos: bool, pub spot: bool, pub poll: bool }
+pub struct Changes { pub qr_dom: bool, pub qr_pos: bool, pub spot: bool, pub form: bool }
 
 pub fn diff(prev: Option<&OverlayState>, next: &OverlayState) -> Changes {
-    let Some(p) = prev else { return Changes { qr_dom: true, qr_pos: true, spot: true, poll: true } };
+    let Some(p) = prev else { return Changes { qr_dom: true, qr_pos: true, spot: true, form: true } };
     let lang = p.en != next.en;
     let qr_dom = lang || p.qr.mode != next.qr.mode || p.qr.svg != next.qr.svg || p.qr.url != next.qr.url
         || p.qr.code != next.qr.code || p.qr.count != next.qr.count;
@@ -186,7 +180,7 @@ pub fn diff(prev: Option<&OverlayState>, next: &OverlayState) -> Changes {
         qr_dom,
         qr_pos: qr_dom || p.qr.x != next.qr.x || p.qr.y != next.qr.y,
         spot: lang || p.spotlight != next.spotlight,
-        poll: lang || p.poll != next.poll,
+        form: lang || p.form != next.form,
     }
 }
 
@@ -212,15 +206,83 @@ pub fn qr_html(q: &Qr, en: bool) -> String {
     }
 }
 
-/// Tiêu đề và các dòng kết quả bình chọn.
-pub fn poll_html(p: &Poll, en: bool) -> (String, String) {
-    let (total, pct) = poll_percents(&p.options.iter().map(|o| o.1).collect::<Vec<_>>());
-    let mut tag = format!("{} ({total})", if en { "Live Poll" } else { "Bình chọn trực tiếp" });
-    if !p.open { tag.push_str(if en { " · Closed" } else { " · Đã đóng" }) }
-    let rows = p.options.iter().zip(pct).map(|((t, v), pc)| format!(
-        r#"<div class="pbar"><div class="row"><span>{}</span><b>{pc}% ({v})</b></div><div class="tr"><div class="fl" style="width:{pc}%"></div></div></div>"#, esc(t)))
-        .collect();
-    (tag, rows)
+fn type_label(t: &str, en: bool) -> &'static str {
+    match (t, en) {
+        ("single", false) => "Bình chọn", ("single", true) => "Poll",
+        ("multi", false) => "Chọn nhiều", ("multi", true) => "Multiple choice",
+        ("wordcloud", false) => "Đám mây từ", ("wordcloud", true) => "Word cloud",
+        ("text", false) => "Ý kiến khán giả", ("text", true) => "Open answers",
+        ("scale", false) => "Đánh giá", ("scale", true) => "Rating",
+        _ => "",
+    }
+}
+
+fn nums(v: &Value) -> Vec<u64> { v.as_array().map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0)).collect()).unwrap_or_default() }
+
+/// Thẻ kết quả câu biểu mẫu đang chiếu: (nhãn, câu hỏi, phần thân HTML, có cần thẻ rộng).
+pub fn form_html(f: &Value, en: bool) -> (String, String, String, bool) {
+    let kind = f["type"].as_str().unwrap_or("");
+    let total = f["total"].as_u64().unwrap_or(0);
+    let (qi, count) = (f["q"].as_u64().unwrap_or(0) + 1, f["count"].as_u64().unwrap_or(1));
+    let mut tag = type_label(kind, en).to_string();
+    if count > 1 { tag.push_str(&format!(" · {} {qi}/{count}", if en { "Q" } else { "Câu" })); }
+    tag.push_str(&format!(" · {total} {}", if en { "responses" } else { "người trả lời" }));
+    if f["open"].as_bool() == Some(false) { tag.push_str(if en { " · Closed" } else { " · Đã đóng" }) }
+    let empty = |t: &str| format!(r#"<div class="fEmpty">{t}</div>"#);
+    let wait = if en { "Waiting for answers…" } else { "Đang chờ câu trả lời…" };
+    let (body, wide) = match kind {
+        "single" | "multi" => {
+            let counts = nums(&f["counts"]);
+            let opts: Vec<String> = f["options"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
+            // chọn một: % trên tổng phiếu; chọn nhiều: % trên số người trả lời
+            let base = if kind == "single" { counts.iter().sum::<u64>() } else { total };
+            let top = counts.iter().copied().max().unwrap_or(0);
+            let rows: String = opts.iter().zip(counts.iter().chain(std::iter::repeat(&0))).map(|(t, &v)| {
+                let pc = if base == 0 { 0 } else { ((v as f64 / base as f64) * 100.0).round() as u64 };
+                format!(r#"<div class="pbar{}"><div class="row"><span>{}</span><b>{pc}% <i>({v})</i></b></div><div class="tr"><div class="fl" style="width:{pc}%"></div></div></div>"#,
+                    if v > 0 && v == top { " top" } else { "" }, esc(t))
+            }).collect();
+            (rows, false)
+        }
+        "wordcloud" => {
+            let words = f["words"].as_array().cloned().unwrap_or_default();
+            if words.is_empty() { (empty(wait), true) } else {
+                let mx = words.iter().filter_map(|w| w["count"].as_u64()).max().unwrap_or(1).max(1);
+                let spans: String = words.iter().enumerate().map(|(i, w)| {
+                    let c = w["count"].as_u64().unwrap_or(1);
+                    // 5 cỡ theo tần suất, màu xoay vòng
+                    let lv = ((c as f64 / mx as f64) * 4.0).round() as u64 + 1;
+                    format!(r#"<span class="w{lv} c{}" title="{c}">{}</span>"#, i % 5, esc(&s(&w["text"])))
+                }).collect();
+                (format!(r#"<div class="cloud">{spans}</div>"#), true)
+            }
+        }
+        "text" => {
+            let items = f["items"].as_array().cloned().unwrap_or_default();
+            if items.is_empty() { (empty(wait), true) } else {
+                let cards: String = items.iter().take(6).map(|t| format!(r#"<div class="tcard">{}</div>"#, esc(&s(&t["text"])))).collect();
+                (format!(r#"<div class="tgrid">{cards}</div>"#), true)
+            }
+        }
+        "scale" => {
+            let counts = nums(&f["counts"]);
+            let lo = f["min"].as_u64().unwrap_or(1);
+            let hi = f["max"].as_u64().unwrap_or(5);
+            let mx = counts.iter().copied().max().unwrap_or(0).max(1);
+            let avg = f["avg"].as_f64().map(|a| { let t = format!("{a:.1}"); if en { t } else { t.replace('.', ",") } }).unwrap_or_else(|| "–".into());
+            let cols: String = counts.iter().enumerate().map(|(i, &c)| {
+                let h = ((c as f64 / mx as f64) * 100.0).round() as u64;
+                format!(r#"<div class="scol"><b>{c}</b><div class="sbar"><div style="height:{h}%"></div></div><span>{}</span></div>"#, lo + i as u64)
+            }).collect();
+            let labels = match (s(&f["minLabel"]), s(&f["maxLabel"])) {
+                (a, b) if a.is_empty() && b.is_empty() => String::new(),
+                (a, b) => format!(r#"<div class="slab"><span>{}</span><span>{}</span></div>"#, esc(&a), esc(&b)),
+            };
+            (format!(r#"<div class="savg">{avg}<small> / {hi}</small></div><div class="scols">{cols}</div>{labels}"#), false)
+        }
+        _ => (String::new(), false),
+    };
+    (tag, s(&f["text"]), body, wide)
 }
 
 // ---------------------------------------------------------------- phần chạy trong trình duyệt
@@ -478,14 +540,15 @@ fn render_spot(sp: Option<&Spot>, en: bool) {
     set(".who", &format!("— {who}"));
 }
 
-fn render_poll(p: Option<&Poll>, en: bool) {
+fn render_form(f: Option<&Value>, en: bool) {
     let el = layer("pollSpot", "stageCard", r#"<div class="tag"></div><div class="q"></div><div class="opts"></div>"#);
-    let _ = el.class_list().toggle_with_force("on", p.is_some());
-    let Some(p) = p else { return };
-    let (tag, rows) = poll_html(p, en);
+    let _ = el.class_list().toggle_with_force("on", f.is_some());
+    let Some(f) = f else { return };
+    let (tag, q, body, wide) = form_html(f, en);
+    let _ = el.class_list().toggle_with_force("wide", wide);
     if let Ok(Some(e)) = el.query_selector(".tag") { e.set_text_content(Some(&tag)) }
-    if let Ok(Some(e)) = el.query_selector(".q") { e.set_text_content(Some(&p.question)) }
-    if let Ok(Some(e)) = el.query_selector(".opts") { e.set_inner_html(&rows) }
+    if let Ok(Some(e)) = el.query_selector(".q") { e.set_text_content(Some(&q)) }
+    if let Ok(Some(e)) = el.query_selector(".opts") { e.set_inner_html(&body) }
 }
 
 // ---------------------------------------------------------------- hàm xuất cho app
@@ -500,7 +563,7 @@ pub fn overlay(state_json: &str) {
     let en = next.en;
     if ch.qr_dom { render_qr(&next.qr, en) }
     if ch.spot { render_spot(next.spotlight.as_ref(), en) }
-    if ch.poll { render_poll(next.poll.as_ref(), en) }
+    if ch.form { render_form(next.form.as_ref(), en) }
     OV.with(|o| o.borrow_mut().state = Some(next));
     if (ch.qr_dom || ch.qr_pos) && !dragging { place_qr() }
 }
@@ -643,21 +706,21 @@ mod tests {
     #[test]
     fn parse_and_diff_state() {
         let a = parse_state(r#"{"qr":{"mode":"card","svg":"<svg/>","url":"http://x/a?b=1&c","code":"AB12","x":0.5,"y":0.4},
-            "spotlight":{"author":"","text":"Hỏi gì?"},"poll":{"question":"Q","options":[{"text":"A","votes":1},{"text":"<B>","votes":3}],"open":false},"lang":"vi"}"#).unwrap();
+            "spotlight":{"author":"","text":"Hỏi gì?"},"form":{"type":"single","text":"Q","options":["A","<B>"],"counts":[1,3],"total":4,"open":false},"lang":"vi"}"#).unwrap();
         assert_eq!((a.qr.mode.as_str(), a.qr.x, a.qr.y, a.en), ("card", 0.5, 0.4, false));
-        assert_eq!(a.poll.as_ref().unwrap().options[1], ("<B>".into(), 3));
-        assert_eq!(diff(None, &a), Changes { qr_dom: true, qr_pos: true, spot: true, poll: true });
+        assert_eq!(a.form.as_ref().unwrap()["counts"][1], 3);
+        assert_eq!(diff(None, &a), Changes { qr_dom: true, qr_pos: true, spot: true, form: true });
         assert_eq!(diff(Some(&a), &a), Changes::default());
         let mut b = a.clone(); b.qr.x = 0.6;
         assert_eq!(diff(Some(&a), &b), Changes { qr_pos: true, ..Default::default() });
-        let mut c = a.clone(); c.poll.as_mut().unwrap().options[0].1 = 2;
-        assert_eq!(diff(Some(&a), &c), Changes { poll: true, ..Default::default() });
+        let mut c = a.clone(); c.form.as_mut().unwrap()["counts"][0] = 2.into();
+        assert_eq!(diff(Some(&a), &c), Changes { form: true, ..Default::default() });
         let mut d = a.clone(); d.en = true;
-        assert_eq!(diff(Some(&a), &d), Changes { qr_dom: true, qr_pos: true, spot: true, poll: true });
+        assert_eq!(diff(Some(&a), &d), Changes { qr_dom: true, qr_pos: true, spot: true, form: true });
 
-        let e = parse_state(r#"{"qr":{"mode":"weird"},"spotlight":null,"poll":null}"#).unwrap();
+        let e = parse_state(r#"{"qr":{"mode":"weird"},"spotlight":null,"form":{"x":1}}"#).unwrap();
         assert_eq!((e.qr.mode.as_str(), (e.qr.x, e.qr.y)), ("hidden", QR_POS));
-        assert!(e.spotlight.is_none() && e.poll.is_none());
+        assert!(e.spotlight.is_none() && e.form.is_none());
         assert!(parse_state("[").is_none());
     }
 
@@ -670,9 +733,23 @@ mod tests {
         assert!(qr_html(&pill, false).ends_with("<span>Quét QR xem (4)</span>"));
         pill.mode = "hidden".into();
         assert_eq!(qr_html(&pill, false), "");
-        let p = Poll { question: "Q".into(), options: vec![("<b>".into(), 1), ("c".into(), 3)], open: false };
-        let (tag, rows) = poll_html(&p, false);
-        assert_eq!(tag, "Bình chọn trực tiếp (4) · Đã đóng");
-        assert!(rows.contains("&lt;b&gt;") && rows.contains("25% (1)") && rows.contains("width:75%"));
+        let p = json!({ "type": "single", "text": "Q", "options": ["<b>", "c"], "counts": [1, 3], "total": 4, "open": false, "q": 0, "count": 1 });
+        let (tag, q, rows, wide) = form_html(&p, false);
+        assert_eq!((tag.as_str(), q.as_str(), wide), ("Bình chọn · 4 người trả lời · Đã đóng", "Q", false));
+        assert!(rows.contains("&lt;b&gt;") && rows.contains("25% <i>(1)</i>") && rows.contains("width:75%") && rows.contains("pbar top"));
+        // chọn nhiều: % theo số người
+        let m = json!({ "type": "multi", "text": "M", "options": ["a", "b"], "counts": [2, 1], "total": 2, "q": 1, "count": 3 });
+        let (tag, _, rows, _) = form_html(&m, true);
+        assert_eq!(tag, "Multiple choice · Q 2/3 · 2 responses");
+        assert!(rows.contains("100% <i>(2)</i>") && rows.contains("50% <i>(1)</i>"));
+        let w = json!({ "type": "wordcloud", "text": "W", "words": [{ "text": "<vui>", "count": 4 }, { "text": "mệt", "count": 1 }], "total": 3 });
+        let (_, _, body, wide) = form_html(&w, false);
+        assert!(wide && body.contains(r#"class="w5 c0""#) && body.contains("&lt;vui&gt;") && body.contains(r#"class="w2 c1""#));
+        let t = json!({ "type": "text", "text": "T", "items": [], "total": 0 });
+        assert!(form_html(&t, false).2.contains("Đang chờ"));
+        let r = json!({ "type": "scale", "text": "R", "min": 1, "max": 5, "counts": [0, 0, 1, 1, 2], "avg": 4.25, "total": 4, "minLabel": "Tệ", "maxLabel": "" });
+        let (_, _, body, _) = form_html(&r, false);
+        assert!(body.contains("4,2") || body.contains("4,3"));
+        assert!(body.contains("height:100%") && body.contains("height:50%") && body.contains("<span>Tệ</span>"));
     }
 }

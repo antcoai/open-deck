@@ -86,11 +86,16 @@
         <button id="bReactToggle">Cảm xúc bay</button>
       </div>
     </div>
-    <div class="sec" id="pollBox" style="display:none">
-      <h4 id="pollTitle">Bình chọn</h4>
+    <div class="sec" id="formBox" style="display:none">
+      <h4 id="formTitle">Biểu mẫu</h4>
+      <div id="formStage" style="font-size:13px;opacity:.85"></div>
       <div class="seg2">
-        <button id="bPollShow">Hiện trên màn chiếu</button>
-        <button id="bPollClose">Đóng bình chọn</button>
+        <button id="bFormPrev">◀ Câu trước</button>
+        <button id="bFormNext">Câu sau ▶</button>
+      </div>
+      <div class="seg2">
+        <button id="bFormShow">Hiện trên màn chiếu</button>
+        <button id="bFormOpen">Đóng nhận trả lời</button>
       </div>
     </div>
     <div class="qalist" id="qaList"></div>
@@ -158,13 +163,20 @@
     $('bReactToggle').classList.toggle('on', !!state.reactionsOn);
     $('bReactToggle').textContent = (state.reactionsOn ? '✓ ' : '') + (en ? 'Reactions' : 'Cảm xúc bay');
 
-    if (state.poll) {
-      $('pollBox').style.display = 'flex';
-      $('pollTitle').textContent = (en ? 'Poll: ' : 'Bình chọn: ') + state.poll.question;
-      $('bPollShow').classList.toggle('on', !!state.poll.showOnAudience);
-      $('bPollClose').disabled = !state.poll.open;
+    const f = state.form;
+    if (f) {
+      const qs = f.form.questions, n = qs.length, sq = f.stageQ;
+      $('formBox').style.display = 'flex';
+      $('formTitle').textContent = (f.form.title || (qs[0] && qs[0].text) || '') + ' · ' + f.responders + (en ? ' responded' : ' người');
+      $('formStage').textContent = sq == null ? (en ? 'Results hidden from screen' : 'Kết quả đang ẩn khỏi màn chiếu')
+        : (en ? 'On screen: Q' : 'Đang chiếu: câu ') + (sq + 1) + '/' + n + ' — ' + qs[sq].text;
+      $('bFormPrev').disabled = sq == null ? false : sq <= 0;
+      $('bFormNext').disabled = sq == null ? false : sq >= n - 1;
+      $('bFormShow').classList.toggle('on', sq != null);
+      $('bFormShow').textContent = sq != null ? (en ? 'Hide from screen' : 'Ẩn khỏi màn chiếu') : (en ? 'Show on screen' : 'Hiện trên màn chiếu');
+      $('bFormOpen').textContent = f.open ? (en ? 'Stop responses' : 'Đóng nhận trả lời') : (en ? 'Reopen' : 'Mở lại');
     } else {
-      $('pollBox').style.display = 'none';
+      $('formBox').style.display = 'none';
     }
 
     $('qaList').innerHTML = qa.length ? qa.map(q =>
@@ -192,8 +204,10 @@
   $('qrModeSeg').onclick = e => { const b = e.target.closest('[data-m]'); if (b) cmd('audienceQrMode', b.dataset.m); };
   $('bQaToggle').onclick = () => cmd('qaToggle');
   $('bReactToggle').onclick = () => cmd('reactionsToggle');
-  $('bPollShow').onclick = () => cmd('pollToggleShow');
-  $('bPollClose').onclick = () => cmd('pollClose');
+  $('bFormPrev').onclick = () => cmd('formStagePrev');
+  $('bFormNext').onclick = () => cmd('formStageNext');
+  $('bFormShow').onclick = () => cmd('formStage', { q: state.form && state.form.stageQ != null ? null : 0 });
+  $('bFormOpen').onclick = () => cmd(state.form && state.form.open ? 'formClose' : 'formReopen');
   $('qaList').onclick = e => {
     const b = e.target.closest('[data-qa]'); if (!b) return;
     const id = b.closest('.qi').dataset.id;

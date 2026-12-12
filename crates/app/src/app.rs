@@ -34,7 +34,7 @@ pub enum PPop { Timer, Engage, Remote, Display }
 
 /// Bảng nhỏ góc phải khi xuất file (export.js).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LeftTab { Slides, Comps }
+pub enum LeftTab { Slides, Comps, Forms }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RightTab { Props, Ai }
 
@@ -156,6 +156,7 @@ pub struct App {
     pub hover_deck: Option<PathBuf>,
     pub hover_strip: Option<usize>,
     pub engage: Engage,
+    pub forms: crate::formsctl::FormsUi,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -290,12 +291,19 @@ pub enum Msg {
     CustomUrl(String),
     CustomUrlSet,
     EngageTab(ETab),
-    /// lệnh hỏi đáp / bình chọn của diễn giả (tên, đối số) như điện thoại gửi
+    /// lệnh hỏi đáp / biểu mẫu của diễn giả (tên, đối số) như điện thoại gửi
     AudCmd(String, serde_json::Value),
     QaExport,
-    PollQ(String),
-    PollOpt(usize, String),
-    PollCreate,
+    /// sửa biểu mẫu (màn Sửa, thẻ Biểu mẫu)
+    Forms(crate::formsctl::FEd),
+    /// câu hỏi nhanh trong popup Tương tác
+    Quick(crate::formsctl::QuickEd),
+    /// mở biểu mẫu soạn sẵn theo id
+    FormOpen(String),
+    /// xuất kết quả (None = đang chạy, Some = file đã lưu), true = CSV
+    FormExport(Option<PathBuf>, bool),
+    /// ẩn / hiện một từ của đám mây (câu, khoá từ)
+    FormHideWord(usize, String),
 }
 
 /// Hỏi hệ số phóng và cỡ thật của cửa sổ rồi gửi `then`.
@@ -350,7 +358,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -405,7 +413,7 @@ impl App {
             None => {
                 let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
                 v.push((Slot::Preview, self.main, layout::deck_preview(w, h, self.side), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
-                let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered();
+                let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && self.ed.left != LeftTab::Forms;
                 v.push((Slot::Edit, self.main, layout::edit_view(w, h, self.side, self.ed.right == RightTab::Props), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
             }
@@ -435,6 +443,7 @@ impl App {
 
     /// Đồng bộ mọi webview với trạng thái: tạo nếu cần, đặt chỗ, ẩn/hiện, gửi lệnh cho sân khấu.
     pub fn sync(&mut self) -> Task<Msg> {
+        self.forms_auto();
         let mut t = Vec::new();
         let size = self.deck_size();
         let replay = self.showing.as_ref().map(|s| s.show.replay).unwrap_or(0);
@@ -505,7 +514,12 @@ impl App {
                 *self.current.write().unwrap() = Some(d.clone());
                 self.thumbs = vec![None; d.slides.len()];
                 self.start_thumbs(&d);
+                // biểu mẫu của bộ cũ: ghi nốt, kết thúc lần chạy và lưu kết quả vào bộ cũ
+                self.forms_flush();
+                if let Ok(mut a) = self.remote.audience.lock() { a.form_clear() }
+                self.save_runs(false);
                 self.engage = remotectl::read_engage(&d.root);
+                self.forms = Default::default();
                 if let Ok(mut g) = web::EDITOR.lock() { *g = None }
                 if let Err(e) = self.ai.deck.inner.open_dir(&d.root) { eprintln!("AI: {e}") }
                 self.ai.refresh();
@@ -772,7 +786,7 @@ impl App {
         Task::run(s, |m| m)
     }
 
-    /// Lớp phủ trên màn chiếu: QR khán giả, câu hỏi đang chiếu, kết quả bình chọn.
+    /// Lớp phủ trên màn chiếu: QR khán giả, câu hỏi đang chiếu, kết quả câu biểu mẫu đang chiếu.
     fn overlay_json(&self) -> String {
         let r = &self.remote;
         let (x, y) = self.prefs.qr_pos();
@@ -780,9 +794,8 @@ impl App {
             serde_json::json!({"mode": r.qr_mode, "svg": r.info.audience_qr_svg, "url": r.info.audience_url, "code": r.info.audience_code, "x": x, "y": y, "count": r.info.audience_count})
         } else { serde_json::json!({"mode": "hidden"}) };
         let spot = r.spotlight().map(|q| serde_json::json!({"author": q.author, "text": q.text}));
-        let poll = r.poll().filter(|p| p.show_on_audience).map(|p| serde_json::json!({"question": p.question, "open": p.open,
-            "options": p.options.iter().map(|o| serde_json::json!({"text": o.text, "votes": o.votes})).collect::<Vec<_>>()}));
-        serde_json::json!({"qr": qr, "spotlight": spot, "poll": poll, "lang": "vi"}).to_string()
+        let form = r.run().and_then(|f| f.stage_view());
+        serde_json::json!({"qr": qr, "spotlight": spot, "form": form, "lang": "vi"}).to_string()
     }
 
     /// Trạng thái gửi cho điện thoại (snapshot() của main.js).
@@ -829,6 +842,7 @@ impl App {
             "audienceQrCycle" => self.remote.cycle_qr(),
             "qaToggle" => self.remote.qa_open = !self.remote.qa_open,
             "reactionsToggle" => self.remote.reactions_on = !self.remote.reactions_on,
+            n if n.starts_with("form") => return self.form_cmd(n, arg),
             n => { self.remote.apply(n, arg); }
         }
         self.sync()
@@ -881,6 +895,7 @@ impl App {
         };
         let size = Size::new(1280.0, 720.0);
         let (id, open) = window::open(window::Settings { size, position, decorations: false, exit_on_close_request: false, ..Default::default() });
+        self.forms_show_started();
         self.showing = Some(Showing { show: Show::new(total, from, Instant::now()), audience: id, audience_size: size, audience_ready: false, typed_at: None, audience_hidden: false });
         self.ppop = None;
         Task::batch([open.then(|id| measure(id, Msg::AudienceOpened(id))), self.sync()])
@@ -1054,7 +1069,7 @@ impl App {
                 // đang trình chiếu: nút đóng kết thúc buổi chiếu; còn lại: thoát app
                 WinAct::Close => if self.showing.is_some() { self.end_show() } else { self.update(Msg::CloseRequested(self.main)) },
             },
-            Msg::CloseRequested(id) if id == self.main => { web::drop_all(); iced::exit() }
+            Msg::CloseRequested(id) if id == self.main => { self.forms_flush(); self.save_runs(true); web::drop_all(); iced::exit() }
             Msg::CloseRequested(id) => if self.showing.as_ref().is_some_and(|s| s.audience == id) { self.end_show() } else { window::close(id) },
             Msg::CloseAudience(id) => window::close(id),
             Msg::Closed(_) | Msg::Ignore => Task::none(),
@@ -1417,7 +1432,11 @@ impl App {
                         Task::batch(t)
                     } else { Task::none() }
                 }
-                remote::RemoteEvent::Question(_) | remote::RemoteEvent::Vote { .. } => self.sync(),
+                remote::RemoteEvent::Question(_) => self.sync(),
+                remote::RemoteEvent::Answer { .. } => {
+                    if self.forms.run_dirty_at.is_none() { self.forms.run_dirty_at = Some(Instant::now()) }
+                    self.sync()
+                }
                 remote::RemoteEvent::ClientsChanged { clients, audience_count } => {
                     self.remote.info.clients = clients;
                     self.remote.info.audience_count = audience_count;
@@ -1514,17 +1533,11 @@ impl App {
                     } else { Ok(()) }
                 }, |r| match r { Ok(()) => Msg::Ignore, Err(e) => Msg::Toast(format!("Không lưu được: {e}")) })
             }
-            Msg::PollQ(s) => { self.remote.poll_q = s; Task::none() }
-            Msg::PollOpt(i, s) => { if i < 4 { self.remote.poll_opts[i] = s } Task::none() }
-            Msg::PollCreate => {
-                let q = self.remote.poll_q.trim().to_string();
-                let opts: Vec<String> = self.remote.poll_opts.iter().map(|o| o.trim().to_string()).filter(|o| !o.is_empty()).collect();
-                if q.is_empty() || opts.len() < 2 { self.toast("Nhập câu hỏi và ít nhất 2 lựa chọn."); return Task::none() }
-                self.remote.apply("pollCreate", &serde_json::json!({"question": q, "options": opts}));
-                self.remote.poll_q.clear();
-                self.remote.poll_opts = Default::default();
-                self.sync()
-            }
+            Msg::Forms(e) => self.forms_update(e),
+            Msg::Quick(e) => self.quick_update(e),
+            Msg::FormOpen(id) => self.form_open_id(&id),
+            Msg::FormExport(p, csv) => self.form_export(p, csv),
+            Msg::FormHideWord(q, k) => self.form_hide_word(q, &k),
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
@@ -1548,6 +1561,7 @@ impl App {
         while let Ok((slot, s)) = self.rx.try_recv() { t.push(self.stage_msg(slot, &s)); }
         while let Ok(e) = self.jobs_rx.try_recv() { self.job_event(e); }
         self.remote_tick();
+        self.forms_tick();
         while let Ok(p) = self.ai.opened_rx.try_recv() {
             // trợ lý vừa tạo bộ slide mới: mở nó ở màn sửa, thẻ Trợ lý AI
             t.push(self.open(p));
@@ -1595,7 +1609,8 @@ impl App {
             1040 => {
                 let id = self.remote.audience.lock().map(|mut a| a.submit_question("Lan", "Câu hỏi thử từ khán giả?").id).unwrap_or_default();
                 self.remote.apply("qaSpotlight", &serde_json::json!(id));
-                self.remote.apply("pollCreate", &serde_json::json!({"question": "Bạn thích phần nào?", "options": ["Mở đầu", "Số liệu", "Kết luận"]}));
+                self.remote.apply("formOpen", &serde_json::json!({"form": crate::formsctl::sample_form()}));
+                self.selftest_answers();
                 Task::batch([self.update(Msg::PPop(Some(PPop::Engage))), self.update(Msg::QrMode("card".into()))])
             }
             1100 => { mark("engage"); Task::none() }

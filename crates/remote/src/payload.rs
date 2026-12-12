@@ -43,12 +43,7 @@ pub(crate) fn audience_payload(rev: u64, draw_seq: u64, s: &Snapshot, deck: Opti
     let qa: Vec<Value> = s.qa_list.iter().filter(|q| q.spotlight)
         .map(|q| json!({ "id": q.id, "author": q.author, "text": q.text, "spotlight": true }))
         .collect();
-    let poll = s.poll.as_ref().map(|p| json!({
-        "id": p.id,
-        "question": p.question,
-        "open": p.open,
-        "options": p.options.iter().map(|o| json!({ "text": o.text, "votes": o.votes })).collect::<Vec<_>>(),
-    }));
+    let form = s.form.as_ref().map(|r| r.audience_view());
     json!({
         "rev": rev,
         "drawSeq": draw_seq,
@@ -63,7 +58,7 @@ pub(crate) fn audience_payload(rev: u64, draw_seq: u64, s: &Snapshot, deck: Opti
             "reactionsOn": s.reactions_on,
             "lang": if s.lang.is_empty() { "vi" } else { s.lang.as_str() },
             "qaList": qa,
-            "poll": poll,
+            "form": form,
         },
         "deck": deck.map(|d| json!({
             "id": d.id,

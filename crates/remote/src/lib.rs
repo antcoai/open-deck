@@ -26,7 +26,7 @@
 //!         RemoteEvent::Cmd { name, arg } => {
 //!             if !audience.lock().unwrap().apply_cmd(&name, &arg) { /* next/prev/goto… */ }
 //!         }
-//!         RemoteEvent::Reaction { .. } | RemoteEvent::Question(_) | RemoteEvent::Vote { .. } => {}
+//!         RemoteEvent::Reaction { .. } | RemoteEvent::Question(_) | RemoteEvent::Answer { .. } => {}
 //!         RemoteEvent::ClientsChanged { .. } => {}
 //!     }
 //! }
@@ -41,8 +41,9 @@ mod payload;
 pub mod relay;
 mod server;
 mod tunnel;
+pub mod results;
 
-pub use model::{AudienceState, Draw, Poll, PollOption, Question, RemoteDeck, RemoteSlide, SharedAudience, Snapshot, Timer, QA_MAX};
+pub use model::{word_key, AudienceState, Draw, FormRun, Question, Response, RemoteDeck, RemoteSlide, SharedAudience, Snapshot, Timer, QA_MAX};
 pub use payload::{export_qa_markdown, export_qa_markdown_at, qr_svg, strip_notes};
 pub use server::{pick_lan_ip, RoomLink, RemoteConfig, RemoteEvent, RemoteInfo, RemoteServer, ALLOWED_CMDS, REACTIONS};
 pub use tunnel::{asset_name, clean_custom_url, download_url, is_registered, parse_tunnel_url, TunnelManager, TunnelStatus};

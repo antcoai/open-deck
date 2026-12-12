@@ -1,7 +1,8 @@
 //! Nối crate `remote` vào app: bật/tắt máy chủ QR, đường hầm Internet, hỏi đáp/bình chọn,
 //! dựng `Snapshot` gửi cho điện thoại (như `snapshot()` của main.js).
 
-use remote::{RemoteDeck, RemoteInfo, RemoteSlide, SharedAudience, Snapshot, TunnelManager, TunnelStatus};
+use remote::{FormRun, RemoteDeck, RemoteInfo, RemoteSlide, SharedAudience, Snapshot, TunnelManager, TunnelStatus};
+use deck::forms::{Form, FormQuestion, QType};
 use serde_json::Value;
 use std::path::Path;
 use std::sync::mpsc;
@@ -10,11 +11,11 @@ use std::sync::{Arc, Mutex};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RTab { Audience, Presenter }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ETab { Qa, Poll }
+pub enum ETab { Qa, Forms }
 
-/// Câu hỏi gợi ý / bình chọn soạn sẵn trong deck.json (`engage`).
+/// Câu hỏi gợi ý (deck.json `engage.qaPrep`) và biểu mẫu soạn sẵn của bộ slide.
 #[derive(Debug, Clone, Default)]
-pub struct Engage { pub qa_prep: Vec<(usize, String, String)>, pub polls: Vec<(usize, String, Vec<String>)> }
+pub struct Engage { pub qa_prep: Vec<(usize, String, String)>, pub forms: Vec<Form> }
 
 pub fn read_engage(root: &Path) -> Engage {
     let v: Value = std::fs::read_to_string(root.join("deck.json")).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null);
@@ -22,8 +23,7 @@ pub fn read_engage(root: &Path) -> Engage {
     let s = |v: &Value| v.as_str().unwrap_or("").to_string();
     Engage {
         qa_prep: e["qaPrep"].as_array().map(|a| a.iter().map(|i| (i["slide"].as_u64().unwrap_or(0) as usize, s(&i["question"]), s(&i["answer"]))).collect()).unwrap_or_default(),
-        polls: e["polls"].as_array().map(|a| a.iter().map(|i| (i["slide"].as_u64().unwrap_or(0) as usize, s(&i["question"]),
-            i["options"].as_array().map(|o| o.iter().map(s).collect()).unwrap_or_default())).collect()).unwrap_or_default(),
+        forms: deck::forms::read_forms(root),
     }
 }
 
@@ -42,8 +42,9 @@ pub struct Remote {
     pub qa_open: bool,
     pub reactions_on: bool,
     pub custom_url: String,
-    pub poll_q: String,
-    pub poll_opts: [String; 4],
+    /// Câu hỏi nhanh soạn ngay trong popup "Tương tác".
+    pub quick: FormQuestion,
+    pub quick_on: bool,
     pub last_sent: Option<Snapshot>,
     pub error: String,
     // ───── máy chủ phòng ─────
@@ -69,7 +70,7 @@ impl Remote {
         Remote {
             server: None, info: RemoteInfo::default(), audience: remote::AudienceState::shared(), tunnel, tunnel_status, tunnel_rx: rx,
             starting: false, tab: RTab::Audience, etab: ETab::Qa, qr_mode: "hidden".into(), qa_open: true, reactions_on: true,
-            custom_url: String::new(), poll_q: String::new(), poll_opts: Default::default(), last_sent: None, error: String::new(),
+            custom_url: String::new(), quick: quick_blank(QType::Single), quick_on: false, last_sent: None, error: String::new(),
             relay_url: String::new(), relay_token: String::new(), room: None, room_link: None, relay_host: None, relay_status: None,
             relay_tx: Arc::new(Mutex::new(relay_tx)), relay_rx, relay_busy: false, relay_err: String::new(),
         }
@@ -84,7 +85,7 @@ impl Remote {
         if let Some(srv) = &self.server { self.info = srv.set_room(None) }
     }
     pub fn qa(&self) -> Vec<remote::Question> { self.audience.lock().map(|a| a.qa_list.clone()).unwrap_or_default() }
-    pub fn poll(&self) -> Option<remote::Poll> { self.audience.lock().ok().and_then(|a| a.poll.clone()) }
+    pub fn run(&self) -> Option<FormRun> { self.audience.lock().ok().and_then(|a| a.run.clone()) }
     pub fn apply(&self, name: &str, arg: &Value) -> bool { self.audience.lock().map(|mut a| a.apply_cmd(name, arg)).unwrap_or(false) }
     pub fn cycle_qr(&mut self) {
         self.qr_mode = match self.qr_mode.as_str() { "hidden" => "pill", "pill" => "card", _ => "hidden" }.into();
@@ -98,6 +99,19 @@ pub fn remote_deck(d: &deck::Deck) -> RemoteDeck {
         id: String::new(), title: d.title.clone(), size: d.size, root: d.root.clone(),
         slides: d.slides.iter().map(|s| RemoteSlide { file: s.file.clone(), title: s.title.clone(), notes: s.notes.clone() }).collect(),
     }
+}
+
+/// Câu hỏi nhanh trống theo loại.
+pub fn quick_blank(kind: QType) -> FormQuestion { FormQuestion { text: String::new(), ..FormQuestion::new(kind) } }
+
+/// Thư mục lưu kết quả biểu mẫu của một bộ slide (theo tên thư mục + băm đường dẫn, không nằm trong gói).
+pub fn results_dir(data: &Path, root: &Path) -> std::path::PathBuf {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    root.hash(&mut h);
+    let name: String = root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+        .chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).take(40).collect();
+    data.join("results").join(format!("{name}-{:08x}", h.finish() as u32))
 }
 
 /// ms kể từ epoch
@@ -124,7 +138,10 @@ mod tests {
         std::fs::write(d.join("deck.json"), r#"{"slides":[],"engage":{"qaPrep":[{"slide":2,"question":"Q","answer":"A"}],"polls":[{"question":"P","options":["x","y"]}]}}"#).unwrap();
         let e = read_engage(&d);
         assert_eq!(e.qa_prep, vec![(2, "Q".into(), "A".into())]);
-        assert_eq!(e.polls[0].2, vec!["x".to_string(), "y".to_string()]);
+        assert_eq!(e.forms[0].questions[0].options, vec!["x".to_string(), "y".to_string()]);
+        let r1 = results_dir(Path::new("/data"), Path::new("/a/Bộ slide 1"));
+        assert!(r1.starts_with("/data/results") && r1.to_string_lossy().contains("Bộ-slide-1-"));
+        assert_ne!(r1, results_dir(Path::new("/data"), Path::new("/b/Bộ slide 1")));
         let a = Snapshot::default();
         let mut b = a.clone();
         b.timer.started_at = 400;
