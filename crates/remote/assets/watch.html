@@ -75,6 +75,39 @@
   .tlist{display:flex;flex-direction:column;gap:6px}
   .tlist div{background:#0f1112;border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:13px}
   .fclosed{padding:10px 12px;border-radius:10px;background:rgba(211,82,48,.14);color:#ffb39e;font-size:13px}
+  .gw{display:flex;flex-direction:column;gap:12px}
+  .gbig{font-size:17px;font-weight:700;line-height:1.4}
+  .gmut{font-size:13px;color:var(--mut);line-height:1.45}
+  .gw input,.gw textarea{width:100%;padding:12px;border-radius:11px;border:1px solid var(--line);background:#0f1112;color:var(--txt);font:inherit;font-size:16px}
+  .gw textarea{min-height:76px;resize:none}
+  .gbtn{background:var(--mint);border-color:var(--mint);color:#06281f;padding:12px 18px;font-weight:800;font-size:15px}
+  .gbtn[disabled]{opacity:.45}
+  .gcd{display:flex;align-items:center;gap:10px}
+  .gcd b{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;background:var(--mint);color:#06281f;font-size:19px}
+  .gcd.low b{background:#f87171;color:#3b0a0a}
+  .gcd i{flex:1;height:8px;border-radius:999px;background:var(--line);overflow:hidden;position:relative}
+  .gcd i em{position:absolute;left:0;top:0;bottom:0;background:var(--mint);border-radius:999px}
+  .gopts{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+  .gopt{min-height:76px;border:0;border-radius:14px;color:#fff;font-weight:750;font-size:15px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;padding:10px 12px;text-align:left}
+  .gopt i{font-style:normal;font-size:17px;opacity:.85}
+  .gopt.sel{box-shadow:0 0 0 3px #fff inset}
+  .gopt.no{opacity:.3}
+  .gopt.ok{box-shadow:0 0 0 3px #fff}
+  .gres{padding:14px;border-radius:14px;text-align:center;font-size:18px;font-weight:800}
+  .gres.ok{background:rgba(43,182,140,.18);color:#7fdcc1}
+  .gres.bad{background:rgba(248,113,113,.15);color:#fca5a5}
+  .gres small{display:block;font-size:13px;font-weight:600;color:var(--mut);margin-top:4px}
+  .gboard{display:flex;flex-direction:column;gap:6px}
+  .gboard div{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:11px;background:#0f1112;border:1px solid var(--line);font-size:14px}
+  .gboard div.me{border-color:var(--mint)}
+  .gboard div b{margin-left:auto}
+  .gwin{padding:14px;border-radius:14px;background:linear-gradient(90deg,rgba(251,191,36,.25),rgba(251,191,36,.06));border:1px solid rgba(251,191,36,.55);text-align:center;font-weight:800;font-size:16px;color:#fde68a}
+  .gfield{display:flex;flex-direction:column;gap:6px}
+  .gfield label{font-size:13.5px;font-weight:650}
+  .gfield label s{text-decoration:none;color:#ff8a6b}
+  .gcons{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--mut);line-height:1.45}
+  .gcons input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--mint)}
+  .gok{padding:18px 14px;border-radius:14px;background:rgba(43,182,140,.14);color:#bff3e1;text-align:center;font-size:16px;font-weight:700;line-height:1.5}
   .bar{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--card);border-top:1px solid var(--line)}
   .reacts{display:flex;gap:5px;flex:1}
   .reacts button{flex:1;height:40px;font-size:18px;border-radius:10px}
@@ -377,9 +410,11 @@
     if (!f) {
       btn.classList.remove('on');
       $('formModal').classList.remove('on');
-      fRun = null;
+      fRun = null; gRun = null;
       return;
     }
+    if (f.kind === 'quiz' || f.kind === 'collect') { renderGame(f, en); return; }
+    gRun = null;
     const n = f.questions.length;
     const mine = getAns(f.runId);
     const left = f.questions.filter(q => mine[q.id] == null).length;
@@ -418,6 +453,199 @@
       if (el && $('formModal').classList.contains('on')) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     }
   }
+
+  // ───── Đố vui & thu thập thông tin ─────
+  const SH = ['▲', '◆', '●', '■', '★', '⬟', '✚', '⬢'];
+  const COL = ['#c2410c', '#1d4ed8', '#a16207', '#15803d', '#7e22ce', '#be185d', '#0e7490', '#4d7c0f'];
+  let gRun = null, gKey = '', me = null, meKey = '', gQ = null, gDeadline = 0, gPick = [], gDraft = {}, gExpired = false;
+  const nick = run => storeGet('od_nick_' + run);
+  const post = (path, body) => fetch(path + '?k=' + encodeURIComponent(k), {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ voterId }, body)),
+  }).then(x => x.json()).catch(() => ({}));
+
+  async function fetchMe(f) {
+    const r = await fetch('watch/me?k=' + encodeURIComponent(k) + '&runId=' + encodeURIComponent(f.runId) + '&voterId=' + encodeURIComponent(voterId), { cache: 'no-store' })
+      .then(x => x.json()).catch(() => null);
+    if (r && state && state.form && state.form.runId === f.runId) {
+      me = r;
+      if (r.name && !nick(f.runId)) storeSet('od_nick_' + f.runId, r.name);
+      gKey = ''; renderGame(state.form, state.lang === 'en');
+    }
+  }
+
+  function quizHtml(f, z, en) {
+    const name = nick(f.runId);
+    if (!name) {
+      if (!f.open || z.phase === 'final') return '<div class="fclosed">' + (en ? 'The game has ended.' : 'Trò chơi đã kết thúc.') + '</div>';
+      return '<div class="gw"><div class="gbig">' + (en ? 'Pick a nickname to play' : 'Đặt biệt danh để vào chơi') + '</div>'
+        + '<input id="gNick" maxlength="20" autocomplete="nickname" placeholder="' + (en ? 'Nickname' : 'Biệt danh') + '" value="' + esc(gDraft.nick || '') + '">'
+        + '<button class="gbtn" data-gjoin>' + (en ? 'Join' : 'Vào chơi') + '</button>'
+        + '<div class="gmut">' + (en ? 'Your nickname shows on the leaderboard.' : 'Biệt danh sẽ hiện trên bảng xếp hạng.') + '</div></div>';
+    }
+    const q = z.question || {}, opts = q.options || [];
+    const hi = '<div class="gmut">' + (en ? 'Playing as ' : 'Bạn chơi với tên ') + '<b style="color:var(--txt)">' + esc(name) + '</b>'
+      + (me && me.rank ? ' · ' + (en ? 'rank ' : 'hạng ') + me.rank + '/' + me.of + ' · ' + me.score + (en ? ' pts' : ' điểm') : '') + '</div>';
+    const tiles = cls => '<div class="gopts">' + opts.map((o, j) => '<button class="gopt ' + cls(j) + '" data-gq="' + j + '" style="background:' + COL[j % 8] + '"><i>' + SH[j % 8] + '</i><span>' + esc(o) + '</span></button>').join('') + '</div>';
+    if (z.phase === 'lobby') return '<div class="gw">' + hi + '<div class="gbig">' + (en ? 'You are in! Waiting for the first question…' : 'Đã vào! Chờ diễn giả bắt đầu câu đầu tiên…') + '</div><div class="gmut">' + z.players + (en ? ' players' : ' người chơi') + '</div></div>';
+    if (z.phase === 'question') {
+      const mine = getAns(f.runId)[q.id];
+      const head = '<div class="gmut">' + (en ? 'Question ' : 'Câu ') + (z.q + 1) + '/' + z.count + '</div><div class="gbig">' + esc(q.text) + '</div>';
+      if (mine != null) return '<div class="gw">' + hi + head + '<div class="gok">' + (en ? 'Answer sent! Waiting for the result…' : 'Đã gửi đáp án! Chờ kết quả…') + '</div></div>';
+      if (gExpired) return '<div class="gw">' + hi + head + '<div class="fclosed">' + (en ? "Time's up!" : 'Hết giờ!') + '</div></div>';
+      const multi = q.type === 'multi';
+      return '<div class="gw">' + hi + '<div class="gcd" id="gCd"><b>' + Math.ceil(Math.max(0, gDeadline - Date.now()) / 1000) + '</b><i><em></em></i></div>' + head
+        + (multi ? '<div class="gmut">' + (en ? 'Pick ' + q.maxPick + ' answers' : 'Chọn ' + q.maxPick + ' đáp án') + '</div>' : '')
+        + tiles(j => gPick.includes(j) ? 'sel' : '') + (multi ? '<button class="gbtn" data-gsend>' + (en ? 'Send' : 'Gửi đáp án') + '</button>' : '') + '</div>';
+    }
+    const last = me && me.last && me.last.q === z.q ? me.last : null;
+    let res = '';
+    if (last && last.answered) res = last.correct ? '<div class="gres ok">✓ ' + (en ? 'Correct!' : 'Chính xác!') + ' +' + last.points + '<small>' + (en ? 'Total ' : 'Tổng ') + (me.score || 0) + '</small></div>'
+      : '<div class="gres bad">✗ ' + (en ? 'Not quite' : 'Chưa đúng rồi') + '<small>' + (en ? 'Total ' : 'Tổng ') + (me.score || 0) + '</small></div>';
+    else if (z.phase === 'reveal') res = '<div class="gres bad">' + (en ? 'No answer' : 'Bạn chưa trả lời câu này') + '</div>';
+    if (z.phase === 'reveal') {
+      const ok = z.correct || [];
+      return '<div class="gw">' + hi + '<div class="gbig">' + esc(q.text) + '</div>' + res + tiles(j => ok.includes(j) ? 'ok' : 'no') + '</div>';
+    }
+    const board = (z.board || []).map((r, i) => '<div class="' + (r.name === name ? 'me' : '') + '"><span>' + (i + 1) + '.</span><span>' + esc(r.name) + '</span><b>' + r.score + '</b></div>').join('');
+    return '<div class="gw">' + hi + '<div class="gbig">' + (z.phase === 'final' ? (en ? 'Final results' : 'Kết quả chung cuộc') : (en ? 'Leaderboard' : 'Bảng xếp hạng')) + '</div>'
+      + (me && me.rank ? '<div class="gres ok">' + (en ? 'You are #' : 'Bạn đứng thứ ') + me.rank + '/' + me.of + '<small>' + me.score + (en ? ' points' : ' điểm') + '</small></div>' : '')
+      + '<div class="gboard">' + board + '</div></div>';
+  }
+
+  function collectHtml(f, en) {
+    if (storeGet('od_sub_' + f.runId) || (me && me.submitted)) return '<div class="gok">✓ ' + (en ? 'Thank you! Your details were sent.' : 'Cảm ơn bạn! Thông tin đã được gửi.') + '</div>';
+    if (!f.open) return '<div class="fclosed">' + (en ? 'Sign-up is closed.' : 'Đã đóng nhận thông tin.') + '</div>';
+    const inp = (q, type, ac, mode) => '<input data-gin="' + q.id + '" type="' + type + '" autocomplete="' + ac + '"' + (mode ? ' inputmode="' + mode + '"' : '') + ' maxlength="120" value="' + esc(gDraft[q.id] || '') + '">';
+    const fields = (f.questions || []).map(q => {
+      let h;
+      if (q.type === 'name') h = inp(q, 'text', 'name');
+      else if (q.type === 'email') h = inp(q, 'email', 'email', 'email');
+      else if (q.type === 'phone') h = inp(q, 'tel', 'tel', 'tel');
+      else if (q.type === 'text') h = '<textarea data-gin="' + q.id + '" maxlength="300">' + esc(gDraft[q.id] || '') + '</textarea>';
+      else {
+        const sel = [].concat(gDraft[q.id] == null ? [] : gDraft[q.id]);
+        h = (q.options || []).map((o, j) => '<button class="opt' + (q.type === 'multi' ? ' multi' : '') + (sel.includes(j) ? ' sel' : '') + '" data-gopt="' + q.id + '" data-j="' + j + '"><i class="mk"></i><span>' + esc(o) + '</span></button>').join('');
+      }
+      return '<div class="gfield"><label>' + esc(q.text) + (q.required ? ' <s>*</s>' : '') + '</label>' + h + '</div>';
+    }).join('');
+    const cons = f.consent ? '<label class="gcons"><input type="checkbox" id="gConsent"' + (gDraft.__c ? ' checked' : '') + '><span>' + esc(f.consent) + '</span></label>' : '';
+    return '<div class="gw">' + fields + cons + '<button class="gbtn" data-gsubmit>' + (en ? 'Send' : 'Gửi thông tin') + '</button></div>';
+  }
+
+  function renderGame(f, en) {
+    fRun = null;
+    const quiz = f.kind === 'quiz', z = f.quiz || {};
+    if (gRun !== f.runId) {
+      gRun = f.runId; me = null; meKey = ''; gKey = ''; gQ = null; gPick = []; gDraft = {};
+      if (storeGet('od_seen_run') !== f.runId) { storeSet('od_seen_run', f.runId); if (f.open) $('formModal').classList.add('on'); }
+    }
+    const mk = quiz ? [z.phase, z.q, f.winner].join('|') : [f.winner, f.open].join('|');
+    if (mk !== meKey) { meKey = mk; fetchMe(f); }
+    if (quiz && z.phase === 'question') {
+      const key = f.runId + ':' + z.q;
+      if (gQ !== key) { gQ = key; gPick = []; gExpired = false; gDeadline = Date.now() + (z.remainMs || 0); $('formModal').classList.add('on'); }
+    }
+    const btn = $('bForm');
+    btn.classList.add('on');
+    const name = nick(f.runId), sub = !!storeGet('od_sub_' + f.runId);
+    btn.classList.toggle('new', f.open && (quiz ? !name || z.phase === 'question' : !sub));
+    $('bFormTitle').textContent = (quiz ? '🏆 ' : '📇 ') + f.title;
+    $('bFormSub').textContent = quiz
+      ? (!name ? (en ? 'Quiz · join now' : 'Đố vui · vào chơi ngay') : z.phase === 'question' ? (en ? 'Answer now!' : 'Trả lời ngay!') : (me && me.rank ? (en ? 'Rank ' : 'Hạng ') + me.rank + ' · ' + me.score + (en ? ' pts' : ' điểm') : (en ? 'Waiting…' : 'Đang chờ…')))
+      : (sub ? (en ? 'Sent ✓' : 'Đã gửi ✓') : f.open ? (en ? 'Leave your details' : 'Để lại thông tin') : (en ? 'Closed' : 'Đã đóng'));
+    $('bFormGo').textContent = quiz ? (en ? 'Play' : 'Chơi') : (sub ? (en ? 'View' : 'Xem') : (en ? 'Open' : 'Điền'));
+    $('fTitle').textContent = (quiz ? '🏆 ' : '📇 ') + f.title;
+    $('fSub').textContent = quiz ? (z.players || 0) + (en ? ' players' : ' người chơi') : (en ? 'Only the speaker sees your details' : 'Chỉ diễn giả xem được thông tin của bạn');
+    let win = '';
+    if (f.winner) win = '<div class="gwin">🎉 ' + (me && me.winner ? (en ? 'You won the lucky draw!' : 'Bạn đã trúng thưởng!') : (en ? 'Lucky draw winner: ' : 'Người trúng thưởng: ') + esc(f.winner)) + '</div>';
+    const key = JSON.stringify([f.runId, f.open, z.phase, z.q, z.players, z.board, z.correct, gExpired, gPick, name, sub, me, f.winner]);
+    if (key === gKey) return;
+    // biểu mẫu thu thập: không vẽ lại khi người dùng đang gõ
+    if (!quiz && gKey && f.open && !sub && $('fBody').contains(document.activeElement)) return;
+    gKey = key;
+    $('fBody').innerHTML = win + (quiz ? quizHtml(f, z, en) : collectHtml(f, en));
+    tickCd();
+  }
+
+  function tickCd() {
+    const el = $('gCd'); if (!el) return;
+    const left = Math.max(0, gDeadline - Date.now()), z = state && state.form && state.form.quiz;
+    el.querySelector('b').textContent = Math.ceil(left / 1000);
+    el.classList.toggle('low', left < 5000);
+    const tot = ((z && z.question && z.question.seconds) || 20) * 1000;
+    el.querySelector('em').style.width = Math.min(100, left / tot * 100) + '%';
+    if (left <= 0 && !gExpired) { gExpired = true; render(); }
+  }
+  setInterval(tickCd, 250);
+
+  async function sendQuiz(f, value) {
+    const z = f.quiz, q = z.question, en = state.lang === 'en';
+    const r = await post('watch/answer', { runId: f.runId, qid: q.id, value });
+    if (r.ok || /rồi/.test(r.error || '')) { setAns(f.runId, q.id, value); gKey = ''; render(); }
+    else toast(r.error || (en ? 'Could not send.' : 'Không gửi được, thử lại nhé.'));
+  }
+
+  $('fBody').addEventListener('input', e => {
+    const t = e.target;
+    if (t.dataset.gin) gDraft[t.dataset.gin] = t.value;
+    if (t.id === 'gNick') gDraft.nick = t.value;
+    if (t.id === 'gConsent') gDraft.__c = t.checked;
+  });
+  $('fBody').addEventListener('keydown', e => { if (e.target.id === 'gNick' && e.key === 'Enter') { const b = $('fBody').querySelector('[data-gjoin]'); if (b) b.click(); } });
+
+  $('fBody').addEventListener('click', async e => {
+    if (!state || !state.form) return;
+    const f = state.form, en = state.lang === 'en';
+    const t = e.target.closest('[data-gjoin],[data-gq],[data-gsend],[data-gopt],[data-gsubmit]');
+    if (!t) return;
+    if (t.dataset.gjoin != null) {
+      const name = ($('gNick').value || '').trim();
+      if (!name) { toast(en ? 'Please enter a nickname.' : 'Hãy nhập biệt danh.'); return; }
+      t.disabled = true;
+      const r = await post('watch/join', { runId: f.runId, name });
+      t.disabled = false;
+      if (r.ok) { storeSet('od_nick_' + f.runId, r.name); gKey = ''; fetchMe(f); render(); }
+      else toast(r.error || (en ? 'Could not join.' : 'Chưa vào được, thử lại nhé.'));
+      return;
+    }
+    if (t.dataset.gq != null) {
+      const z = f.quiz; if (!z || z.phase !== 'question' || gExpired) return;
+      const j = +t.dataset.gq;
+      if (z.question.type !== 'multi') { sendQuiz(f, j); return; }
+      const at = gPick.indexOf(j);
+      if (at >= 0) gPick.splice(at, 1); else gPick.push(j);
+      $('fBody').querySelectorAll('[data-gq]').forEach(b => b.classList.toggle('sel', gPick.includes(+b.dataset.gq)));
+      return;
+    }
+    if (t.dataset.gsend != null) {
+      if (!gPick.length) { toast(en ? 'Pick at least one answer.' : 'Hãy chọn đáp án.'); return; }
+      sendQuiz(f, gPick.slice()); return;
+    }
+    if (t.dataset.gopt != null) {
+      const q = (f.questions || []).find(x => x.id === t.dataset.gopt); if (!q) return;
+      const j = +t.dataset.j;
+      if (q.type === 'single') gDraft[q.id] = j;
+      else {
+        const a = [].concat(gDraft[q.id] || []), at = a.indexOf(j);
+        if (at >= 0) a.splice(at, 1);
+        else if (q.maxPick && a.length >= q.maxPick) { toast(en ? 'Pick up to ' + q.maxPick : 'Chỉ chọn tối đa ' + q.maxPick); return; }
+        else a.push(j);
+        gDraft[q.id] = a;
+      }
+      $('fBody').querySelectorAll('[data-gopt="' + q.id + '"]').forEach(b => b.classList.toggle('sel', [].concat(gDraft[q.id]).includes(+b.dataset.j)));
+      return;
+    }
+    if (t.dataset.gsubmit != null) {
+      const answers = {};
+      (f.questions || []).forEach(q => { const v = gDraft[q.id]; if (v != null && v !== '') answers[q.id] = typeof v === 'string' ? v.trim() : v; });
+      const c = $('gConsent');
+      t.disabled = true;
+      const r = await post('watch/submit', { runId: f.runId, answers, consent: c ? c.checked : true });
+      t.disabled = false;
+      if (r.ok || /rồi/.test(r.error || '')) { storeSet('od_sub_' + f.runId, '1'); gKey = ''; render(); toast(en ? 'Sent ✓' : 'Đã gửi ✓'); }
+      else toast(r.error || (en ? 'Could not send.' : 'Không gửi được, thử lại nhé.'));
+    }
+  });
 
   $('bForm').onclick = () => { if (state && state.form) $('formModal').classList.add('on'); };
   $('fClose').onclick = () => $('formModal').classList.remove('on');

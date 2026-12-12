@@ -2,6 +2,7 @@
 
 pub mod ai;
 pub mod connect;
+pub mod data;
 pub mod guide;
 pub mod deckview;
 pub mod editview;
@@ -24,6 +25,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     let page: Element<Msg> = match a.page {
         Page::Deck if a.deck.is_some() => deckview::view(a),
         Page::Edit if a.deck.is_some() => editview::view(a),
+        Page::Data => data::view(a),
         _ => start::view(a),
     };
     // màn sửa không có thanh biểu tượng bên trái (editor.html)

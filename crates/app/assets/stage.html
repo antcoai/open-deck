@@ -99,5 +99,43 @@ body.audience .qrBtns{display:none}
 .sbar{width:100%;height:90px;border-radius:8px;background:rgba(255,255,255,.08);display:flex;align-items:flex-end;overflow:hidden}
 .sbar div{width:100%;background:linear-gradient(0deg,#18705f,#7fdcc1);transition:height .35s ease}
 .slab{display:flex;justify-content:space-between;font-size:13px;color:#a9b8ba;margin-top:6px}
+/* đố vui, quay số: thẻ lớn giữa màn */
+#pollSpot.game{left:50%;top:50%;transform:translate(-50%,-50%);width:min(1100px,78vw);max-width:none;min-width:0;padding:28px 34px;border-radius:24px}
+#pollSpot.game .q{font-size:34px;line-height:1.25;margin-bottom:18px}
+#pollSpot.game .tag{font-size:14px}
+.qtiles{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.qt{display:flex;align-items:center;gap:14px;padding:18px 20px;border-radius:14px;font-size:24px;font-weight:700;color:#fff;transition:opacity .3s,transform .3s}
+.qt i{font-style:normal;font-size:22px;opacity:.85}
+.qt span{flex:1}
+.qt em{font-style:normal;font-size:20px;padding:2px 12px;border-radius:999px;background:rgba(0,0,0,.25)}
+.qt.t0{background:#c2410c}.qt.t1{background:#1d4ed8}.qt.t2{background:#a16207}.qt.t3{background:#15803d}
+.qt.t4{background:#7e22ce}.qt.t5{background:#be185d}.qt.t6{background:#0e7490}.qt.t7{background:#4d7c0f}
+.qt.no{opacity:.32}
+.qt.ok{box-shadow:0 0 0 4px #fff;transform:scale(1.02)}
+.qt.ok span::after{content:"  ✓"}
+.cd{display:flex;align-items:center;gap:16px;margin:-4px 0 16px}
+.cd b{min-width:64px;height:64px;border-radius:50%;display:grid;place-items:center;background:#7fdcc1;color:#06281f;font-size:28px;font-weight:800}
+.cd.low b{background:#f87171;color:#3b0a0a}
+.cdbar{flex:1;height:10px;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
+.cdbar i{display:block;height:100%;width:100%;background:linear-gradient(90deg,#18705f,#7fdcc1)}
+.cd.low .cdbar i{background:#f87171}
+.lobHint{font-size:20px;color:#cbd5e1;margin-bottom:16px}
+.lobNames{display:flex;flex-wrap:wrap;gap:10px}
+.lobNames span{padding:8px 16px;border-radius:999px;background:rgba(127,220,193,.16);border:1px solid rgba(127,220,193,.4);font-size:20px;font-weight:700;animation:tIn .35s ease}
+.board{display:flex;flex-direction:column;gap:10px}
+.brow{display:flex;align-items:center;gap:16px;padding:12px 18px;border-radius:14px;background:rgba(255,255,255,.07);font-size:24px;animation:tIn .35s ease}
+.brow .bn{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.14);font-weight:800;font-size:20px}
+.brow .bname{flex:1;font-weight:700}
+.brow b{font-size:26px;color:#7fdcc1}
+.brow.first{background:linear-gradient(90deg,rgba(251,191,36,.35),rgba(251,191,36,.08));border:1px solid rgba(251,191,36,.6)}
+.brow.first .bn{background:#fbbf24;color:#3b2400}
+.colBig{display:flex;align-items:baseline;gap:10px}
+.colBig b{font-size:52px;font-weight:800;color:#7fdcc1;line-height:1}
+.colBig span{font-size:18px;color:#cbd5e1}
+.colHint{margin-top:8px;font-size:15px;color:#a9b8ba}
+.drawBox{text-align:center;padding:20px 0 10px}
+.drawLbl{font-size:22px;color:#fbbf24;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.drawName{margin-top:10px;font-size:72px;font-weight:800;line-height:1.1;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
+@keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 </style></head>
 <body><div id="stage"></div><div id="msg"></div><div id="jump"></div><div id="cover"></div></body></html>

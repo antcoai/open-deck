@@ -264,6 +264,18 @@ pub fn form_html(f: &Value, en: bool) -> (String, String, String, bool) {
                 (format!(r#"<div class="tgrid">{cards}</div>"#), true)
             }
         }
+        "quiz" => (quiz_body(f, en), true),
+        "collect" => {
+            let n = f["total"].as_u64().unwrap_or(0);
+            (format!(r#"<div class="colBig"><b>{n}</b><span>{}</span></div><div class="colHint">{}</div>"#,
+                if en { "people signed up" } else { "người đã đăng ký" },
+                if f["open"].as_bool() == Some(false) { if en { "Sign-up closed" } else { "Đã đóng đăng ký" } } else if en { "Scan the QR code to leave your details" } else { "Quét mã QR để để lại thông tin" }), false)
+        }
+        "draw" => {
+            let name = s(&f["name"]);
+            (format!(r#"<div class="drawBox"><div class="drawLbl">{}</div><div class="drawName">{}</div></div>"#,
+                if en { "Congratulations" } else { "Xin chúc mừng" }, esc(&name)), true)
+        }
         "scale" => {
             let counts = nums(&f["counts"]);
             let lo = f["min"].as_u64().unwrap_or(1);
@@ -282,7 +294,79 @@ pub fn form_html(f: &Value, en: bool) -> (String, String, String, bool) {
         }
         _ => (String::new(), false),
     };
-    (tag, s(&f["text"]), body, wide)
+    let q = match kind {
+        "quiz" => match f["phase"].as_str() {
+            Some("lobby") => s(&f["title"]),
+            Some("board") => (if en { "Leaderboard" } else { "Bảng xếp hạng" }).to_string(),
+            Some("final") => (if en { "Final results" } else { "Kết quả chung cuộc" }).to_string(),
+            _ => s(&f["question"]["text"]),
+        },
+        "collect" | "draw" => s(&f["title"]),
+        _ => s(&f["text"]),
+    };
+    let tag = match kind {
+        "quiz" => {
+            let (n, c) = (f["q"].as_u64().map(|x| x + 1), f["count"].as_u64().unwrap_or(0));
+            let players = f["players"].as_u64().unwrap_or(0);
+            match (f["phase"].as_str(), n) {
+                (Some("lobby"), _) => format!("{} · {players} {}", if en { "Quiz · Join now" } else { "Đố vui · Vào chơi ngay" }, if en { "players" } else { "người chơi" }),
+                (Some("final"), _) => format!("{} · {players} {}", if en { "Quiz" } else { "Đố vui" }, if en { "players" } else { "người chơi" }),
+                (_, Some(n)) => format!("{} {n}/{c} · {}/{players} {}", if en { "Question" } else { "Câu" }, f["answered"].as_u64().unwrap_or(0), if en { "answered" } else { "đã trả lời" }),
+                _ => String::new(),
+            }
+        }
+        "collect" => (if en { "Sign-up" } else { "Đăng ký thông tin" }).to_string(),
+        "draw" => format!("🎉 {}", if en { "Lucky draw" } else { "Quay số trúng thưởng" }),
+        _ => tag,
+    };
+    (tag, q, body, wide)
+}
+
+/// Kiểu khung thẻ: "game" (to, giữa màn) cho đố vui và quay số; "wide"; hoặc "".
+pub fn form_layout(f: &Value, wide: bool) -> &'static str {
+    match f["type"].as_str() {
+        Some("quiz") | Some("draw") => "game",
+        _ if wide => "wide",
+        _ => "",
+    }
+}
+
+const SHAPES: [&str; 8] = ["▲", "◆", "●", "■", "★", "⬟", "✚", "⬢"];
+
+fn quiz_body(f: &Value, en: bool) -> String {
+    let phase = f["phase"].as_str().unwrap_or("");
+    let board = |top: bool| -> String {
+        let rows: String = f["board"].as_array().into_iter().flatten().enumerate().map(|(i, r)| {
+            format!(r#"<div class="brow{}"><span class="bn">{}</span><span class="bname">{}</span><b>{}</b></div>"#,
+                if i == 0 && top { " first" } else { "" }, i + 1, esc(&s(&r["name"])), r["score"].as_u64().unwrap_or(0))
+        }).collect();
+        if rows.is_empty() { format!(r#"<div class="fEmpty">{}</div>"#, if en { "No players yet." } else { "Chưa có người chơi." }) } else { format!(r#"<div class="board">{rows}</div>"#) }
+    };
+    match phase {
+        "lobby" => {
+            let names: String = f["names"].as_array().into_iter().flatten().map(|n| format!(r#"<span>{}</span>"#, esc(&s(n)))).collect();
+            format!(r#"<div class="lobby"><div class="lobHint">{}</div><div class="lobNames">{names}</div></div>"#,
+                if en { "Scan the QR code, pick a nickname and wait for the first question." } else { "Quét mã QR, đặt biệt danh và chờ câu hỏi đầu tiên." })
+        }
+        "board" | "final" => board(phase == "final"),
+        _ => {
+            let q = &f["question"];
+            let opts: Vec<String> = q["options"].as_array().map(|a| a.iter().map(s).collect()).unwrap_or_default();
+            let counts = nums(&f["counts"]);
+            let correct: Vec<u64> = nums(&f["correct"]);
+            let reveal = phase == "reveal";
+            let tiles: String = opts.iter().enumerate().map(|(i, o)| {
+                let cls = if !reveal { String::new() } else if correct.contains(&(i as u64)) { " ok".into() } else { " no".into() };
+                let cnt = if reveal { format!(r#"<em>{}</em>"#, counts.get(i).copied().unwrap_or(0)) } else { String::new() };
+                format!(r#"<div class="qt t{}{cls}"><i>{}</i><span>{}</span>{cnt}</div>"#, i % 8, SHAPES[i % 8], esc(o))
+            }).collect();
+            let cd = if phase == "question" {
+                format!(r#"<div class="cd" data-deadline="{}" data-total="{}"><b>{}</b><div class="cdbar"><i></i></div></div>"#,
+                    f["deadline"].as_i64().unwrap_or(0), q["seconds"].as_u64().unwrap_or(20) * 1000, q["seconds"].as_u64().unwrap_or(20))
+            } else { String::new() };
+            format!(r#"{cd}<div class="qtiles">{tiles}</div>"#)
+        }
+    }
 }
 
 // ---------------------------------------------------------------- phần chạy trong trình duyệt
@@ -545,10 +629,31 @@ fn render_form(f: Option<&Value>, en: bool) {
     let _ = el.class_list().toggle_with_force("on", f.is_some());
     let Some(f) = f else { return };
     let (tag, q, body, wide) = form_html(f, en);
-    let _ = el.class_list().toggle_with_force("wide", wide);
+    let lay = form_layout(f, wide);
+    let _ = el.class_list().toggle_with_force("wide", lay == "wide");
+    let _ = el.class_list().toggle_with_force("game", lay == "game");
     if let Ok(Some(e)) = el.query_selector(".tag") { e.set_text_content(Some(&tag)) }
     if let Ok(Some(e)) = el.query_selector(".q") { e.set_text_content(Some(&q)) }
     if let Ok(Some(e)) = el.query_selector(".opts") { e.set_inner_html(&body) }
+    let gen = CD_GEN.with(|g| { let n = g.get() + 1; g.set(n); n });
+    countdown(gen);
+}
+
+thread_local! { static CD_GEN: std::cell::Cell<u32> = const { std::cell::Cell::new(0) }; }
+
+/// Đồng hồ đếm ngược của câu đố (theo `data-deadline`, cùng đồng hồ với app). Vòng cũ tự dừng khi vẽ lại.
+fn countdown(gen: u32) {
+    if CD_GEN.with(|g| g.get()) != gen { return }
+    let Some(cd) = doc().query_selector("#pollSpot .cd").ok().flatten() else { return };
+    let num = |k: &str| cd.get_attribute(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+    let (deadline, total) = (num("data-deadline"), num("data-total").max(1.0));
+    let remain = (deadline - js_sys::Date::now()).max(0.0);
+    if let Ok(Some(b)) = cd.query_selector("b") { b.set_text_content(Some(&format!("{}", (remain / 1000.0).ceil() as u64))) }
+    if let Ok(Some(i)) = cd.query_selector(".cdbar i") {
+        if let Ok(i) = i.dyn_into::<HtmlElement>() { css(&i, "width", &format!("{:.1}%", remain / total * 100.0)) }
+    }
+    let _ = cd.class_list().toggle_with_force("low", remain < 5000.0);
+    if remain > 0.0 { timeout(200, move || countdown(gen)); }
 }
 
 // ---------------------------------------------------------------- hàm xuất cho app
@@ -751,5 +856,37 @@ mod tests {
         let (_, _, body, _) = form_html(&r, false);
         assert!(body.contains("4,2") || body.contains("4,3"));
         assert!(body.contains("height:100%") && body.contains("height:50%") && body.contains("<span>Tệ</span>"));
+    }
+
+    #[test]
+    fn the_do_vui_thu_thap_quay_so() {
+        let lobby = json!({ "type": "quiz", "phase": "lobby", "title": "Đố <vui>", "players": 2, "names": ["Mèo", "<b>"], "count": 3 });
+        let (tag, q, body, wide) = form_html(&lobby, false);
+        assert_eq!((tag.as_str(), q.as_str()), ("Đố vui · Vào chơi ngay · 2 người chơi", "Đố <vui>"));
+        assert!(body.contains("<span>Mèo</span>") && body.contains("&lt;b&gt;"));
+        assert_eq!(form_layout(&lobby, wide), "game");
+        let qq = json!({ "type": "quiz", "phase": "question", "players": 3, "answered": 1, "q": 0, "count": 2, "deadline": 1234,
+            "question": { "text": "2+2?", "options": ["3", "4"], "seconds": 20 } });
+        let (tag, q, body, _) = form_html(&qq, false);
+        assert_eq!((tag.as_str(), q.as_str()), ("Câu 1/2 · 1/3 đã trả lời", "2+2?"));
+        assert!(body.contains(r#"data-deadline="1234""#) && body.contains(r#"class="qt t1""#) && !body.contains(" ok"));
+        let mut rv = qq.clone();
+        rv["phase"] = json!("reveal");
+        rv["counts"] = json!([1, 2]);
+        rv["correct"] = json!([1]);
+        let (_, _, body, _) = form_html(&rv, false);
+        assert!(body.contains(r#"class="qt t1 ok""#) && body.contains(r#"class="qt t0 no""#) && body.contains("<em>2</em>") && !body.contains("cd"));
+        let b = json!({ "type": "quiz", "phase": "final", "board": [{ "name": "A", "score": 1900 }, { "name": "B", "score": 0 }] });
+        let (_, q, body, _) = form_html(&b, true);
+        assert_eq!(q, "Final results");
+        assert!(body.contains(r#"brow first"#) && body.contains("<b>1900</b>"));
+        let c = json!({ "type": "collect", "title": "Đăng ký", "total": 7, "open": true });
+        let (tag, _, body, wide) = form_html(&c, false);
+        assert_eq!(tag, "Đăng ký thông tin");
+        assert!(body.contains("<b>7</b>"));
+        assert_eq!(form_layout(&c, wide), "");
+        let d = json!({ "type": "draw", "title": "T", "name": "Nguyễn <A>" });
+        let (_, _, body, _) = form_html(&d, false);
+        assert!(body.contains("Nguyễn &lt;A&gt;"));
     }
 }

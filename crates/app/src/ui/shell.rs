@@ -107,6 +107,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         rail_btn(ic::HOME, "Trang chủ", a.page == Page::Start, Msg::Page(Page::Start)),
         rail_btn(ic::SLIDES, "Slides của tôi", a.page == Page::Slides, Msg::Page(Page::Slides)),
         rail_btn(ic::VIDEOS, "Videos của tôi", a.page == Page::Videos, Msg::Page(Page::Videos)),
+        rail_btn(ic::DATA, "Dữ liệu tương tác (đố vui, đăng ký, khảo sát)", a.page == Page::Data, Msg::Page(Page::Data)),
         Space::new().height(Length::Fill),
         rail_btn(ic::BHELP, "Hướng dẫn sử dụng", false, Msg::Guide(crate::app::Guide::Open)),
     ].spacing(4).padding([10, 10]).align_x(Alignment::Center);

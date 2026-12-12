@@ -290,3 +290,59 @@ async fn long_poll_and_sse() {
     assert_eq!(next, "event: draw\ndata: {\"type\":\"end\"}\n\n");
     tokio::time::timeout(Duration::from_secs(5), t.srv.stop()).await.unwrap();
 }
+
+#[tokio::test]
+async fn quiz_and_collect_routes() {
+    let mut t = setup().await;
+    let code = t.code().to_string();
+    let form = json!({ "id": "qz", "title": "Đố", "kind": "quiz", "questions": [
+        { "id": "a", "type": "single", "text": "1+1?", "options": ["1", "2"], "correct": [1], "seconds": 20 }
+    ] });
+    assert!(t.audience.lock().unwrap().apply_cmd("formOpen", &json!({ "form": form })));
+    let run = t.audience.lock().unwrap().run.as_ref().unwrap().run_id.clone();
+    let join = format!("/watch/join?k={code}");
+    assert_eq!(t.post(&join, json!({ "runId": run, "name": "  Mèo ", "voterId": "a" }), "1.2.3.4").await, (200, json!({ "ok": true, "name": "Mèo" })));
+    let (st, v) = t.post(&join, json!({ "runId": run, "name": "mèo", "voterId": "b" }), "1.2.3.4").await;
+    assert_eq!(st, 400);
+    assert!(v["error"].as_str().unwrap().contains("đã có"));
+    // lệnh "Tiếp" từ điện thoại diễn giả được phép
+    assert!(ALLOWED_CMDS.contains(&"quizNext") && ALLOWED_CMDS.contains(&"formDraw"));
+    t.audience.lock().unwrap().apply_cmd("quizNext", &json!(null));
+    t.srv.broadcast(&Snapshot { total: 3, ..Default::default() });
+    let (_, s) = t.get(&format!("/watch/state?k={code}")).await;
+    let s: Value = serde_json::from_str(&s).unwrap();
+    assert_eq!(s["state"]["form"]["quiz"]["phase"], "question");
+    assert!(s["state"]["form"]["quiz"].get("correct").is_none());
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    let ans = format!("/watch/answer?k={code}");
+    assert_eq!(t.post(&ans, json!({ "runId": run, "qid": "a", "value": 1, "voterId": "a" }), "1.2.3.4").await.0, 200);
+    let (_, me) = t.get(&format!("/watch/me?k={code}&runId={run}&voterId=a")).await;
+    let me: Value = serde_json::from_str(&me).unwrap();
+    assert_eq!(me["name"], "Mèo");
+    assert_eq!(me["rank"], 1);
+    assert!(me["last"]["correct"].is_null(), "chưa lộ đáp án");
+    assert!(t.audience.lock().unwrap().tick(i64::MAX));
+    let (_, me) = t.get(&format!("/watch/me?k={code}&runId={run}&voterId=a")).await;
+    assert_eq!(serde_json::from_str::<Value>(&me).unwrap()["last"]["correct"], true);
+    let (st, _) = t.get(&format!("/watch/me?k=sai&runId={run}&voterId=a")).await;
+    assert_eq!(st, 403);
+
+    let form = json!({ "id": "dk", "kind": "collect", "consent": "Đồng ý", "questions": [
+        { "id": "n", "type": "name", "text": "Họ tên", "required": true },
+        { "id": "e", "type": "email", "text": "Email", "required": true }
+    ] });
+    t.audience.lock().unwrap().apply_cmd("formOpen", &json!({ "form": form }));
+    let run = t.audience.lock().unwrap().run.as_ref().unwrap().run_id.clone();
+    let sub = format!("/watch/submit?k={code}");
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    let (st, v) = t.post(&sub, json!({ "runId": run, "answers": { "n": "Lan", "e": "lan@x.vn" }, "voterId": "c" }), "1.2.3.4").await;
+    assert_eq!(st, 400);
+    assert!(v["error"].as_str().unwrap().contains("đồng ý"));
+    tokio::time::sleep(Duration::from_millis(450)).await;
+    assert_eq!(t.post(&sub, json!({ "runId": run, "answers": { "n": "Lan", "e": "lan@x.vn" }, "consent": true, "voterId": "c" }), "1.2.3.4").await.0, 200);
+    t.srv.broadcast(&Snapshot { total: 3, ..Default::default() });
+    let (_, s) = t.get(&format!("/watch/state?k={code}")).await;
+    assert!(!s.contains("lan@x.vn") && !s.contains("\"Lan\""), "khán giả không thấy thông tin cá nhân");
+    assert!(s.contains("\"responders\":1"));
+    while t.ev.try_recv().is_ok() {}
+}

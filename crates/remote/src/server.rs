@@ -25,6 +25,7 @@ pub const ALLOWED_CMDS: &[&str] = &[
     "audienceQrMode", "audienceQrCycle",
     "qaToggle", "reactionsToggle", "qaAnswer", "qaSpotlight", "qaDelete",
     "formClose", "formReopen", "formStage", "formStageNext", "formStagePrev",
+    "quizNext", "quizReveal", "formDraw", "formDrawHide",
 ];
 
 /// Cảm xúc khán giả được phép gửi.
@@ -667,21 +668,60 @@ async fn handle(
             let _ = inner.events.send(RemoteEvent::Question(qn));
             return json_plain(StatusCode::OK, json!({ "ok": true }));
         }
-        if post && p == "/watch/answer" {
-            let Some(j) = parse_body(&body) else { return bad_body() };
-            // người xem: voterId do trang tạo (localStorage); thiếu thì dùng IP
+        if get && p == "/watch/me" {
+            let voter: String = query_get(q, "voterId").filter(|s| !s.trim().is_empty()).unwrap_or_else(|| client_ip(&headers, addr)).chars().take(64).collect();
+            let run_id = query_get(q, "runId").unwrap_or_default();
+            let v = inner.audience.lock().unwrap().form_me(&run_id, &voter);
+            return no_store(json_plain(StatusCode::OK, v));
+        }
+        // người xem: voterId do trang tạo (localStorage); thiếu thì dùng IP. Giới hạn tần suất theo người.
+        let voter_of = |j: &Value| -> Result<String, Response> {
             let voter: String = match j.get("voterId") {
                 Some(Value::String(s)) if !s.trim().is_empty() => s.trim().to_string(),
                 _ => client_ip(&headers, addr),
             }.chars().take(64).collect();
-            {
-                let mut st = inner.st.lock().unwrap();
-                if st.last_answer.get(&voter).is_some_and(|t| t.elapsed() < ANSWER_GAP) {
-                    return json_plain(StatusCode::TOO_MANY_REQUESTS, json!({ "ok": false, "error": "Thao tác hơi nhanh, vui lòng thử lại." }));
-                }
-                if st.last_answer.len() > 5000 { st.last_answer.retain(|_, t| t.elapsed() < ANSWER_GAP); }
-                st.last_answer.insert(voter.clone(), Instant::now());
+            let mut st = inner.st.lock().unwrap();
+            if st.last_answer.get(&voter).is_some_and(|t| t.elapsed() < ANSWER_GAP) {
+                return Err(json_plain(StatusCode::TOO_MANY_REQUESTS, json!({ "ok": false, "error": "Thao tác hơi nhanh, vui lòng thử lại." })));
             }
+            if st.last_answer.len() > 5000 { st.last_answer.retain(|_, t| t.elapsed() < ANSWER_GAP); }
+            st.last_answer.insert(voter.clone(), Instant::now());
+            Ok(voter)
+        };
+        if post && p == "/watch/join" {
+            let Some(j) = parse_body(&body) else { return bad_body() };
+            let voter = match voter_of(&j) { Ok(v) => v, Err(r) => return r };
+            let run_id = j.get("runId").and_then(Value::as_str).unwrap_or("").to_string();
+            let name = j.get("name").and_then(Value::as_str).unwrap_or("");
+            let res = inner.audience.lock().unwrap().form_join(&run_id, name, &voter);
+            return match res {
+                Ok(name) => {
+                    inner.broadcast(None);
+                    let _ = inner.events.send(RemoteEvent::Answer { run_id, qid: String::new() });
+                    json_plain(StatusCode::OK, json!({ "ok": true, "name": name }))
+                }
+                Err(e) => json_plain(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": e })),
+            };
+        }
+        if post && p == "/watch/submit" {
+            let Some(j) = parse_body(&body) else { return bad_body() };
+            let voter = match voter_of(&j) { Ok(v) => v, Err(r) => return r };
+            let run_id = j.get("runId").and_then(Value::as_str).unwrap_or("").to_string();
+            let answers = j.get("answers").cloned().unwrap_or(Value::Null);
+            let consent = j.get("consent").and_then(Value::as_bool).unwrap_or(false);
+            let res = inner.audience.lock().unwrap().form_submit(&run_id, &answers, consent, &voter);
+            return match res {
+                Ok(()) => {
+                    inner.broadcast(None);
+                    let _ = inner.events.send(RemoteEvent::Answer { run_id, qid: String::new() });
+                    json_plain(StatusCode::OK, json!({ "ok": true }))
+                }
+                Err(e) => json_plain(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": e })),
+            };
+        }
+        if post && p == "/watch/answer" {
+            let Some(j) = parse_body(&body) else { return bad_body() };
+            let voter = match voter_of(&j) { Ok(v) => v, Err(r) => return r };
             let run_id = j.get("runId").and_then(Value::as_str).unwrap_or("").to_string();
             let qid = j.get("qid").and_then(Value::as_str).unwrap_or("").to_string();
             let value = j.get("value").cloned().unwrap_or(Value::Null);

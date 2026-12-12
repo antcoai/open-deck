@@ -4,7 +4,7 @@
 use super::style::*;
 use crate::app::{App, Msg};
 use crate::formsctl::FEd;
-use deck::forms::{Form, FormQuestion, QType, MAX_OPTIONS, MAX_QUESTIONS};
+use deck::forms::{Form, FormKind, FormQuestion, QType, MAX_OPTIONS, MAX_QUESTIONS, QUIZ_SECONDS};
 use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, text, text_input, Column, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 
@@ -51,12 +51,12 @@ pub fn list(a: &App) -> Element<'_, Msg> {
     if forms.is_empty() {
         c = c.push(container(column![
             text("Chưa có biểu mẫu").size(14).font(SEMI).color(INK),
-            text("Tạo bình chọn, khảo sát, đám mây từ… để khán giả trả lời bằng điện thoại khi bạn trình chiếu.").size(12.5).color(MUTED).line_height(1.45),
+            text("Tạo khảo sát, mini game đố vui hay biểu mẫu thu thập thông tin để khán giả tham gia bằng điện thoại khi bạn trình chiếu.").size(12.5).color(MUTED).line_height(1.45),
         ].spacing(6)).padding([8, 6]));
     }
     for (i, f) in forms.iter().enumerate() {
         let on = i == sel && a.forms.results.is_none();
-        let meta = format!("{}{} · {} câu", if f.slide > 0 { format!("Slide {}", f.slide) } else { "Không gắn slide".into() }, if f.auto_open { " · ⚡" } else { "" }, f.questions.len());
+        let meta = format!("{} {} · {}{} · {} câu", f.kind.icon(), f.kind.label(), if f.slide > 0 { format!("Slide {}", f.slide) } else { "Không gắn slide".into() }, if f.auto_open { " · ⚡" } else { "" }, f.questions.len());
         let warn = f.problem().is_some();
         let mut body = column![
             row![text(f.display_title()).size(13.5).font(SEMI).color(INK).width(Length::Fill), if warn { text("●").size(10).color(rgb(0xd97706)) } else { text("") }].align_y(Alignment::Center),
@@ -81,18 +81,26 @@ pub fn list(a: &App) -> Element<'_, Msg> {
     column![
         scrollable(c).height(Length::Fill),
         container(column![
-            button(container(row![text("+").size(16), text("Biểu mẫu mới").size(14).font(SEMI)].spacing(6).align_y(Alignment::Center)).center_x(Length::Fill))
-                .width(Length::Fill).height(36).padding(0).on_press(Msg::Forms(FEd::New)).style(small),
+            text("TẠO MỚI").size(11).font(BOLD).color(MUTED2),
+            new_btn(FormKind::Survey), new_btn(FormKind::Quiz), new_btn(FormKind::Collect),
             button(container(text(match n_res { Some(_) => "‹ Quay lại soạn".to_string(), None => "Kết quả đã lưu".to_string() }).size(13).color(MUTED)).center_x(Length::Fill))
                 .width(Length::Fill).height(32).padding(0).style(flat).on_press(Msg::Forms(FEd::Results(n_res.is_none()))),
         ].spacing(6)).padding(8),
     ].into()
 }
 
-fn type_opts() -> Vec<Opt> { QType::ALL.iter().enumerate().map(|(i, k)| Opt { id: i, label: format!("{}  {}", k.icon(), k.label()) }).collect() }
+fn new_btn<'a>(k: FormKind) -> Element<'a, Msg> {
+    let sub = match k { FormKind::Survey => "Bình chọn, đám mây từ, thang điểm", FormKind::Quiz => "Mini game: đáp án đúng, điểm, xếp hạng", FormKind::Collect => "Họ tên, email, số điện thoại" };
+    button(row![text(k.icon()).size(16), column![text(k.label()).size(13.5).font(SEMI).color(INK), text(sub).size(11.5).color(MUTED2)].spacing(1)].spacing(9).align_y(Alignment::Center))
+        .width(Length::Fill).padding([7, 10]).on_press(Msg::Forms(FEd::New(k))).style(small).into()
+}
 
-fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize) -> Element<'a, Msg> {
-    let kinds = type_opts();
+fn type_opts(kind: FormKind) -> Vec<Opt> {
+    QType::ALL.iter().enumerate().filter(|(_, k)| kind.qtypes().contains(k)).map(|(i, k)| Opt { id: i, label: format!("{}  {}", k.icon(), k.label()) }).collect()
+}
+
+fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize, kind: FormKind) -> Element<'a, Msg> {
+    let kinds = type_opts(kind);
     let cur = kinds.iter().find(|o| QType::ALL[o.id] == q.kind).cloned();
     let head = row![
         container(text(format!("{}", qi + 1)).size(12).font(BOLD).color(Color::WHITE)).center(24).style(panel(INK, 12.0, None)),
@@ -109,8 +117,18 @@ fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize) -> Element<'a, Msg> {
     ].spacing(10);
     match q.kind {
         QType::Single | QType::Multi => {
+            if kind == FormKind::Quiz { c = c.push(text("Bấm vào ô tròn / vuông để đánh dấu đáp án đúng.").size(12).color(MUTED2)) }
             for (j, o) in q.options.iter().enumerate() {
-                let mark = container(Space::new()).width(14).height(14).style(panel(Color::WHITE, if q.kind == QType::Multi { 3.0 } else { 7.0 }, Some(LINE2)));
+                let radius = if q.kind == QType::Multi { 4.0 } else { 9.0 };
+                let mark: Element<Msg> = if kind == FormKind::Quiz {
+                    let ok = q.is_correct(j);
+                    button(container(text(if ok { "✓" } else { "" }).size(11).font(BOLD).color(Color::WHITE)).center(18)).padding(0).width(20).height(20)
+                        .on_press(Msg::Forms(FEd::QCorrect(qi, j)))
+                        .style(move |_, _| button::Style { background: Some(if ok { rgb(0x16a34a) } else { Color::WHITE }.into()),
+                            border: Border { color: if ok { rgb(0x16a34a) } else { LINE2 }, width: 1.5, radius: radius.into() }, ..Default::default() }).into()
+                } else {
+                    container(Space::new()).width(14).height(14).style(panel(Color::WHITE, radius - 2.0, Some(LINE2))).into()
+                };
                 let mut r = row![mark, text_input(&format!("Lựa chọn {}", j + 1), o).on_input(move |s| Msg::Forms(FEd::QOpt(qi, j, s))).size(13.5).padding([7, 10]).style(input)].spacing(9).align_y(Alignment::Center);
                 r = r.push(icon_btn("✕", (q.options.len() > 2).then_some(Msg::Forms(FEd::QDelOpt(qi, j)))));
                 c = c.push(r);
@@ -119,7 +137,7 @@ fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize) -> Element<'a, Msg> {
             if q.options.len() < MAX_OPTIONS {
                 foot = foot.push(button(text("+ Thêm lựa chọn").size(13).color(BLUE)).padding([4, 2]).style(|_, _| button::Style::default()).on_press(Msg::Forms(FEd::QAddOpt(qi))));
             }
-            if q.kind == QType::Multi {
+            if q.kind == QType::Multi && kind != FormKind::Quiz {
                 let n = q.options.len();
                 let opts: Vec<Opt> = std::iter::once(Opt { id: 0, label: "Không giới hạn".into() }).chain((1..n).map(|i| Opt { id: i, label: format!("Tối đa {i}") })).collect();
                 let cur = opts.iter().find(|o| o.id == q.max_pick as usize).cloned().or_else(|| opts.first().cloned());
@@ -127,6 +145,17 @@ fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize) -> Element<'a, Msg> {
                     .push(pick_list(opts, cur, move |o: Opt| Msg::Forms(FEd::QMaxPick(qi, o.id as u32))).text_size(12.5).padding([4, 9]).style(pick_style));
             }
             c = c.push(foot);
+            if kind == FormKind::Quiz {
+                let cur = q.quiz_seconds();
+                let mut r = row![text("Thời gian trả lời").size(12.5).color(MUTED)].spacing(6).align_y(Alignment::Center);
+                for sec in QUIZ_SECONDS { r = r.push(chip(format!("{sec} giây"), cur == sec, Msg::Forms(FEd::QSeconds(qi, sec)))) }
+                c = c.push(r);
+                if q.kind == QType::Multi { c = c.push(text("Câu chọn nhiều: người chơi phải chọn đúng đủ các đáp án mới được điểm.").size(12).color(MUTED2)) }
+            }
+        }
+        QType::Name | QType::Email | QType::Phone => {
+            let hint = match q.kind { QType::Name => "Ô nhập họ tên. Dùng để quay số trúng thưởng.", QType::Email => "Ô nhập email, kiểm tra đúng dạng ten@congty.vn.", _ => "Ô nhập số điện thoại, 8–15 chữ số." };
+            c = c.push(text(hint).size(12).color(MUTED2));
         }
         QType::Wordcloud => {
             let w = q.word_limit() as u32;
@@ -134,6 +163,9 @@ fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize) -> Element<'a, Msg> {
                 chip("1 từ".into(), w == 1, Msg::Forms(FEd::QMaxWords(qi, 1))), chip("2 từ".into(), w == 2, Msg::Forms(FEd::QMaxWords(qi, 2))), chip("3 từ".into(), w == 3, Msg::Forms(FEd::QMaxWords(qi, 3)))]
                 .spacing(6).align_y(Alignment::Center));
             c = c.push(text("Từ giống nhau được gộp lại; từ nhiều người nhập hiện to hơn. Bạn có thể ẩn từng từ khi chiếu.").size(12).color(MUTED2));
+        }
+        QType::Text if kind == FormKind::Collect => {
+            c = c.push(text("Ô nhập tự do, tối đa 300 ký tự.").size(12).color(MUTED2));
         }
         QType::Text => {
             c = c.push(text("Khán giả gõ tối đa 300 ký tự. Câu trả lời chỉ lên màn chiếu khi bạn bật “Hiện kết quả”, và có thể ẩn từng câu.").size(12).color(MUTED2).line_height(1.4));
@@ -150,7 +182,10 @@ fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize) -> Element<'a, Msg> {
             ].spacing(10));
         }
     }
-    let bad = q.problem().is_some() && !q.text.trim().is_empty();
+    if kind == FormKind::Collect {
+        c = c.push(checkbox(q.required).label("Bắt buộc").on_toggle(move |b| Msg::Forms(FEd::QRequired(qi, b))).size(15).text_size(12.5));
+    }
+    let bad = q.problem_in(kind).is_some() && !q.text.trim().is_empty();
     container(c).padding([14, 16]).width(Length::Fill).style(panel(Color::WHITE, 12.0, Some(if bad { rgb(0xf3b27a) } else { LINE }))).into()
 }
 
@@ -164,20 +199,32 @@ fn editor<'a>(a: &'a App, f: &'a Form) -> Element<'a, Msg> {
         row![
             text("Gắn với").size(13).color(MUTED),
             pick_list(slides, cur, |o: Opt| Msg::Forms(FEd::Slide(o.id))).text_size(13).padding([5, 10]).style(pick_style),
+            container(text(format!("{} {}", f.kind.icon(), f.kind.label())).size(12).font(SEMI).color(MUTED)).padding([3, 9]).style(panel(BG, 999.0, Some(LINE))),
             checkbox(f.auto_open).label("Tự mở khi chiếu tới slide này").on_toggle_maybe((f.slide > 0).then_some(|b| Msg::Forms(FEd::AutoOpen(b)))).size(16).text_size(13),
         ].spacing(10).align_y(Alignment::Center),
     ].spacing(10);
     if let Some(p) = f.problem() {
         c = c.push(container(text(format!("Chưa mở được khi chiếu — {p}")).size(12.5).color(rgb(0x92400e))).padding([7, 11]).width(Length::Fill).style(panel(rgb(0xfff7ed), 8.0, Some(rgb(0xfed7aa)))));
     }
+    if f.kind == FormKind::Collect {
+        c = c.push(column![
+            text("Ô đồng ý (khán giả phải đánh dấu mới gửi được; để trống nếu không cần)").size(12.5).color(MUTED),
+            text_input("Ví dụ: Tôi đồng ý cho diễn giả lưu thông tin để gửi tài liệu.", &f.consent).on_input(|s| Msg::Forms(FEd::Consent(s))).size(13.5).padding([8, 10]).style(input),
+        ].spacing(5));
+    }
     let n = f.questions.len();
-    for (i, q) in f.questions.iter().enumerate() { c = c.push(question(i, q, n)); }
+    for (i, q) in f.questions.iter().enumerate() { c = c.push(question(i, q, n, f.kind)); }
     if n < MAX_QUESTIONS {
         let mut add = row![text("Thêm câu").size(13).font(SEMI).color(MUTED)].spacing(6).align_y(Alignment::Center);
-        for k in QType::ALL { add = add.push(button(text(format!("{} {}", k.icon(), k.label())).size(12.5)).padding([6, 11]).style(small).on_press(Msg::Forms(FEd::AddQ(k)))); }
+        for &k in f.kind.qtypes() { add = add.push(button(text(format!("{} {}", k.icon(), k.label())).size(12.5)).padding([6, 11]).style(small).on_press(Msg::Forms(FEd::AddQ(k)))); }
         c = c.push(container(add.wrap().vertical_spacing(6)).padding([4, 0]));
     }
-    c = c.push(text("Biểu mẫu được lưu vào bộ slide. Khi trình chiếu, mở nó trong nút “Tương tác” (hoặc để tự mở theo slide); khán giả quét QR để trả lời ẩn danh.").size(12).color(MUTED2).line_height(1.45));
+    let how = match f.kind {
+        FormKind::Survey => "Khi trình chiếu, mở nó trong nút “Tương tác” (hoặc để tự mở theo slide); khán giả quét QR để trả lời ẩn danh.",
+        FormKind::Quiz => "Khi trình chiếu, mở trong nút “Tương tác”: khán giả quét QR và đặt biệt danh; bạn bấm “Tiếp” để chạy từng câu. Trả lời đúng và nhanh được nhiều điểm (tối đa 1000/câu). Có bảng xếp hạng và quay số trúng thưởng.",
+        FormKind::Collect => "Khi trình chiếu, mở trong nút “Tương tác”: khán giả quét QR và điền thông tin. Thông tin không bao giờ hiện lên màn chiếu, chỉ lưu trên máy này; xem và xuất ở mục “Dữ liệu” (thanh bên trái màn chính).",
+    };
+    c = c.push(text(format!("Biểu mẫu được lưu vào bộ slide. {how}")).size(12).color(MUTED2).line_height(1.45));
     c.into()
 }
 
@@ -212,8 +259,8 @@ pub fn center(a: &App) -> Element<'_, Msg> {
     } else {
         column![
             text("Biểu mẫu tương tác").size(22).font(BOLD).color(INK),
-            text("Soạn sẵn bình chọn, câu hỏi chọn nhiều, đám mây từ, ý kiến tự do hay thang điểm. Khi trình chiếu, khán giả quét QR và trả lời ngay trên điện thoại; kết quả hiện trực tiếp lên màn chiếu.").size(13.5).color(MUTED).line_height(1.5),
-            button(text("+ Tạo biểu mẫu đầu tiên").size(14).font(SEMI)).padding([9, 16]).style(ink_pill).on_press(Msg::Forms(FEd::New)),
+            text("Khán giả quét QR và tham gia ngay trên điện thoại khi bạn trình chiếu. Chọn một loại để bắt đầu:").size(13.5).color(MUTED).line_height(1.5),
+            container(column![new_btn(FormKind::Survey), new_btn(FormKind::Quiz), new_btn(FormKind::Collect)].spacing(8)).max_width(380),
         ].spacing(14).into()
     };
     scrollable(container(container(inner).max_width(780)).center_x(Length::Fill).padding([24, 28])).height(Length::Fill).width(Length::Fill).into()

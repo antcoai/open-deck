@@ -4,7 +4,8 @@ use super::style::*;
 use crate::app::{App, Msg};
 use crate::formsctl::QuickEd;
 use crate::remotectl::{ETab, RTab};
-use deck::forms::{Form, QType};
+use deck::forms::{Form, FormKind, QType};
+use remote::QuizPhase;
 use remote::FormRun;
 use iced::widget::{button, column, container, row, svg, text, text_input, Column, Space};
 use iced::{Alignment, Color, Element, Length};
@@ -208,7 +209,7 @@ fn result_view<'a>(run: &FormRun, qi: usize) -> Column<'a, Msg> {
             c = c.push(chips.wrap().vertical_spacing(6));
             c = c.push(text("Bấm vào một từ để ẩn khỏi màn chiếu (bấm lại để hiện).").size(11).color(P_MUT));
         }
-        QType::Text => {
+        QType::Text | QType::Name | QType::Email | QType::Phone => {
             if run.responses[qi].is_empty() { c = c.push(tip("Chưa có câu trả lời.".into())) }
             for r in run.responses[qi].iter().rev().take(40) {
                 let (id, hid) = (r.id.clone(), r.hidden);
@@ -222,8 +223,122 @@ fn result_view<'a>(run: &FormRun, qi: usize) -> Column<'a, Msg> {
     c
 }
 
+/// Nút quay số trúng thưởng (đố vui, thu thập có họ tên).
+fn draw_box<'a>(run: &FormRun, mut c: Column<'a, Msg>) -> Column<'a, Msg> {
+    if !run.form.has_names() { return c }
+    let left = run.players.iter().filter(|(v, n)| !n.trim().is_empty() && !run.drawn.contains(v)).count();
+    c = c.push(head("QUAY SỐ TRÚNG THƯỞNG"));
+    if let Some(w) = &run.winner {
+        c = c.push(container(column![
+            text("Người trúng (đang hiện trên màn chiếu)").size(11).color(P_MUT),
+            text(run.name_of(w)).size(18).font(BOLD).color(rgb(0xfbbf24)),
+        ].spacing(2)).padding([8, 10]).width(Length::Fill).style(panel(rgb(0x2a2412), 9.0, Some(rgb(0x6b5a1e)))));
+    }
+    if !run.drawn.is_empty() {
+        let names: Vec<String> = run.drawn.iter().map(|v| run.name_of(v)).collect();
+        c = c.push(text(format!("Đã trúng: {}", names.join(", "))).size(11.5).color(P_MUT));
+    }
+    c.push(row![
+        seg_btn(if left > 0 { format!("🎲 Quay số ({left} người)") } else { "Hết người để quay".into() }, false, (left > 0).then(|| Msg::AudCmd("formDraw".into(), json!(null)))),
+        seg_btn("Ẩn người trúng".into(), false, run.winner.is_some().then(|| Msg::AudCmd("formDrawHide".into(), json!(null)))),
+    ].spacing(6))
+}
+
+fn end_row<'a>(run: &FormRun, c: Column<'a, Msg>) -> Column<'a, Msg> {
+    c.push(row![
+        seg_btn(if run.open { "Đóng nhận".into() } else { "Mở lại".into() }, false, Some(Msg::AudCmd(if run.open { "formClose" } else { "formReopen" }.into(), json!(null)))),
+        seg_btn("Kết thúc & lưu".into(), false, Some(Msg::AudCmd("formClear".into(), json!(null)))),
+    ].spacing(6)).push(row![
+        seg_btn("Xuất CSV (Excel)".into(), false, Some(Msg::FormExport(None, true))),
+        seg_btn("Xuất Markdown".into(), false, Some(Msg::FormExport(None, false))),
+    ].spacing(6))
+}
+
+fn quiz_run<'a>(run: FormRun, mut c: Column<'a, Msg>) -> Column<'a, Msg> {
+    let n = run.form.questions.len();
+    let players = run.players.len();
+    let cur = run.stage_q;
+    let phase_txt = match (run.phase, cur) {
+        (QuizPhase::Lobby, _) => "Phòng chờ: khán giả quét QR và đặt biệt danh".to_string(),
+        (QuizPhase::Question, Some(q)) => format!("Đang hỏi câu {}/{n}", q + 1),
+        (QuizPhase::Reveal, Some(q)) => format!("Đáp án câu {}/{n}", q + 1),
+        (QuizPhase::Board, Some(q)) => format!("Bảng xếp hạng sau câu {}/{n}", q + 1),
+        (QuizPhase::Final, _) => "Kết quả chung cuộc".to_string(),
+        _ => String::new(),
+    };
+    c = c.push(container(column![
+        text(format!("🏆 {}", run.form.display_title())).size(14).font(BOLD).color(P_TXT),
+        row![text(phase_txt).size(11.5).font(SEMI).color(P_OK), text(format!("· {players} người chơi")).size(11.5).color(P_MUT)].spacing(5),
+    ].spacing(3)).padding([8, 10]).width(Length::Fill).style(panel(rgb(0x1f1f1f), 9.0, Some(rgb(0x2f6f53)))));
+    if let (Some(qi), true) = (cur, run.phase != QuizPhase::Lobby) {
+        let q = &run.form.questions[qi];
+        let mut qc = column![text(format!("Câu {}. {}", qi + 1, q.text)).size(13.5).font(BOLD).color(P_TXT)].spacing(5);
+        if run.phase == QuizPhase::Question {
+            let remain = ((run.q_deadline - crate::remotectl::now_ms()).max(0) as f32 / 1000.0).ceil();
+            qc = qc.push(row![text(format!("⏱ {remain} giây")).size(13).font(BOLD).color(if remain <= 5.0 { rgb(0xff6b5e) } else { P_TXT }),
+                Space::new().width(Length::Fill), text(format!("{}/{players} đã trả lời", run.answered_count(qi))).size(12).color(P_MUT)]);
+        } else {
+            let s = run.summary(qi, 0);
+            let counts: Vec<u64> = s["counts"].as_array().map(|a| a.iter().map(|x| x.as_u64().unwrap_or(0)).collect()).unwrap_or_default();
+            let total: u64 = run.answered_count(qi) as u64;
+            for (j, o) in q.options.iter().enumerate() {
+                let v = counts.get(j).copied().unwrap_or(0);
+                let pct = if total > 0 { (v as f32 / total as f32 * 100.0).round() } else { 0.0 };
+                qc = qc.push(bar(format!("{}{o}", if q.is_correct(j) { "✓ " } else { "" }), format!("{v}"), pct, q.is_correct(j)));
+            }
+        }
+        c = c.push(container(qc).padding([8, 10]).width(Length::Fill).style(panel(rgb(0x1f1f1f), 9.0, Some(P_LINE))));
+    }
+    let next = match (run.phase, cur) {
+        (QuizPhase::Lobby, _) if n > 0 => Some("▶ Bắt đầu câu 1".to_string()),
+        (QuizPhase::Question, _) => Some("Dừng & lộ đáp án".into()),
+        (QuizPhase::Reveal, Some(q)) if q + 1 >= n => Some("Xem kết quả chung cuộc".into()),
+        (QuizPhase::Reveal, _) => Some("Bảng xếp hạng".into()),
+        (QuizPhase::Board, Some(q)) => Some(format!("▶ Câu {}", q + 2)),
+        _ => None,
+    };
+    if let Some(l) = next { c = c.push(wide(l, true, Some(Msg::AudCmd("quizNext".into(), json!(null))))) }
+    // bảng xếp hạng hiện tại
+    let board = run.leaderboard();
+    if !board.is_empty() {
+        let mut b = column![head("BẢNG XẾP HẠNG")].spacing(4);
+        for (i, r) in board.iter().take(10).enumerate() {
+            b = b.push(row![text(format!("{}.", i + 1)).size(12).color(P_MUT).width(22), text(r.name.clone()).size(12.5).color(P_TXT).width(Length::Fill),
+                text(format!("{}", r.score)).size(12.5).font(BOLD).color(P_TXT)].spacing(6));
+        }
+        if board.len() > 10 { b = b.push(text(format!("… và {} người khác", board.len() - 10)).size(11).color(P_MUT)) }
+        c = c.push(b);
+    } else {
+        c = c.push(tip("Chưa có ai vào chơi. Mã QR khán giả đang hiện trên màn chiếu (phím Q để đổi cỡ).".into()));
+    }
+    let c = draw_box(&run, c);
+    end_row(&run, c)
+}
+
+fn collect_run<'a>(run: FormRun, mut c: Column<'a, Msg>) -> Column<'a, Msg> {
+    let status = if run.open { "● Đang nhận thông tin" } else { "Đã đóng" };
+    c = c.push(container(column![
+        text(format!("📇 {}", run.form.display_title())).size(14).font(BOLD).color(P_TXT),
+        row![text(status).size(11.5).font(SEMI).color(if run.open { P_OK } else { rgb(0xff9b7a) }), text(format!("· {} người đã gửi", run.responders)).size(11.5).color(P_MUT)].spacing(5),
+    ].spacing(3)).padding([8, 10]).width(Length::Fill).style(panel(rgb(0x1f1f1f), 9.0, Some(if run.open { rgb(0x2f6f53) } else { P_LINE }))));
+    let sq = run.stage_q;
+    c = c.push(row![seg_btn(if sq.is_some() { "✓ Hiện số người đăng ký trên màn chiếu".into() } else { "Hiện số người đăng ký trên màn chiếu".into() }, sq.is_some(),
+        Some(Msg::AudCmd("formStage".into(), json!({"q": if sq.is_some() { serde_json::Value::Null } else { json!(0) }}))))]);
+    c = c.push(tip("Thông tin cá nhân không bao giờ lên màn chiếu. Xem đầy đủ ở mục “Dữ liệu”.".into()));
+    let voters = run.voters();
+    for (v, at) in voters.iter().rev().take(8) {
+        let name = run.name_of(v);
+        c = c.push(row![text(if name.is_empty() { "(không có tên)".to_string() } else { name }).size(12.5).color(P_TXT).width(Length::Fill), text(hm(*at)).size(11).color(P_MUT)].spacing(6));
+    }
+    if voters.len() > 8 { c = c.push(text(format!("… và {} người khác", voters.len() - 8)).size(11).color(P_MUT)) }
+    let c = draw_box(&run, c);
+    end_row(&run, c)
+}
+
 fn forms_tab<'a>(a: &'a App, cur: usize, mut c: Column<'a, Msg>) -> Column<'a, Msg> {
     let r = &a.remote;
+    if let Some(run) = r.run().filter(|r| r.form.kind == FormKind::Quiz) { return quiz_run(run, c) }
+    if let Some(run) = r.run().filter(|r| r.form.kind == FormKind::Collect) { return collect_run(run, c) }
     if let Some(run) = r.run() {
         let n = run.form.questions.len();
         let status = if run.open { "● Đang nhận trả lời" } else { "Đã đóng" };
@@ -280,7 +395,7 @@ fn forms_tab<'a>(a: &'a App, cur: usize, mut c: Column<'a, Msg>) -> Column<'a, M
             (s, h, auto) => format!("Slide {s}{}{}", if h { " · Hiện tại" } else { "" }, if auto { " · ⚡ tự mở" } else { "" }),
         };
         let prob = f.problem();
-        let kinds: String = f.questions.iter().map(|q| q.kind.icon()).collect::<Vec<_>>().join(" ");
+        let kinds: String = if f.kind == FormKind::Survey { f.questions.iter().map(|q| q.kind.icon()).collect::<Vec<_>>().join(" ") } else { format!("{} {}", f.kind.icon(), f.kind.label()) };
         let open_btn: Element<Msg> = match &prob {
             None => button(text("▶ Mở").size(12)).padding([3, 10]).style(p_pri).on_press(Msg::FormOpen(f.id.clone())).into(),
             Some(_) => text("Chưa hoàn chỉnh").size(11).color(rgb(0xff9b7a)).into(),

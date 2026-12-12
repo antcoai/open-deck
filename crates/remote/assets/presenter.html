@@ -89,7 +89,11 @@
     <div class="sec" id="formBox" style="display:none">
       <h4 id="formTitle">Biểu mẫu</h4>
       <div id="formStage" style="font-size:13px;opacity:.85"></div>
-      <div class="seg2">
+      <div class="seg2" id="gameRow" style="display:none">
+        <button id="bQuizNext">Tiếp ▶</button>
+        <button id="bDraw">🎲 Quay số</button>
+      </div>
+      <div class="seg2" id="stepRow">
         <button id="bFormPrev">◀ Câu trước</button>
         <button id="bFormNext">Câu sau ▶</button>
       </div>
@@ -165,10 +169,19 @@
 
     const f = state.form;
     if (f) {
-      const qs = f.form.questions, n = qs.length, sq = f.stageQ;
+      const qs = f.form.questions, n = qs.length, sq = f.stageQ, kind = f.form.kind || 'survey';
       $('formBox').style.display = 'flex';
+      $('gameRow').style.display = kind === 'survey' ? 'none' : 'grid';
+      $('stepRow').style.display = kind === 'survey' ? '' : 'none';
+      $('bQuizNext').style.display = kind === 'quiz' ? '' : 'none';
+      const PH = { lobby: en ? 'Start Q1 ▶' : 'Bắt đầu câu 1 ▶', question: en ? 'Reveal answer' : 'Lộ đáp án', reveal: en ? 'Leaderboard' : 'Bảng xếp hạng', board: en ? 'Next question ▶' : 'Câu tiếp ▶', final: en ? 'Finished' : 'Đã kết thúc' };
+      $('bQuizNext').textContent = PH[f.phase] || 'Tiếp ▶';
+      $('bQuizNext').disabled = f.phase === 'final';
+      $('bDraw').textContent = f.winner ? (en ? 'Hide winner' : 'Ẩn người trúng') : (en ? '🎲 Lucky draw' : '🎲 Quay số');
       $('formTitle').textContent = (f.form.title || (qs[0] && qs[0].text) || '') + ' · ' + f.responders + (en ? ' responded' : ' người');
-      $('formStage').textContent = sq == null ? (en ? 'Results hidden from screen' : 'Kết quả đang ẩn khỏi màn chiếu')
+      if (kind === 'quiz') $('formStage').textContent = (f.phase === 'lobby' ? (en ? 'Lobby' : 'Phòng chờ') : (en ? 'Q' : 'Câu ') + ((sq || 0) + 1) + '/' + n + ' — ' + (qs[sq || 0] || {}).text) + ' · ' + Object.keys(f.players || {}).length + (en ? ' players' : ' người chơi');
+      else if (kind === 'collect') $('formStage').textContent = en ? 'Sign-up form (details are never shown on screen)' : 'Biểu mẫu đăng ký (thông tin không lên màn chiếu)';
+      else $('formStage').textContent = sq == null ? (en ? 'Results hidden from screen' : 'Kết quả đang ẩn khỏi màn chiếu')
         : (en ? 'On screen: Q' : 'Đang chiếu: câu ') + (sq + 1) + '/' + n + ' — ' + qs[sq].text;
       $('bFormPrev').disabled = sq == null ? false : sq <= 0;
       $('bFormNext').disabled = sq == null ? false : sq >= n - 1;
@@ -205,6 +218,8 @@
   $('bQaToggle').onclick = () => cmd('qaToggle');
   $('bReactToggle').onclick = () => cmd('reactionsToggle');
   $('bFormPrev').onclick = () => cmd('formStagePrev');
+  $('bQuizNext').onclick = () => cmd('quizNext');
+  $('bDraw').onclick = () => cmd(state.form && state.form.winner ? 'formDrawHide' : 'formDraw');
   $('bFormNext').onclick = () => cmd('formStageNext');
   $('bFormShow').onclick = () => cmd('formStage', { q: state.form && state.form.stageQ != null ? null : 0 });
   $('bFormOpen').onclick = () => cmd(state.form && state.form.open ? 'formClose' : 'formReopen');

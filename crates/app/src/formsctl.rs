@@ -3,7 +3,7 @@
 
 use crate::app::{App, Msg};
 use crate::remotectl;
-use deck::forms::{self, Form, FormQuestion, QType, MAX_FORMS, MAX_OPTIONS, MAX_QUESTIONS};
+use deck::forms::{self, Form, FormKind, FormQuestion, QType, MAX_FORMS, MAX_OPTIONS, MAX_QUESTIONS};
 use iced::Task;
 use remote::FormRun;
 use serde_json::json;
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 /// Sửa biểu mẫu trong trình soạn (chỉ số câu tính trong biểu mẫu đang chọn).
 #[derive(Debug, Clone)]
 pub enum FEd {
-    New,
+    New(FormKind),
     Select(usize),
     Dup(usize),
     Del(usize),
@@ -35,6 +35,12 @@ pub enum FEd {
     QDel(usize),
     QDup(usize),
     QMove(usize, i32),
+    /// Đố vui: bật/tắt đáp án đúng (câu, lựa chọn).
+    QCorrect(usize, usize),
+    QSeconds(usize, u32),
+    /// Thu thập: bắt buộc.
+    QRequired(usize, bool),
+    Consent(String),
     /// Mở / đóng danh sách kết quả đã lưu.
     Results(bool),
     ResultDel(PathBuf),
@@ -66,6 +72,47 @@ pub struct FormsUi {
     pub run_dirty_at: Option<Instant>,
     /// Slide đã xét tự mở lần cuối (trong lúc chiếu).
     pub last_slide: Option<usize>,
+    /// Màn "Dữ liệu".
+    pub data: DataUi,
+}
+
+/// Màn "Dữ liệu": mọi kết quả đã lưu của mọi bộ slide.
+#[derive(Default)]
+pub struct DataUi {
+    pub runs: Vec<(PathBuf, FormRun)>,
+    pub filter: Option<FormKind>,
+    pub query: String,
+    pub sel: Option<PathBuf>,
+    /// Đang chờ bấm lần hai để xoá: (file, None = cả lần chạy / Some(voter) = một người).
+    pub confirm: Option<(PathBuf, Option<String>)>,
+}
+
+impl DataUi {
+    /// Các lần chạy khớp bộ lọc và ô tìm kiếm (tìm trong tên biểu mẫu, bộ slide, tên/biệt danh, câu trả lời chữ).
+    pub fn visible(&self) -> Vec<&(PathBuf, FormRun)> {
+        let q = self.query.trim().to_lowercase();
+        self.runs.iter().filter(|(_, r)| self.filter.is_none_or(|k| r.form.kind == k)).filter(|(_, r)| {
+            if q.is_empty() { return true }
+            let hay = |t: &str| t.to_lowercase().contains(&q);
+            hay(&r.form.display_title()) || hay(&r.deck_title) || r.players.values().any(|n| hay(n))
+                || r.responses.iter().flatten().any(|x| x.value.as_str().is_some_and(hay))
+        }).collect()
+    }
+    pub fn selected(&self) -> Option<&(PathBuf, FormRun)> { self.sel.as_ref().and_then(|p| self.runs.iter().find(|r| &r.0 == p)) }
+}
+
+/// Sửa trên màn "Dữ liệu".
+#[derive(Debug, Clone)]
+pub enum DEd {
+    Refresh,
+    Filter(Option<FormKind>),
+    Query(String),
+    Select(Option<PathBuf>),
+    /// Bấm lần một: hỏi lại; lần hai: xoá.
+    DelRun(PathBuf),
+    DelVoter(PathBuf, String),
+    /// Xuất gộp danh bạ (mọi biểu mẫu thu thập đang hiện).
+    Contacts,
 }
 
 fn clamp_move(len: usize, i: usize, d: i32) -> Option<usize> {
@@ -74,6 +121,9 @@ fn clamp_move(len: usize, i: usize, d: i32) -> Option<usize> {
 }
 
 impl App {
+    /// Thư mục gốc chứa kết quả của mọi bộ slide.
+    pub fn results_root(&self) -> PathBuf { self.dirs.data.join("results") }
+
     fn results_dir(&self) -> Option<PathBuf> { self.deck.as_ref().map(|d| remotectl::results_dir(&self.dirs.data, &d.root)) }
 
     /// Ghi biểu mẫu xuống gói slide nếu có thay đổi đang chờ.
@@ -84,20 +134,25 @@ impl App {
     }
 
     /// Gọi mỗi nhịp: ghi biểu mẫu sau khi ngừng gõ, lưu kết quả đang chạy định kỳ.
-    pub fn forms_tick(&mut self) {
+    pub fn forms_tick(&mut self) -> Task<Msg> {
+        let quiz = self.remote.audience.lock().map(|mut a| a.tick(remotectl::now_ms())).unwrap_or(false);
         if self.forms.save_at.is_some_and(|t| t.elapsed() > Duration::from_millis(450)) { self.forms_flush() }
         if self.forms.run_dirty_at.is_some_and(|t| t.elapsed() > Duration::from_secs(5)) { self.save_runs(true) }
+        if quiz { self.forms.run_dirty_at.get_or_insert(Instant::now()); self.sync() } else { Task::none() }
     }
 
     /// Lưu các lần chạy đã kết thúc (và lần đang chạy nếu `current`).
     pub fn save_runs(&mut self, current: bool) {
         self.forms.run_dirty_at = None;
         let Some(dir) = self.results_dir() else { return };
-        let (done, cur) = match self.remote.audience.lock() {
+        let (mut done, cur) = match self.remote.audience.lock() {
             Ok(mut a) => (a.drain_finished(), if current { a.run.clone() } else { None }),
             Err(_) => return,
         };
-        for r in done.iter().chain(cur.iter()).filter(|r| r.responders > 0 || !r.responses.iter().all(Vec::is_empty)) {
+        done.extend(cur);
+        let (title, root) = self.deck.as_ref().map(|d| (d.title.clone(), d.root.to_string_lossy().into_owned())).unwrap_or_default();
+        for r in done.iter_mut() { r.deck_title = title.clone(); r.deck_root = root.clone(); }
+        for r in done.iter().filter(|r| r.responders > 0 || !r.responses.iter().all(Vec::is_empty)) {
             if let Err(e) = remote::results::save_run(&dir, r) { eprintln!("Không lưu được kết quả biểu mẫu: {e}") }
         }
         if self.forms.results.is_some() { self.forms.results = Some(remote::results::list_runs(&dir)) }
@@ -112,6 +167,8 @@ impl App {
         let r = self.remote.audience.lock().map(|mut a| a.form_open(f)).unwrap_or(Ok(()));
         if let Err(e) = r { self.toast(format!("Chưa mở được: {e}")); return Task::none() }
         self.save_runs(false);
+        // đố vui, thu thập: hiện mã QR trên màn chiếu để khán giả vào
+        if f.kind != FormKind::Survey && self.remote.qr_mode == "hidden" { self.remote.qr_mode = "pill".into() }
         self.sync()
     }
 
@@ -150,21 +207,58 @@ impl App {
     pub fn form_export(&mut self, from: Option<PathBuf>, csv: bool) -> Task<Msg> {
         let run = match &from {
             None => self.remote.run(),
-            Some(p) => std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str::<FormRun>(&s).ok()),
+            Some(p) => remote::results::read_run(p),
         };
         let Some(run) = run else { self.toast("Không có kết quả để xuất."); return Task::none() };
-        let title = self.deck.as_ref().map(|d| d.title.clone()).unwrap_or_default();
+        let title = if from.is_some() { run.deck_title.clone() } else { self.deck.as_ref().map(|d| d.title.clone()).unwrap_or_default() };
         let body = if csv { remote::results::export_csv(&run) } else { remote::results::export_markdown(&run, &title) };
         let base: String = run.form.display_title().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect::<String>().trim_matches('-').chars().take(40).collect();
         let name = format!("ket-qua-{}.{}", if base.is_empty() { "bieu-mau".into() } else { base }, if csv { "csv" } else { "md" });
-        Task::perform(async move {
-            let dlg = rfd::AsyncFileDialog::new().set_title("Lưu kết quả biểu mẫu").set_file_name(&name);
-            let dlg = if csv { dlg.add_filter("CSV (Excel)", &["csv"]) } else { dlg.add_filter("Markdown", &["md"]) };
-            match dlg.save_file().await {
-                Some(h) => std::fs::write(h.path(), body).map(|_| true).map_err(|e| e.to_string()),
-                None => Ok(false),
+        save_dialog(name, body, csv)
+    }
+
+    pub fn data_update(&mut self, e: DEd) -> Task<Msg> {
+        let d = &mut self.forms.data;
+        match e {
+            DEd::Refresh => {
+                self.save_runs(true);
+                let runs = remote::results::list_all(&self.results_root());
+                let d = &mut self.forms.data;
+                if d.sel.as_ref().is_some_and(|p| !runs.iter().any(|r| &r.0 == p)) { d.sel = None }
+                d.runs = runs;
+                d.confirm = None;
             }
-        }, |r| match r { Ok(true) => Msg::Toast("Đã xuất kết quả.".into()), Ok(false) => Msg::Ignore, Err(e) => Msg::Toast(format!("Không lưu được: {e}")) })
+            DEd::Filter(k) => { d.filter = k; d.confirm = None }
+            DEd::Query(q) => d.query = q,
+            DEd::Select(p) => { d.sel = p; d.confirm = None }
+            DEd::DelRun(p) => {
+                if d.confirm.as_ref() != Some(&(p.clone(), None)) { d.confirm = Some((p, None)); return Task::none() }
+                d.confirm = None;
+                match std::fs::remove_file(&p) {
+                    Ok(()) => { d.runs.retain(|r| r.0 != p); if d.sel.as_ref() == Some(&p) { d.sel = None } self.toast("Đã xoá lần chạy.") }
+                    Err(e) => self.toast(format!("Không xoá được: {e}")),
+                }
+            }
+            DEd::DelVoter(p, v) => {
+                let key = (p.clone(), Some(v.clone()));
+                if d.confirm.as_ref() != Some(&key) { d.confirm = Some(key); return Task::none() }
+                d.confirm = None;
+                match remote::results::remove_voter(&p, &v) {
+                    Ok(_) => {
+                        if let Some(r) = remote::results::read_run(&p) { if let Some(x) = self.forms.data.runs.iter_mut().find(|x| x.0 == p) { x.1 = r } }
+                        self.toast("Đã xoá thông tin của người này.");
+                    }
+                    Err(e) => self.toast(format!("Không xoá được: {e}")),
+                }
+            }
+            DEd::Contacts => {
+                let runs: Vec<&FormRun> = d.visible().into_iter().map(|x| &x.1).filter(|r| r.form.kind == FormKind::Collect).collect();
+                if runs.is_empty() { self.toast("Chưa có biểu mẫu thu thập nào."); return Task::none() }
+                let body = remote::results::export_contacts(&runs);
+                return save_dialog("danh-ba.csv".into(), body, true);
+            }
+        }
+        Task::none()
     }
 
     /// Lệnh của diễn giả cho biểu mẫu đang chạy (app hoặc điện thoại).
@@ -193,7 +287,7 @@ impl App {
                 let mut qq = q.clone();
                 qq.id = forms::new_id(3);
                 let slide = self.showing.as_ref().map(|s| s.show.index + 1).unwrap_or(self.idx + 1);
-                let f = Form { id: forms::new_id(3), title: String::new(), slide: if save { slide } else { 0 }, auto_open: false, questions: vec![qq] };
+                let f = Form { id: forms::new_id(3), slide: if save { slide } else { 0 }, questions: vec![qq], ..Default::default() };
                 if let Some(p) = f.problem() { self.toast(p.replace("Câu 1: ", "")); return Task::none() }
                 if save {
                     if self.engage.forms.len() >= MAX_FORMS { self.toast(format!("Mỗi bộ slide tối đa {MAX_FORMS} biểu mẫu.")); return Task::none() }
@@ -217,11 +311,11 @@ impl App {
         let sel = self.forms.sel.min(n.saturating_sub(1));
         let mut changed = true;
         match e {
-            FEd::New => {
+            FEd::New(kind) => {
                 if n >= MAX_FORMS { self.toast(format!("Mỗi bộ slide tối đa {MAX_FORMS} biểu mẫu.")); return Task::none() }
-                let mut f = Form::new(&format!("Biểu mẫu {}", n + 1));
+                let mut f = Form::new_kind(kind, &format!("{} {}", kind.label(), n + 1));
                 f.slide = self.idx + 1;
-                f.questions[0].options = vec!["Lựa chọn 1".into(), "Lựa chọn 2".into()];
+                if kind == FormKind::Survey { f.questions[0].options = vec!["Lựa chọn 1".into(), "Lựa chọn 2".into()]; }
                 self.engage.forms.push(f);
                 self.forms.sel = n;
                 self.forms.results = None;
@@ -253,22 +347,41 @@ impl App {
                     FEd::Title(t) => f.title = t.chars().take(forms::MAX_TITLE_LEN).collect(),
                     FEd::Slide(s) => { f.slide = s; if s == 0 { f.auto_open = false } }
                     FEd::AutoOpen(b) => f.auto_open = b && f.slide > 0,
-                    FEd::AddQ(k) => if f.questions.len() < MAX_QUESTIONS {
-                        let mut q = FormQuestion::new(k);
-                        if k.has_options() { q.options = vec!["Lựa chọn 1".into(), "Lựa chọn 2".into()] }
+                    FEd::AddQ(k) => if f.questions.len() < MAX_QUESTIONS && f.kind.qtypes().contains(&k) {
+                        let q = if f.kind == FormKind::Quiz {
+                            let mut q = FormQuestion::new_quiz();
+                            if k == QType::Multi { q.kind = k; q.correct = vec![0, 1] }
+                            q
+                        } else {
+                            let mut q = FormQuestion::new(k);
+                            if k.has_options() { q.options = vec!["Lựa chọn 1".into(), "Lựa chọn 2".into()] }
+                            q
+                        };
                         f.questions.push(q);
                     } else { changed = false },
                     FEd::QText(i, t) => if let Some(q) = f.questions.get_mut(i) { q.text = t.chars().take(forms::MAX_QUESTION_LEN).collect() },
                     FEd::QKind(i, k) => if let Some(q) = f.questions.get_mut(i) {
                         if q.kind != k {
-                            let (id, text, opts) = (q.id.clone(), q.text.clone(), q.options.clone());
-                            *q = FormQuestion { id, text, ..FormQuestion::new(k) };
-                            if k.has_options() && opts.len() >= 2 { q.options = opts } else if k.has_options() { q.options = vec!["Lựa chọn 1".into(), "Lựa chọn 2".into()] }
+                            let old = q.clone();
+                            let keep_text = !(old.kind.is_contact() && old.text == old.kind.default_text());
+                            *q = FormQuestion { id: old.id.clone(), ..FormQuestion::new(k) };
+                            if keep_text && !old.text.is_empty() { q.text = old.text.clone() }
+                            if k.has_options() { q.options = if old.options.len() >= 2 { old.options.clone() } else { vec!["Lựa chọn 1".into(), "Lựa chọn 2".into()] } }
+                            if f.kind == FormKind::Quiz {
+                                q.seconds = old.seconds;
+                                q.correct = if k == QType::Single { old.correct.first().copied().into_iter().collect() } else { old.correct.clone() };
+                                if q.correct.is_empty() { q.correct = vec![0] }
+                            }
+                            if f.kind == FormKind::Collect { q.required = old.required || k.is_contact() }
                         }
                     },
                     FEd::QOpt(i, j, t) => if let Some(o) = f.questions.get_mut(i).and_then(|q| q.options.get_mut(j)) { *o = t.chars().take(forms::MAX_OPTION_LEN).collect() },
                     FEd::QAddOpt(i) => if let Some(q) = f.questions.get_mut(i).filter(|q| q.options.len() < MAX_OPTIONS) { q.options.push(String::new()) },
-                    FEd::QDelOpt(i, j) => if let Some(q) = f.questions.get_mut(i).filter(|q| q.options.len() > 2 && j < q.options.len()) { q.options.remove(j); },
+                    FEd::QDelOpt(i, j) => if let Some(q) = f.questions.get_mut(i).filter(|q| q.options.len() > 2 && j < q.options.len()) {
+                        q.options.remove(j);
+                        let j = j as u32;
+                        q.correct = q.correct.iter().filter(|&&c| c != j).map(|&c| if c > j { c - 1 } else { c }).collect();
+                    },
                     FEd::QMaxPick(i, m) => if let Some(q) = f.questions.get_mut(i) { q.max_pick = m },
                     FEd::QMaxWords(i, m) => if let Some(q) = f.questions.get_mut(i) { q.max_words = m.clamp(1, forms::MAX_WORDS) },
                     FEd::QScale(i, lo, hi) => if let Some(q) = f.questions.get_mut(i) { q.min = lo; q.max = hi },
@@ -281,6 +394,15 @@ impl App {
                         f.questions.insert(i + 1, q);
                     },
                     FEd::QMove(i, d) => if let Some(j) = clamp_move(f.questions.len(), i, d) { f.questions.swap(i, j) },
+                    FEd::QCorrect(i, j) => if let Some(q) = f.questions.get_mut(i) {
+                        let j = j as u32;
+                        if q.kind == QType::Single { q.correct = vec![j] }
+                        else if q.correct.contains(&j) { q.correct.retain(|&c| c != j) }
+                        else { q.correct.push(j); q.correct.sort_unstable() }
+                    },
+                    FEd::QSeconds(i, sec) => if let Some(q) = f.questions.get_mut(i) { q.seconds = sec },
+                    FEd::QRequired(i, b) => if let Some(q) = f.questions.get_mut(i) { q.required = b },
+                    FEd::Consent(t) => f.consent = t.chars().take(forms::MAX_CONSENT_LEN).collect(),
                     _ => changed = false,
                 }
             }
@@ -297,6 +419,18 @@ impl App {
             None => Task::none(),
         }
     }
+}
+
+/// Hộp thoại lưu file rồi ghi `body`.
+fn save_dialog(name: String, body: String, csv: bool) -> Task<Msg> {
+    Task::perform(async move {
+        let dlg = rfd::AsyncFileDialog::new().set_title("Lưu kết quả").set_file_name(&name);
+        let dlg = if csv { dlg.add_filter("CSV (Excel)", &["csv"]) } else { dlg.add_filter("Markdown", &["md"]) };
+        match dlg.save_file().await {
+            Some(h) => std::fs::write(h.path(), body).map(|_| true).map_err(|e| e.to_string()),
+            None => Ok(false),
+        }
+    }, |r| match r { Ok(true) => Msg::Toast("Đã xuất file.".into()), Ok(false) => Msg::Ignore, Err(e) => Msg::Toast(format!("Không lưu được: {e}")) })
 }
 
 /// Biểu mẫu thử cho bước tự kiểm tra (đủ 5 loại câu).

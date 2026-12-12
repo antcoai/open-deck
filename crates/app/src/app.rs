@@ -22,7 +22,7 @@ use std::sync::{mpsc, Arc, RwLock};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page { Start, Slides, Videos, Deck, Edit }
+pub enum Page { Start, Slides, Videos, Deck, Edit, Data }
 
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -304,6 +304,8 @@ pub enum Msg {
     FormExport(Option<PathBuf>, bool),
     /// ẩn / hiện một từ của đám mây (câu, khoá từ)
     FormHideWord(usize, String),
+    /// màn "Dữ liệu" (kết quả đố vui, thu thập, khảo sát)
+    Data(crate::formsctl::DEd),
 }
 
 /// Hỏi hệ số phóng và cỡ thật của cửa sổ rồi gửi `then`.
@@ -1089,6 +1091,7 @@ impl App {
                 if self.page == Page::Edit { self.save_notes() }
                 self.page = p; self.menu = None; self.confirm_remove = None;
                 if p != Page::Deck { self.refresh_library() }
+                if p == Page::Data { let _ = self.data_update(crate::formsctl::DEd::Refresh); }
                 self.sync()
             }
             Msg::Menu(m) => { self.menu = if self.menu == m { None } else { m }; self.sync() }
@@ -1538,6 +1541,7 @@ impl App {
             Msg::FormOpen(id) => self.form_open_id(&id),
             Msg::FormExport(p, csv) => self.form_export(p, csv),
             Msg::FormHideWord(q, k) => self.form_hide_word(q, &k),
+            Msg::Data(e) => self.data_update(e),
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
@@ -1561,7 +1565,7 @@ impl App {
         while let Ok((slot, s)) = self.rx.try_recv() { t.push(self.stage_msg(slot, &s)); }
         while let Ok(e) = self.jobs_rx.try_recv() { self.job_event(e); }
         self.remote_tick();
-        self.forms_tick();
+        t.push(self.forms_tick());
         while let Ok(p) = self.ai.opened_rx.try_recv() {
             // trợ lý vừa tạo bộ slide mới: mở nó ở màn sửa, thẻ Trợ lý AI
             t.push(self.open(p));
