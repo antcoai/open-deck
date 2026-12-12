@@ -111,6 +111,87 @@ pub async fn fetch_qr(qr_url: &str) -> Result<String, String> {
     r.text().await.map_err(|e| e.to_string())
 }
 
+/// Thống kê xem của một bản chia sẻ.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShareStats {
+    pub opens: u64,
+    pub visitors: u64,
+    /// tổng mili giây xem từng slide
+    pub slide_ms: Vec<u64>,
+    pub last_ms: Option<i64>,
+}
+
+/// Bản chia sẻ bộ slide (`/api/shares…`), link xem `url` = `https://<máy chủ>/s/<mã>`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShareInfo {
+    pub id: String,
+    pub title: String,
+    pub enabled: bool,
+    pub active: bool,
+    pub created_ms: i64,
+    pub updated_ms: i64,
+    pub expires_ms: Option<i64>,
+    pub download: bool,
+    pub has_password: bool,
+    pub version: u32,
+    pub bytes: u64,
+    pub url: String,
+    pub qr_url: String,
+    pub embed: String,
+    pub stats: ShareStats,
+    /// khoá sửa (để cập nhật nội dung, đổi quyền, xoá)
+    pub key: Option<String>,
+}
+
+async fn share_or_err(r: reqwest::Result<reqwest::Response>) -> Result<ShareInfo, String> {
+    let r = r.map_err(|e| format!("Không kết nối được máy chủ: {e}"))?;
+    let st = r.status();
+    let v: serde_json::Value = r.json().await.map_err(|e| format!("Máy chủ trả lời lạ ({st}): {e}"))?;
+    if !st.is_success() {
+        return Err(v.get("error").and_then(|e| e.as_str()).map(str::to_string).unwrap_or_else(|| format!("Máy chủ báo lỗi {st}")));
+    }
+    serde_json::from_value(v).map_err(|e| format!("Máy chủ trả lời lạ: {e}"))
+}
+
+fn upload_client() -> reqwest::Client {
+    reqwest::Client::builder().timeout(Duration::from_secs(300)).build().unwrap_or_default()
+}
+
+/// Đăng bộ slide (file HTML một trang) lên máy chủ; `token` = token quản trị hoặc khoá phòng.
+pub async fn publish_share(server: &str, token: &str, title: &str, html: Vec<u8>, settings: &serde_json::Value) -> Result<ShareInfo, String> {
+    let s = share_or_err(upload_client().post(format!("{}/api/shares", norm_base(server))).bearer_auth(token.trim())
+        .query(&[("title", title)]).header("content-type", "text/html; charset=utf-8").body(html).send().await).await?;
+    if settings.as_object().is_some_and(|o| !o.is_empty()) {
+        let key = s.key.clone().unwrap_or_default();
+        return patch_share(server, &s.id, &key, settings).await.map(|mut n| { n.key = n.key.or(s.key); n });
+    }
+    Ok(s)
+}
+
+/// Thay nội dung bản chia sẻ, giữ nguyên link.
+pub async fn update_share(server: &str, id: &str, key: &str, html: Vec<u8>) -> Result<ShareInfo, String> {
+    share_or_err(upload_client().put(format!("{}/api/shares/{id}", norm_base(server))).bearer_auth(key)
+        .header("content-type", "text/html; charset=utf-8").body(html).send().await).await
+}
+
+/// Đổi quyền: `{title?, enabled?, download?, password?, ttlHours?, resetStats?}`.
+pub async fn patch_share(server: &str, id: &str, key: &str, settings: &serde_json::Value) -> Result<ShareInfo, String> {
+    share_or_err(http().patch(format!("{}/api/shares/{id}", norm_base(server))).bearer_auth(key).json(settings).send().await).await
+}
+
+/// Đọc bản chia sẻ (kèm thống kê).
+pub async fn get_share(server: &str, id: &str, key: &str) -> Result<ShareInfo, String> {
+    share_or_err(http().get(format!("{}/api/shares/{id}", norm_base(server))).bearer_auth(key).send().await).await
+}
+
+/// Gỡ bản chia sẻ (link chết hẳn).
+pub async fn delete_share(server: &str, id: &str, key: &str) -> Result<(), String> {
+    let r = http().delete(format!("{}/api/shares/{id}", norm_base(server))).bearer_auth(key).send().await.map_err(|e| format!("Không kết nối được máy chủ: {e}"))?;
+    if r.status().is_success() || r.status() == reqwest::StatusCode::NOT_FOUND { Ok(()) } else { Err(format!("Máy chủ báo lỗi {}", r.status())) }
+}
+
 /// Trạng thái đường nối app → máy chủ phòng.
 #[derive(Debug, Clone, PartialEq)]
 pub enum HostStatus { Connecting, Online, Offline(String) }

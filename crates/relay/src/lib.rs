@@ -7,6 +7,8 @@
 //!   máy chủ chuyển từng yêu cầu qua WebSocket và trả lời theo luồng (chạy cả SSE).
 //! - Phòng khoá / hết hạn / app chưa nối: điện thoại thấy trang báo rõ ràng.
 
+pub mod share;
+
 use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, Path, Query, State};
@@ -70,6 +72,7 @@ pub struct Relay {
     hosts: Mutex<HashMap<String, Arc<HostConn>>>,
     seen: Mutex<HashMap<String, HashMap<String, i64>>>,
     next: AtomicU64,
+    shares: share::Shares,
 }
 
 pub fn now_ms() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0) }
@@ -79,7 +82,8 @@ impl Relay {
         let rooms = std::fs::read(cfg.data_dir.join("rooms.json")).ok()
             .and_then(|b| serde_json::from_slice::<Vec<Room>>(&b).ok()).unwrap_or_default()
             .into_iter().map(|r| (r.id.clone(), r)).collect();
-        Arc::new(Relay { cfg, rooms: Mutex::new(rooms), hosts: Default::default(), seen: Default::default(), next: AtomicU64::new(1) })
+        let shares = share::Shares::load(&cfg.data_dir);
+        Arc::new(Relay { cfg, rooms: Mutex::new(rooms), hosts: Default::default(), seen: Default::default(), next: AtomicU64::new(1), shares })
     }
 
     fn save(&self) {
@@ -162,6 +166,11 @@ pub fn router(r: Arc<Relay>) -> Router {
         .route("/j/{id}", get(join))
         .route("/r/{id}", any(proxy_root))
         .route("/r/{id}/{*rest}", any(proxy))
+        .route("/api/shares", get(share::list).post(share::create).layer(axum::extract::DefaultBodyLimit::max(share::max_bytes())))
+        .route("/api/shares/{id}", get(share::get_one).put(share::replace).patch(share::patch).delete(share::delete).layer(axum::extract::DefaultBodyLimit::max(share::max_bytes())))
+        .route("/api/shares/{id}/qr.svg", get(share::qr))
+        .route("/s/{id}", get(share::view).post(share::unlock))
+        .route("/s/{id}/beacon", axum::routing::post(share::beacon))
         .with_state(r)
 }
 
