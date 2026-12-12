@@ -11,7 +11,7 @@ use iced::{Alignment, Color, Element, Length};
 use serde_json::json;
 
 fn seg_btn<'a>(label: String, on: bool, m: Option<Msg>) -> Element<'a, Msg> {
-    let b = button(container(text(label).size(12).font(SEMI)).center_x(Length::Fill)).width(Length::Fill).height(30).padding([0, 8])
+    let b = button(container(text(label).size(12).font(SEMI)).center_x(Length::Fill).center_y(Length::Fill)).width(Length::Fill).height(30).padding([0, 8])
         .style(move |_, s| button::Style {
             background: Some(if on { BLUE } else if matches!(s, button::Status::Hovered) { rgb(0x2a2a2a) } else { rgb(0x1f1f1f) }.into()),
             text_color: if on { Color::WHITE } else if matches!(s, button::Status::Disabled) { rgb(0x666666) } else { P_MUT },
@@ -145,7 +145,7 @@ pub fn engage_pop(a: &App) -> Column<'_, Msg> {
 }
 
 fn small_btn<'a>(label: String, on: bool, m: Option<Msg>) -> Element<'a, Msg> {
-    let b = button(container(text(label).size(11.5)).center_x(Length::Fill)).width(Length::Fill).height(26).padding([0, 6])
+    let b = button(container(text(label).size(11.5)).center_x(Length::Fill).center_y(Length::Fill)).width(Length::Fill).height(26).padding([0, 6])
         .style(move |_, s| button::Style {
             background: Some(if on { BLUE } else if matches!(s, button::Status::Hovered) { rgb(0x333333) } else { rgb(0x292929) }.into()),
             text_color: if matches!(s, button::Status::Disabled) { rgb(0x666666) } else { P_TXT },

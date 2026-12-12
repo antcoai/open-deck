@@ -30,23 +30,28 @@
   .cardPop{margin:8px 12px 0;padding:10px 12px;border-radius:12px;background:var(--card);border:1px solid var(--line);display:none;flex-direction:column;gap:8px;max-height:34vh;overflow:auto}
   .cardPop.on{display:flex}
   .cardPop h4{margin:0;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mint)}
-  .formBtn{height:40px;padding:0 12px;background:#123d33;border-color:var(--mint);color:#bff3e1;font-size:13px;font-weight:700;white-space:nowrap;display:none;position:relative}
-  .formBtn.on{display:block}
-  .formBtn .dot{position:absolute;top:-4px;right:-4px;width:10px;height:10px;border-radius:50%;background:var(--acc);display:none}
-  .formBtn.new .dot{display:block}
-  .fsheet{width:min(560px,100%);max-height:88vh;background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;display:flex;flex-direction:column}
+  .formBar{display:none;align-items:center;gap:10px;margin:0;padding:10px 12px;border:0;border-top:1px solid #1f5c4a;border-radius:0;background:linear-gradient(90deg,#0f3a30,#123d33);color:#d9fbe9;text-align:left;width:100%}
+  .formBar.on{display:flex}
+  .formBar .fi{flex:none;width:34px;height:34px;border-radius:10px;background:var(--mint);color:#06281f;display:grid;place-items:center;font-size:17px}
+  .formBar .ft{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+  .formBar .ft b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .formBar .ft span{font-size:12px;color:#9fe0c6}
+  .formBar .go{flex:none;padding:7px 12px;border-radius:999px;background:var(--mint);color:#06281f;font-weight:800;font-size:13px}
+  .formBar.new .go{animation:pulse 1.6s ease-in-out infinite}
+  @keyframes pulse{50%{box-shadow:0 0 0 6px rgba(43,182,140,.25)}}
+  .fsheet{width:min(560px,100%);min-width:0;overflow:hidden;max-height:88vh;background:var(--card);border-top:1px solid var(--line);border-radius:18px 18px 0 0;display:flex;flex-direction:column}
   .fhead{display:flex;align-items:center;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--line)}
   .fhead b{flex:1;font-size:16px;line-height:1.3}
   .fhead .x{width:34px;height:34px;border-radius:50%;font-size:16px}
   .fsub{padding:0 16px 10px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line)}
   .fbody{overflow:auto;padding:12px 16px 20px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
-  .fq{border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:9px;background:#15181a}
-  .fq.stage{border-color:var(--mint);box-shadow:0 0 0 1px var(--mint) inset}
+  .fq{min-width:0;border:1px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:9px;background:#15181a}
+  .fq.onstage{border-color:var(--mint);box-shadow:0 0 0 1px var(--mint) inset}
   .fq .qn{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--mut);font-weight:700;letter-spacing:.04em;text-transform:uppercase}
   .fq .live2{color:var(--mint)}
   .fq .qt{font-size:15px;font-weight:650;line-height:1.4}
   .fq .hint{font-size:12px;color:var(--mut)}
-  .opt{display:flex;align-items:center;gap:10px;text-align:left;padding:11px 12px;border-radius:11px;font-size:14px;position:relative;overflow:hidden}
+  .opt{width:100%;display:flex;align-items:center;gap:10px;text-align:left;padding:11px 12px;border-radius:11px;font-size:14px;position:relative;overflow:hidden}
   .opt .mk{flex:none;width:18px;height:18px;border:2px solid var(--mut);border-radius:50%}
   .opt.multi .mk{border-radius:5px}
   .opt.sel{border-color:var(--mint);background:rgba(43,182,140,.12)}
@@ -114,6 +119,7 @@
     <div class="cover" id="cover"></div>
   </div>
 
+  <button class="formBar" id="bForm"><span class="fi">📝</span><span class="ft"><b id="bFormTitle"></b><span id="bFormSub"></span></span><span class="go" id="bFormGo">Trả lời</span></button>
   <div class="bar">
     <div class="reacts" id="reacts">
       <button data-r="👍">👍</button>
@@ -122,7 +128,6 @@
       <button data-r="💡">💡</button>
       <button data-r="❓">❓</button>
     </div>
-    <button class="formBtn" id="bForm"><span id="bFormTxt">📝 Biểu mẫu</span><i class="dot"></i></button>
     <button class="qaBtn" id="bAsk">Hỏi Q&amp;A</button>
   </div>
 
@@ -320,7 +325,7 @@
 
   function inputHtml(q, i, en, open, mine) {
     if (mine != null) return '<div class="done">✓ ' + (en ? 'Sent' : 'Đã gửi') + ': <span style="color:var(--txt);font-weight:500">' + esc(answerText(q, mine, en)) + '</span></div>';
-    if (!open) return '<div class="fclosed">' + (en ? 'Responses are closed.' : 'Diễn giả đã đóng nhận trả lời.') + '</div>';
+    if (!open) return '<div class="fclosed">' + (en ? 'Closed' : 'Đã đóng nhận trả lời') + '</div>';
     const d = fDraft[q.id];
     const send = '<button class="fsend" data-send="' + i + '">' + (en ? 'Send' : 'Gửi') + '</button>';
     if (q.type === 'single' || q.type === 'multi') {
@@ -353,7 +358,8 @@
         return '<div class="opt" style="cursor:default"><div class="fill" style="width:' + pc + '%"></div><span>' + esc(o) + '</span><span class="pc">' + pc + '%</span></div>'; }).join('');
     } else if (r.type === 'wordcloud') {
       const mx = Math.max(1, ...r.words.map(w => w.count));
-      h += r.words.length ? '<div class="cloud">' + r.words.map(w => '<span style="font-size:' + (13 + Math.round(w.count / mx * 15)) + 'px;font-weight:' + (w.count === mx ? 800 : 600) + '">' + esc(w.text) + '</span>').join('') + '</div>' : '<div class="hint">' + (en ? 'No words yet.' : 'Chưa có từ nào.') + '</div>';
+      const COL = ['#7fdcc1', '#fbbf24', '#93c5fd', '#f9a8d4', '#e2e8f0'];
+    h += r.words.length ? '<div class="cloud">' + r.words.map((w, wi) => '<span style="color:' + COL[wi % 5] + ';font-size:' + (13 + Math.round(w.count / mx * 15)) + 'px;font-weight:' + (w.count === mx ? 800 : 600) + '">' + esc(w.text) + '</span>').join('') + '</div>' : '<div class="hint">' + (en ? 'No words yet.' : 'Chưa có từ nào.') + '</div>';
     } else if (r.type === 'text') {
       h += '<div class="tlist">' + (r.items.length ? r.items.slice(0, 8).map(t => '<div>' + esc(t.text) + '</div>').join('') : '<span class="hint">' + (en ? 'No answers yet.' : 'Chưa có câu trả lời.') + '</span>') + '</div>';
     } else if (r.type === 'scale') {
@@ -379,7 +385,10 @@
     const left = f.questions.filter(q => mine[q.id] == null).length;
     btn.classList.add('on');
     btn.classList.toggle('new', f.open && left > 0);
-    $('bFormTxt').textContent = '📝 ' + (en ? 'Form' : 'Biểu mẫu') + (f.open && left ? ' (' + left + ')' : '');
+    $('bFormTitle').textContent = f.title;
+    $('bFormSub').textContent = !f.open ? (en ? 'Closed · see results' : 'Đã đóng · xem kết quả')
+      : left ? (en ? left + ' of ' + n + ' questions left' : 'Còn ' + left + '/' + n + ' câu chưa trả lời') : (en ? 'All answered ✓' : 'Đã trả lời hết ✓');
+    $('bFormGo').textContent = f.open && left ? (en ? 'Answer' : 'Trả lời') : (en ? 'View' : 'Xem');
     if (f.runId !== fRun) {
       fRun = f.runId; fDraft = {}; fInpKey = {}; fResKey = {}; fStage = undefined;
       $('fBody').innerHTML = f.questions.map((q, i) => '<div class="fq" data-q="' + i + '">'
@@ -397,7 +406,7 @@
       const ik = (mine[q.id] != null ? 'a' : '-') + (f.open ? 'o' : 'c');
       if (fInpKey[i] !== ik) { fInpKey[i] = ik; box.querySelector('.inp').innerHTML = inputHtml(q, i, en, f.open, mine[q.id]); }
       const onStage = f.stageQ === i;
-      box.classList.toggle('stage', onStage);
+      box.classList.toggle('onstage', onStage);
       box.querySelector('.live2').textContent = onStage ? (en ? '● ON SCREEN' : '● ĐANG CHIẾU') : '';
       const r = onStage && f.result && f.result.q === i && (mine[q.id] != null || !f.open) ? f.result : null;
       const rk = r ? JSON.stringify(r) : '';

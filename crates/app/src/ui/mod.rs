@@ -6,6 +6,7 @@ pub mod guide;
 pub mod deckview;
 pub mod editview;
 pub mod engage;
+pub mod forms;
 pub mod icons;
 pub mod presenter;
 pub mod shell;

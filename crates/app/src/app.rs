@@ -1332,7 +1332,7 @@ impl App {
                 let t = self.edit_load("");
                 Task::batch([t, self.sync()])
             }
-            Msg::EditLeft(t) => { self.ed.left = t; Task::none() }
+            Msg::EditLeft(t) => { self.ed.left = t; self.forms_flush(); self.sync() }
             Msg::EditRight(t) => {
                 self.ed.right = t;
                 let show = t == RightTab::Props;
@@ -1614,38 +1614,54 @@ impl App {
                 Task::batch([self.update(Msg::PPop(Some(PPop::Engage))), self.update(Msg::QrMode("card".into()))])
             }
             1100 => { mark("engage"); Task::none() }
+            1104 => self.update(Msg::EngageTab(crate::remotectl::ETab::Forms)),
+            1114 => { mark("engageforms"); Task::none() }
             1120 => self.update(Msg::PPop(None)),
             1150 => { mark("overlay"); Task::none() }
-            1160 => self.update(Msg::PPop(Some(PPop::Timer))),
-            1200 => { mark("timerpop"); Task::none() }
-            1240 => Task::batch([self.update(Msg::PPop(None)), self.key("g", false)]),
-            1280 => { mark("grid"); Task::none() }
-            1320 => Task::batch([self.key("Escape", false), self.key("b", false)]),
-            1370 => { mark("black"); Task::none() }
-            1410 => Task::batch([self.key("b", false), self.key("End", false)]),
-            1460 => self.key("ArrowRight", false),
-            1520 => { mark("end"); Task::none() }
-            1560 => self.key("Escape", false),
-            1620 => { mark(&format!("ended {}", self.showing.is_none())); Task::none() }
+            1160 => self.update(Msg::AudCmd("formStage".into(), serde_json::json!({"q": 0}))),
+            1200 => { mark("ovbars"); Task::none() }
+            1220 => self.update(Msg::AudCmd("formStage".into(), serde_json::json!({"q": 3}))),
+            1260 => { mark("ovtext"); Task::none() }
+            1280 => self.update(Msg::AudCmd("formStage".into(), serde_json::json!({"q": 4}))),
+            1320 => { mark("ovscale"); Task::none() }
+            1340 => { mark(&format!("phone {}", self.remote.info.audience_url)); Task::none() }
+            1460 => self.update(Msg::PPop(Some(PPop::Timer))),
+            1500 => { mark("timerpop"); Task::none() }
+            1540 => Task::batch([self.update(Msg::PPop(None)), self.key("g", false)]),
+            1580 => { mark("grid"); Task::none() }
+            1620 => Task::batch([self.key("Escape", false), self.key("b", false)]),
+            1670 => { mark("black"); Task::none() }
+            1710 => Task::batch([self.key("b", false), self.key("End", false)]),
+            1760 => self.key("ArrowRight", false),
+            1820 => { mark("end"); Task::none() }
+            1860 => self.key("Escape", false),
+            1920 => { mark(&format!("ended {}", self.showing.is_none())); Task::none() }
             // màn sửa slide + thẻ Trợ lý AI + bảng chọn AI ở trang chủ
-            1640 => self.update(Msg::EditOpen),
-            1760 => { mark(&format!("edit {} ready={}", self.page == Page::Edit, self.ed.ready)); Task::none() }
+            1940 => self.update(Msg::EditOpen),
+            2060 => { mark(&format!("edit {} ready={}", self.page == Page::Edit, self.ed.ready)); Task::none() }
             // bấm chọn tiêu đề trên slide (sự kiện chuột giả, trong iframe của trang sửa)
-            1780 => self.edit_js(r#"(()=>{const f=document.querySelector('iframe');const d=f&&f.contentDocument;const e=d&&d.querySelector('h1[data-hp],h2[data-hp],p[data-hp]');if(!e)return;const r=e.getBoundingClientRect();const o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,view:f.contentWindow};e.dispatchEvent(new f.contentWindow.MouseEvent('mousedown',o));e.dispatchEvent(new f.contentWindow.MouseEvent('mouseup',o));e.dispatchEvent(new f.contentWindow.MouseEvent('click',o));})()"#.to_string()),
-            1820 => { mark(&format!("editsel label={:?}", self.ed.sel_label)); Task::none() }
-            1840 => self.update(Msg::EditRight(RightTab::Ai)),
-            1920 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
-            2000 => Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::Page(Page::Start))]),
-            2040 => self.update(Msg::Menu(Some(Menu::Ai))),
-            2100 => { mark("aimenu"); Task::none() }
-            2140 => { self.menu = None; self.update(Msg::Ac(Ac::Open)) }
-            2260 => { mark(&format!("connect loaded={}", self.ai.conn.loaded)); Task::none() }
-            2300 => Task::batch([self.update(Msg::Ac(Ac::Close)), self.update(Msg::Guide(Guide::Open))]),
-            2320 => { self.guide = Some(3); Task::none() }
-            2400 => { mark("guide"); Task::none() }
-            2440 => { self.guide = Some(5); Task::none() }
-            2500 => { mark("guide2"); Task::none() }
-            2560 => Task::batch([self.update(Msg::Guide(Guide::Close)), self.update(Msg::CloseRequested(self.main))]),
+            2080 => self.edit_js(r#"(()=>{const f=document.querySelector('iframe');const d=f&&f.contentDocument;const e=d&&d.querySelector('h1[data-hp],h2[data-hp],p[data-hp]');if(!e)return;const r=e.getBoundingClientRect();const o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,view:f.contentWindow};e.dispatchEvent(new f.contentWindow.MouseEvent('mousedown',o));e.dispatchEvent(new f.contentWindow.MouseEvent('mouseup',o));e.dispatchEvent(new f.contentWindow.MouseEvent('click',o));})()"#.to_string()),
+            2120 => { mark(&format!("editsel label={:?}", self.ed.sel_label)); Task::none() }
+            2140 => self.update(Msg::EditRight(RightTab::Ai)),
+            2220 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
+            2240 => {
+                // chỉ trong bộ nhớ (không ghi vào gói slide đang thử)
+                if let Ok(f) = serde_json::from_value::<deck::forms::Form>(crate::formsctl::sample_form()) { self.engage.forms.push(deck::forms::Form { slide: 2, auto_open: true, ..f }) }
+                self.forms.sel = self.engage.forms.len() - 1;
+                Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::EditLeft(LeftTab::Forms))])
+            }
+            2280 => { mark("editforms"); Task::none() }
+            2300 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start))]),
+            2340 => self.update(Msg::Menu(Some(Menu::Ai))),
+            2400 => { mark("aimenu"); Task::none() }
+            2440 => { self.menu = None; self.update(Msg::Ac(Ac::Open)) }
+            2560 => { mark(&format!("connect loaded={}", self.ai.conn.loaded)); Task::none() }
+            2600 => Task::batch([self.update(Msg::Ac(Ac::Close)), self.update(Msg::Guide(Guide::Open))]),
+            2620 => { self.guide = Some(3); Task::none() }
+            2700 => { mark("guide"); Task::none() }
+            2740 => { self.guide = Some(5); Task::none() }
+            2800 => { mark("guide2"); Task::none() }
+            2860 => Task::batch([self.update(Msg::Guide(Guide::Close)), self.update(Msg::CloseRequested(self.main))]),
             _ => Task::none(),
         }
     }

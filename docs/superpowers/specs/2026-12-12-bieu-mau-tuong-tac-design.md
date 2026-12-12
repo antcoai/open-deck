@@ -1,6 +1,6 @@
 # Biểu mẫu tương tác cho khán giả — thiết kế (đợt 1)
 
-Ngày: 2026-12-12 · Trạng thái: chờ duyệt
+Ngày: 2026-12-12 · Trạng thái: đã làm (người dùng yêu cầu làm ngay, bỏ bước duyệt)
 
 ## 1. Mục đích
 
@@ -86,6 +86,8 @@ Người dùng chọn **cách 1**, phạm vi đợt 1 như mục 2 ("làm đi").
 - **Tương thích:** nếu không có `forms` mà có `polls`, mỗi `polls[i]` thành một biểu mẫu một câu `single`
   (`autoOpen: false`, id sinh từ vị trí: `p0`, `p1`…). Khi người dùng lưu trong trình quản lý, app ghi `forms`
   và **xoá** `polls`. Khoá lạ trong `engage` và trong `deck.json` được giữ nguyên khi ghi.
+- Gói kiểu "Chợ số" (không có `deck.json`, chỉ `assets/config.js`): lưu vào `forms.json` cạnh đó, dạng `{"forms": [...]}`
+  (quyết định khi làm: không tạo `deck.json` để khỏi đổi cách nhận dạng gói).
 - Kiểu dữ liệu đặt trong crate `deck` (module mới `forms.rs`: `Form`, `FormQuestion`, `QType`, đọc/ghi/kiểm tra),
   vì là một phần của gói slide. `remote` dùng lại kiểu này (thêm phụ thuộc `remote → deck` nếu chưa có; nếu không
   muốn phụ thuộc thì đặt kiểu ở `remote::model` và `deck` chỉ đọc/ghi JSON thô — để người làm chọn, xem mục 7).
@@ -143,7 +145,7 @@ FormRun {
 - Khi `formClose`, `formClear`, mở biểu mẫu khác, đóng deck hoặc thoát app: ghi
   `<thư mục dữ liệu app>/results/<deckId>/<formId>/<YYYYMMDD-HHMMSS>-<runId>.json`
   (định nghĩa + toàn bộ câu trả lời thô, có `hidden`, có thời điểm). Ghi lại đè cùng file nếu đóng/mở lại cùng run.
-  `deckId` = id đang dùng cho `RemoteDeck.id`/thư viện; thư mục dữ liệu = nơi app đang lưu prefs/AI.
+  Khi làm: `<deckId>` = tên thư mục gói + băm đường dẫn (`remotectl::results_dir`), vì `RemoteDeck.id` đang rỗng.
 - Không lưu gì vào thư mục deck.
 - Xuất: **CSV** (UTF-8 có BOM để Excel đọc đúng tiếng Việt; mỗi dòng một người trả lời, mỗi cột một câu; `multi`
   nối bằng "; ", `wordcloud` nối bằng ", ") và **Markdown** (tóm tắt: số người, % từng lựa chọn, điểm trung bình

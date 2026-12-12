@@ -11,14 +11,14 @@ use iced::{Alignment, Color, Element, Length};
 
 fn tab<'a>(label: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
     button(column![
-        container(text(label).size(14).font(SEMI).color(if on { INK } else { MUTED2 })).center_x(Length::Fill).padding([7, 0]),
+        container(text(label).size(13.5).font(SEMI).color(if on { INK } else { MUTED2 }).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill).padding([7, 0]),
         container(Space::new()).height(2).width(Length::Fill).style(fill(if on { INK } else { Color::TRANSPARENT })),
     ]).width(Length::Fill).padding(0).style(|_, _| button::Style::default()).on_press(m).into()
 }
 
-fn tabs<'a>(a: Element<'a, Msg>, b: Element<'a, Msg>) -> Element<'a, Msg> {
+fn tabs<'a>(items: Vec<Element<'a, Msg>>) -> Element<'a, Msg> {
     column![
-        container(row![a, b].spacing(4)).padding(iced::Padding { top: 6.0, right: 8.0, bottom: 0.0, left: 8.0 }).height(EDIT_TABS - 1.0),
+        container(iced::widget::Row::with_children(items).spacing(4)).padding(iced::Padding { top: 6.0, right: 8.0, bottom: 0.0, left: 8.0 }).height(EDIT_TABS - 1.0),
         container(Space::new()).height(1).width(Length::Fill).style(fill(LINE)),
     ].into()
 }
@@ -101,18 +101,25 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     let mut body = row![];
     if a.side {
         let left = column![
-            tabs(tab("Slide", a.ed.left == LeftTab::Slides, Msg::EditLeft(LeftTab::Slides)), tab("Thành phần", a.ed.left == LeftTab::Comps, Msg::EditLeft(LeftTab::Comps))),
-            if a.ed.left == LeftTab::Slides { slide_list(a) } else { comp_list(a) },
+            tabs(vec![
+                tab("Slide", a.ed.left == LeftTab::Slides, Msg::EditLeft(LeftTab::Slides)),
+                tab("Thành phần", a.ed.left == LeftTab::Comps, Msg::EditLeft(LeftTab::Comps)),
+                tab("Biểu mẫu", a.ed.left == LeftTab::Forms, Msg::EditLeft(LeftTab::Forms)),
+            ]),
+            match a.ed.left { LeftTab::Slides => slide_list(a), LeftTab::Comps => comp_list(a), LeftTab::Forms => super::forms::list(a) },
         ];
         body = body.push(row![
             container(left).width(lw - 1.0).height(Length::Fill).style(fill(BG)),
             container(Space::new()).width(1).height(Length::Fill).style(fill(LINE)),
         ]);
     }
-    let right_tabs = || container(tabs(tab("Thuộc tính", props, Msg::EditRight(RightTab::Props)), tab("Trợ lý AI", !props, Msg::EditRight(RightTab::Ai)))).width(rw).style(fill(BG));
+    let right_tabs = || container(tabs(vec![tab("Thuộc tính", props, Msg::EditRight(RightTab::Props)), tab("Trợ lý AI", !props, Msg::EditRight(RightTab::Ai))])).width(rw).style(fill(BG));
     // hàng thẻ: phần trên khung sửa để trống (cùng màu nền), thẻ nằm trên cột phải
     let tabs_row = row![container(Space::new()).width(Length::Fill).height(EDIT_TABS).style(fill(STAGE)), right_tabs()];
-    let center: Element<Msg> = if props {
+    let center: Element<Msg> = if a.ed.left == LeftTab::Forms {
+        // thẻ Biểu mẫu: trình soạn gốc thay cho khung sửa slide (webview ẩn)
+        container(super::forms::center(a)).width(Length::Fill).height(Length::Fill).style(fill(STAGE)).into()
+    } else if props {
         // webview phủ khung sửa + bảng thuộc tính
         column![tabs_row, container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(STAGE)), container(notes(a)).style(fill(STAGE))].into()
     } else {
