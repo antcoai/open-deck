@@ -45,8 +45,24 @@ fn link<'a>(t: &'a str, m: Msg) -> Element<'a, Msg> {
     button(text(t).size(13.5).font(SEMI).color(BLUE)).padding([2, 2]).style(|_, _| button::Style::default()).on_press(m).into()
 }
 
-fn big_input<'a>(ph: &'a str, v: &'a str, f: fn(String) -> Cl) -> iced::widget::TextInput<'a, Msg> {
-    text_input(ph, v).on_input(move |s| Msg::Cloud(f(s))).on_submit(Msg::Cloud(Cl::Login)).padding([11, 14]).size(14.5).style(input)
+/// Kiểu ô nhập của popup đăng nhập: nền xám nhạt, khi gõ chuyển nền trắng viền xanh; `bad` = viền đỏ khi lỗi.
+fn field_style(bad: bool) -> impl Fn(&iced::Theme, text_input::Status) -> text_input::Style {
+    move |_, s| {
+        let focus = matches!(s, text_input::Status::Focused { .. });
+        let hover = matches!(s, text_input::Status::Hovered);
+        let (bg, line, w) = if focus { (Color::WHITE, if bad { rgb(0xdc2626) } else { BLUE }, 1.5) }
+            else if bad { (rgb(0xfef6f6), rgb(0xf3b4b4), 1.0) }
+            else { (rgb(0xf5f6f8), if hover { LINE2 } else { rgb(0xe8e9ec) }, 1.0) };
+        text_input::Style {
+            background: iced::Background::Color(bg), border: iced::Border { color: line, width: w, radius: 10.0.into() },
+            icon: MUTED2, placeholder: rgb(0x8a8e96), value: INK, selection: Color { a: 0.25, ..BLUE },
+        }
+    }
+}
+
+/// Ô nhập của popup đăng nhập, cao 46px.
+fn field<'a>(ph: &'a str, v: &'a str, f: fn(String) -> Cl, bad: bool) -> iced::widget::TextInput<'a, Msg> {
+    text_input(ph, v).on_input(move |s| Msg::Cloud(f(s))).on_submit(Msg::Cloud(Cl::Login)).padding([13, 14]).size(14.5).width(Length::Fill).style(field_style(bad))
 }
 
 /// Nút chính rộng hết thẻ.
@@ -67,15 +83,18 @@ pub fn login_layer(a: &App) -> Option<Element<'_, Msg>> {
         text(if c.signup { "Tạo tài khoản" } else { "Đăng nhập" }).size(20).font(BOLD).color(INK).width(Length::Fill),
         button(text("×").size(20).color(MUTED)).padding([0, 6]).style(flat).on_press(Msg::Cloud(Cl::LoginClose)),
     ].align_y(Alignment::Center);
+    let bad = c.err.is_some();
     let mut form = column![].spacing(10);
-    if c.edit_server || c.server.trim().is_empty() { form = form.push(big_input("Máy chủ (vd: https://slide.congty.vn)", &c.server, Cl::Server)) }
-    if c.signup { form = form.push(big_input("Họ và tên", &c.name, Cl::Name)) }
-    form = form.push(big_input("Email", &c.email, Cl::Email));
-    form = form.push(row![
-        big_input("Mật khẩu", &c.pass, Cl::Pass).secure(!c.show_pass).width(Length::Fill),
-        button(text(if c.show_pass { "Ẩn" } else { "Hiện" }).size(12.5).color(MUTED)).padding([11, 10]).style(flat).on_press(Msg::Cloud(Cl::ShowPass)),
-    ].spacing(2).align_y(Alignment::Center));
-    if c.signup { form = form.push(big_input("Mã mời", &c.invite, Cl::Invite)) }
+    if c.edit_server || c.server.trim().is_empty() { form = form.push(field("Máy chủ, vd: https://slide.congty.vn", &c.server, Cl::Server, false)) }
+    if c.signup { form = form.push(field("Họ và tên", &c.name, Cl::Name, false)) }
+    form = form.push(field("Email", &c.email, Cl::Email, bad));
+    // Mật khẩu: nút Hiện/Ẩn nằm gọn bên trong ô.
+    form = form.push(iced::widget::stack![
+        field("Mật khẩu", &c.pass, Cl::Pass, bad).secure(!c.show_pass).padding(iced::Padding { top: 13.0, bottom: 13.0, left: 14.0, right: 58.0 }),
+        container(button(text(if c.show_pass { "Ẩn" } else { "Hiện" }).size(13).font(SEMI).color(MUTED2)).padding([6, 12]).style(flat).on_press(Msg::Cloud(Cl::ShowPass)))
+            .align_right(Length::Fill).center_y(Length::Fill).padding([0, 4]),
+    ]);
+    if c.signup { form = form.push(field("Mã mời", &c.invite, Cl::Invite, false)) }
     if let Some(e) = &c.err { form = form.push(text(e.clone()).size(13).color(RED_T)) }
     let go = match (c.signup, busy) { (true, true) => "Đang tạo…", (true, false) => "Tạo tài khoản", (false, true) => "Đang đăng nhập…", (false, false) => "Đăng nhập" };
     let ready = !busy && !c.server.trim().is_empty() && !c.email.trim().is_empty() && !c.pass.is_empty();
