@@ -46,6 +46,12 @@ pub struct El {
     #[serde(default, skip_serializing_if = "Option::is_none")] pub border: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub shadow: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")] pub opacity: Option<f64>,
+    /// lớp vẽ: các z-index số của tổ tiên tạo lớp, từ ngoài vào trong (rỗng = lớp thường)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")] pub z: Vec<f64>,
+    /// phần bị khung cha cắt (trên, phải, dưới, trái; đơn vị khung 1920)
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub clip: Option<[f64; 4]>,
+    /// số thứ tự canvas/video cần chụp riêng (t = "snap"), đổi thành ảnh trong `read`
+    #[serde(default, skip_serializing_if = "Option::is_none")] pub snap: Option<u32>,
     /// file tài nguyên đã tải (tên trong thư mục tạm), điền sau khi tải
     #[serde(default, skip_serializing_if = "Option::is_none")] pub file: Option<String>,
 }
@@ -124,6 +130,8 @@ pub async fn read(cap: &Capturer, url: &str, max_screens: usize) -> Result<WebPa
         tab.eval("window.__odScroll()").await.map_err(err)?;
         let layout: Layout = serde_json::from_value(tab.eval("window.__odCollect()").await.map_err(err)?).map_err(err)?;
         let content: Content = serde_json::from_value(tab.eval("window.__odContent()").await.map_err(err)?).map_err(err)?;
+        let mut layout = layout;
+        snap_media(&tab, &mut layout).await;
         let n = ((layout.height / SCREEN_CSS).ceil() as usize).clamp(1, max_screens.max(1));
         let mut screens = Vec::new();
         for i in 0..n {
@@ -137,6 +145,31 @@ pub async fn read(cap: &Capturer, url: &str, max_screens: usize) -> Result<WebPa
     .await;
     tab.close().await;
     r
+}
+
+/// Chụp riêng từng canvas/video (ẩn mọi thứ khác, nền trong suốt) thành ảnh PNG data: URL. Hỏng thì bỏ khối đó.
+async fn snap_media(tab: &capture::WebTab, l: &mut Layout) {
+    use base64::Engine;
+    if !l.els.iter().any(|e| e.t == "snap") { return }
+    let k = if l.k > 0.0 { l.k } else { 1920.0 / VIEW_W as f64 };
+    let _ = tab.transparent(true).await;
+    for e in l.els.iter_mut().filter(|e| e.t == "snap") {
+        let Some(n) = e.snap else { continue };
+        let css = format!(
+            "(()=>{{let s=document.getElementById('od-snap')||document.head.appendChild(Object.assign(document.createElement('style'),{{id:'od-snap'}}));\
+             s.textContent='*{{visibility:hidden!important}}html,body{{background:transparent!important}}[data-od-snap=\"{n}\"]{{visibility:visible!important}}';return 1}})()"
+        );
+        if tab.eval(&css).await.is_err() { continue }
+        tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+        if let Ok(png) = tab.shot(e.x / k, e.y / k, e.w / k, e.h / k, k).await {
+            e.url = Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(&png)));
+            e.t = "img".into();
+            e.fit = Some("fill".into());
+        }
+    }
+    let _ = tab.eval("(()=>{const s=document.getElementById('od-snap');if(s)s.remove();return 1})()").await;
+    let _ = tab.transparent(false).await;
+    l.els.retain(|e| e.t != "snap");
 }
 
 /// Màn cuối ngắn hơn 1080: đệm nền trắng cho đủ khung (để so với slide).

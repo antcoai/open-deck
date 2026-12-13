@@ -49,6 +49,7 @@ window.__odCollect = () => {
         const st = [];
         if (c.fontWeight !== base.fontWeight) st.push('font-weight:' + c.fontWeight);
         if (c.fontStyle !== base.fontStyle) st.push('font-style:' + c.fontStyle);
+        if (c.fontSize !== base.fontSize) st.push('font-size:' + px(c.fontSize) + 'px');
         if (c.color !== base.color) st.push('color:' + c.color);
         if (!tr(c.backgroundColor)) st.push('background:' + c.backgroundColor);
         if (c.textDecorationLine !== 'none' && c.textDecorationLine !== base.textDecorationLine) st.push('text-decoration:' + c.textDecorationLine);
@@ -59,11 +60,59 @@ window.__odCollect = () => {
     }
     return s;
   };
+  // Lớp vẽ: chuỗi z-index số của các tổ tiên tạo lớp (có định vị, hoặc là con của flex/grid), từ ngoài vào trong.
+  const zc = new Map();
+  const zOf = (e) => {
+    if (!e || e === document.body || e === document.documentElement) return [];
+    if (zc.has(e)) return zc.get(e);
+    const up = zOf(e.parentElement);
+    const c = getComputedStyle(e);
+    const p = e.parentElement ? getComputedStyle(e.parentElement).display : '';
+    const z = c.zIndex !== 'auto' && (c.position !== 'static' || /flex|grid/.test(p)) ? [...up, +c.zIndex] : up;
+    zc.set(e, z);
+    return z;
+  };
+  // Vùng cắt: giao các khung tổ tiên có overflow khác visible (theo toạ độ trang, đơn vị CSS px)
+  const cc = new Map();
+  const clipOf = (e) => {
+    if (!e || e === document.body || e === document.documentElement) return null;
+    if (cc.has(e)) return cc.get(e);
+    let up = clipOf(e.parentElement);
+    const c = getComputedStyle(e);
+    if (c.position === 'fixed') up = null;
+    let out = up;
+    if (c.overflowX !== 'visible' || c.overflowY !== 'visible') {
+      const r = e.getBoundingClientRect();
+      const me = { l: r.left + scrollX, t: r.top + scrollY, r: r.right + scrollX, b: r.bottom + scrollY };
+      out = up ? { l: Math.max(up.l, me.l), t: Math.max(up.t, me.t), r: Math.min(up.r, me.r), b: Math.min(up.b, me.b) } : me;
+    }
+    cc.set(e, out);
+    return out;
+  };
   const els = [];
+  let snaps = 0;
   const done = new Set();
   const all = document.body ? document.body.querySelectorAll('*') : [];
+  // gắn lớp cho các khối vừa thêm từ phần tử trước (vòng lặp có nhiều chỗ `continue` sớm)
+  let lastE = null, lastN = 0;
+  const tagZ = () => {
+    if (!lastE || lastN === els.length) return;
+    const z = zOf(lastE);
+    const cl = clipOf(lastE.parentElement);
+    for (let i = lastN; i < els.length; i++) {
+      const q = els[i];
+      if (z.length) q.z = z;
+      if (cl) {
+        // phần bị khung cha cắt mất (đơn vị khung 1920), đổi thành clip-path:inset lúc dựng slide
+        const ins = [cl.t * K - q.y, q.x + q.w - cl.r * K, q.y + q.h - cl.b * K, cl.l * K - q.x].map((v) => Math.max(0, Math.round(v)));
+        if (ins[0] + ins[2] >= q.h || ins[1] + ins[3] >= q.w) { q.hidden = true; continue; }
+        if (ins.some((v) => v > 1)) q.clip = ins;
+      }
+    }
+  };
   for (const e of all) {
     if (els.length > 3000) break;
+    tagZ(); lastE = e; lastN = els.length;
     if (done.has(e)) continue;
     const c = getComputedStyle(e);
     if (c.display === 'none' || c.visibility === 'hidden' || +c.opacity < 0.03) { e.querySelectorAll('*').forEach((d) => done.add(d)); continue; }
@@ -109,24 +158,63 @@ window.__odCollect = () => {
       continue;
     }
     if (tag === 'VIDEO' && e.poster) { els.push({ t: 'img', ...box, url: e.poster, fit: 'cover' }); continue; }
+    // canvas (WebGL, biểu đồ) và video không ảnh bìa: đánh dấu để app chụp riêng thành ảnh
+    if ((tag === 'CANVAS' || tag === 'VIDEO') && box.w >= 120 && box.h >= 60 && snaps < 8) {
+      e.setAttribute('data-od-snap', snaps);
+      els.push({ t: 'snap', ...box, snap: snaps++, radius: rad(c.borderRadius) || undefined, opacity: op });
+      continue;
+    }
     if (MEDIA.test(tag)) continue;
+    // một khối chữ: kiểu chữ lấy từ phần tử `c`, khung lấy từ Range `rg`, `inner` = vùng nội dung của phần tử
+    const pushText = (rg, inner, html, text) => {
+      const t0 = rg.getBoundingClientRect();
+      const size = parseFloat(c.fontSize) * K;
+      // số dòng thật: đếm các đầu dòng khác nhau (cách nhau quá nửa dòng) của các mảnh chữ, không chia chiều cao
+      // (phần tử nội dòng cao hơn chữ làm chiều cao Range lớn hơn một dòng)
+      const lhp = parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.2;
+      const tops = [...rg.getClientRects()].filter((q) => q.width > 0 && q.height > 0).map((q) => q.top + q.height / 2).sort((a, b) => a - b);
+      let lines = tops.length ? 1 : Math.max(1, Math.round(t0.height / lhp));
+      for (let i = 1; i < tops.length; i++) if (tops[i] - tops[i - 1] > lhp * 0.6) lines++;
+      // Khung theo chữ thật: ảnh float hoặc chữ ngắn làm khối rộng hơn chữ. Rộng = dòng dài nhất + chút dư, không quá
+      // khối gốc, nên chữ vẫn xuống dòng đúng như trang (font thay thế hơi rộng hơn cũng không bị đẩy dòng).
+      let b = inner;
+      if (t0.width > 0 && t0.height > 0) {
+        const W = Math.min(Math.max(inner.width, t0.width), t0.width + Math.min(t0.width * 0.06, parseFloat(c.fontSize)) + 2);
+        const al = c.textAlign;
+        const left = /center/.test(al) ? t0.left + t0.width / 2 - W / 2 : /right|end/.test(al) ? t0.right - W : t0.left;
+        // chiều dọc giữ theo hộp nội dung (đầu dòng), không theo vùng nét chữ của Range, kẻo chữ lệch xuống
+        b = { left, top: inner.top, width: W, height: inner.height };
+      }
+      els.push({ t: 'text', ...R(b), html, text, font: c.fontFamily, size: +size.toFixed(1), weight: +c.fontWeight || 400,
+        italic: c.fontStyle === 'italic', color: c.color, ls: c.letterSpacing === 'normal' ? undefined : px(c.letterSpacing) + 'px', upper: c.textTransform === 'uppercase' || undefined,
+        align: c.textAlign, lh: c.lineHeight === 'normal' ? undefined : +(parseFloat(c.lineHeight) * K).toFixed(1), lines, deco: c.textDecorationLine !== 'none' ? c.textDecorationLine : undefined, opacity: op,
+        tw: Math.round(t0.width * K) });
+    };
     if (textLeaf(e)) {
       e.querySelectorAll('*').forEach((d) => done.add(d));
       const pl = parseFloat(c.paddingLeft) + bw[3], pr = parseFloat(c.paddingRight) + bw[1], pt = parseFloat(c.paddingTop) + bw[0], pb = parseFloat(c.paddingBottom) + bw[2];
-      // khung chữ thật (Range) để bắt đúng chiều rộng chữ, không phải cả khối
       const rg = document.createRange(); rg.selectNodeContents(e);
-      const tr0 = rg.getBoundingClientRect();
       const inner = { left: r.left + pl, top: r.top + pt, width: Math.max(1, r.width - pl - pr), height: Math.max(1, r.height - pt - pb) };
-      const size = parseFloat(c.fontSize) * K;
-      const lines = Math.max(1, Math.round(tr0.height / (parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.2)));
       const html = inl(e, c).replace(/^\s+|\s+$/g, '');
-      if (!html) continue;
-      els.push({ t: 'text', ...R(inner), html, text: (e.innerText || '').trim(), font: c.fontFamily, size: +size.toFixed(1), weight: +c.fontWeight || 400,
-        italic: c.fontStyle === 'italic', color: c.color, ls: c.letterSpacing === 'normal' ? undefined : px(c.letterSpacing) + 'px', upper: c.textTransform === 'uppercase' || undefined,
-        align: c.textAlign, lh: c.lineHeight === 'normal' ? undefined : +(parseFloat(c.lineHeight) * K).toFixed(1), lines, deco: c.textDecorationLine !== 'none' ? c.textDecorationLine : undefined, opacity: op,
-        tw: Math.round(tr0.width * K) });
+      if (html) pushText(rg, inner, html, (e.innerText || '').trim());
+    } else {
+      // chữ nằm thẳng trong phần tử có thêm icon/khối con (nút "Products ▾", "Get started ›"): lấy riêng từng đoạn chữ
+      for (const n of e.childNodes) {
+        const s = n.nodeType === 3 ? n.textContent.replace(/\s+/g, ' ').trim() : '';
+        if (!s || PUA.test(s)) continue;
+        const rg = document.createRange(); rg.selectNodeContents(n);
+        const t0 = rg.getBoundingClientRect();
+        if (t0.width < 1 || t0.height < 1) continue;
+        // đoạn chữ rời không có hộp riêng: lùi lên nửa khoảng cách dòng để đầu dòng khớp
+        const lh = parseFloat(c.lineHeight) || parseFloat(c.fontSize) * 1.2;
+        const nl = Math.max(1, Math.round(t0.height / lh));
+        const top = t0.top - Math.max(0, (lh * nl - t0.height) / 2);
+        pushText(rg, { left: t0.left, top, width: t0.width, height: Math.max(t0.height, lh * nl) }, esc(s), s);
+      }
     }
   }
+  tagZ();
+  for (let i = els.length - 1; i >= 0; i--) if (els[i].hidden) els.splice(i, 1);
   const bodyBg = [document.body, document.documentElement].map((e) => e && getComputedStyle(e).backgroundColor).find((x) => !tr(x)) || 'rgb(255, 255, 255)';
   return { k: K, width: innerWidth, height: document.documentElement.scrollHeight, bg: bodyBg, els, title: document.title };
 };

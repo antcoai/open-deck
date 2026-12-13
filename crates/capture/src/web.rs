@@ -3,7 +3,8 @@
 //! đều bị chặn, kể cả tên miền trỏ về địa chỉ nội bộ.
 
 use crate::{cdp, Capturer, CaptureError, Result};
-use chromiumoxide::cdp::browser_protocol::emulation::SetDeviceMetricsOverrideParams;
+use chromiumoxide::cdp::browser_protocol::dom::Rgba;
+use chromiumoxide::cdp::browser_protocol::emulation::{SetDefaultBackgroundColorOverrideParams, SetDeviceMetricsOverrideParams};
 use chromiumoxide::cdp::browser_protocol::fetch::{self, ContinueRequestParams, EventRequestPaused, FailRequestParams, RequestPattern};
 use chromiumoxide::cdp::browser_protocol::network::ErrorReason;
 use chromiumoxide::cdp::browser_protocol::page::{CaptureScreenshotFormat, CaptureScreenshotParams, EventLoadEventFired, NavigateParams, Viewport};
@@ -105,9 +106,20 @@ impl Capturer {
         page.execute(fetch::EnableParams::builder().pattern(RequestPattern::builder().url_pattern("*").build()).build()).await.map_err(cdp)?;
         let tab = WebTab { page, guard, width: w, height: h };
         let mut loaded = tab.page.event_listener::<EventLoadEventFired>().await.map_err(cdp)?;
-        tab.page.execute(NavigateParams::new(url)).await.map_err(cdp)?;
+        let nav = tab.page.execute(NavigateParams::new(url)).await.map_err(cdp)?;
+        // trang không tải được (mạng, tên miền sai, bị chặn): báo lỗi, đừng dựng slide từ trang báo lỗi của Chrome
+        if let Some(e) = nav.result.error_text.clone().filter(|e| !e.is_empty()) {
+            tab.close().await;
+            return Err(CaptureError::Load(e));
+        }
         let _ = tokio::time::timeout(Duration::from_secs(25), loaded.next()).await;
         if wait_ms > 0 { tokio::time::sleep(Duration::from_millis(wait_ms)).await }
+        // yêu cầu bị chặn ở tầng Fetch thì Chrome không báo lỗi lúc điều hướng mà hiện trang lỗi riêng
+        let href = tab.eval("location.href").await.ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        if href.starts_with("chrome-error:") {
+            tab.close().await;
+            return Err(CaptureError::Load("không tải được hoặc địa chỉ bị chặn".into()));
+        }
         Ok(tab)
     }
 }
@@ -134,6 +146,14 @@ impl WebTab {
         let b = base64::engine::general_purpose::STANDARD.decode(AsRef::<str>::as_ref(&r.result.data)).map_err(cdp)?;
         if b.is_empty() { return Err(CaptureError::Empty) }
         Ok(b)
+    }
+
+    /// Bật/tắt nền trong suốt khi chụp (để chụp riêng canvas/video mà không dính nền trắng).
+    pub async fn transparent(&self, on: bool) -> Result<()> {
+        let mut p = SetDefaultBackgroundColorOverrideParams::default();
+        if on { p.color = Some(Rgba { r: 0, g: 0, b: 0, a: Some(0.0) }) }
+        self.page.execute(p).await.map_err(cdp)?;
+        Ok(())
     }
 
     pub async fn close(self) {

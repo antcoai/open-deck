@@ -149,3 +149,18 @@ async fn parallel_pages_run_animation_frames() {
     c.close().await;
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "cần Chrome"]
+async fn trang_khong_mo_duoc_thi_bao_loi() {
+    let cap = Capturer::launch(LaunchOpts::default()).await.unwrap();
+    // tên miền không phân giải được, địa chỉ nội bộ: chặn ngay trước khi mở
+    for u in ["https://khong-co-that.invalid/", "http://127.0.0.1:9/"] {
+        assert!(cap.open_web(u, 800, 600, 0, PublicGuard::new()).await.is_err(), "{u}");
+    }
+    // địa chỉ công khai nhưng không tới được: Chrome hiện trang lỗi, phải trả lỗi tải trang chứ không trả trang lỗi
+    let t = std::time::Instant::now();
+    let r = cap.open_web("http://[2001:db8::1]/", 800, 600, 0, PublicGuard::new()).await;
+    assert!(matches!(r, Err(CaptureError::Load(_))), "{:?} sau {:?}", r.as_ref().err(), t.elapsed());
+    cap.close().await;
+}

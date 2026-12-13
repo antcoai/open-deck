@@ -45,7 +45,7 @@ pub fn sanitize_inline(s: &str) -> String {
             let style: Vec<String> = m[1].split(';').filter_map(|d| {
                 let (k, v) = d.split_once(':')?;
                 let k = k.trim().to_lowercase();
-                matches!(k.as_str(), "font-weight" | "font-style" | "color" | "background" | "text-decoration").then(|| format!("{k}:{}", css_val(v.trim())))
+                matches!(k.as_str(), "font-weight" | "font-style" | "font-size" | "color" | "background" | "text-decoration").then(|| format!("{k}:{}", css_val(v.trim())))
             }).collect();
             out += &format!("<span style=\"{}\">", style.join(";"));
             open += 1;
@@ -60,6 +60,15 @@ pub fn sanitize_inline(s: &str) -> String {
     }
     for _ in 0..open { out += "</span>" }
     out
+}
+
+/// So hai chuỗi z-index (từ lớp ngoài vào trong), thiếu = 0.
+fn zcmp(a: &[f64], b: &[f64]) -> std::cmp::Ordering {
+    for i in 0..a.len().max(b.len()) {
+        let o = a.get(i).copied().unwrap_or(0.0).total_cmp(&b.get(i).copied().unwrap_or(0.0));
+        if o.is_ne() { return o }
+    }
+    std::cmp::Ordering::Equal
 }
 
 fn same_color(a: &str, b: &str) -> bool {
@@ -82,11 +91,16 @@ pub fn slides(l: &Layout, fonts: &HashMap<String, String>, o: &Opts) -> Vec<Buil
         let mut body = Vec::new();
         let mut d = 0;
         let mut title: Option<(f64, String)> = None;
-        for e in &l.els {
+        // vẽ theo lớp z-index (giữ thứ tự trong trang khi cùng lớp): thanh đầu trang cố định không bị khối sau đè
+        let mut order: Vec<&El> = l.els.iter().collect();
+        order.sort_by(|a, b| zcmp(&a.z, &b.z));
+        for e in order {
             if e.y + e.h <= y0 || e.y >= y1 || e.x >= 1920.0 || e.x + e.w <= 0.0 { continue }
             // chữ thuộc màn chứa dòng đầu của nó
             if e.t == "text" && e.y < y0 - 6.0 { continue }
-            let op = e.opacity.map(|v| format!(";opacity:{v}")).unwrap_or_default();
+            let mut op = e.opacity.map(|v| format!(";opacity:{v}")).unwrap_or_default();
+            // khung cha có overflow:hidden cắt bớt phần tử
+            if let Some([t, r, b, l]) = e.clip { op += &format!(";clip-path:inset({}px {}px {}px {}px)", t.round(), r.round(), b.round(), l.round()) }
             match e.t.as_str() {
                 "shape" => {
                     let fill = e.fill.as_deref().map(css_val).unwrap_or_default();
@@ -157,6 +171,29 @@ mod tests {
         assert_eq!(sanitize_inline("<span style=\"color:url(x)\">x"), "<span style=\"color:\">x</span>");
         assert_eq!(sanitize_inline("<script>alert(1)</script>"), "&lt;script&gt;alert(1)&lt;/script&gt;");
         assert_eq!(css_val("red\"><script>"), "redscript");
+    }
+
+    #[test]
+    fn ve_theo_lop_z() {
+        // thanh menu (z=10) đứng trước khối nội dung trắng trong trang nhưng phải vẽ đè lên nó
+        let l = Layout {
+            k: 1.0, width: 1920.0, height: 1080.0, bg: "rgb(240, 240, 240)".into(),
+            els: vec![
+                El { t: "text".into(), x: 100.0, y: 20.0, w: 300.0, h: 30.0, html: Some("Menu".into()), text: Some("Menu".into()), z: vec![10.0], ..Default::default() },
+                El { t: "shape".into(), x: 0.0, y: 0.0, w: 1500.0, h: 1000.0, fill: Some("rgb(255, 255, 255)".into()), ..Default::default() },
+            ],
+            title: "T".into(),
+        };
+        let h = &slides(&l, &HashMap::new(), &Opts { screens: 1, anim: false, source: "x".into() })[0].html;
+        assert!(h.find("rgb(255, 255, 255)").unwrap() < h.find("nowrap\">Menu<").unwrap(), "{h}");
+        let mut l2 = l.clone();
+        l2.els[1].clip = Some([0.0, 100.0, 50.0, 0.0]);
+        assert!(slides(&l2, &HashMap::new(), &Opts { screens: 1, anim: false, source: "x".into() })[0].html.contains("clip-path:inset(0px 100px 50px 0px)"));
+        use std::cmp::Ordering::*;
+        assert_eq!(zcmp(&[], &[0.0, -1.0]), Greater);
+        assert_eq!(zcmp(&[0.0, 1.0], &[0.0]), Greater);
+        assert_eq!(zcmp(&[2.0], &[1.0, 50.0]), Greater);
+        assert_eq!(zcmp(&[], &[0.0]), Equal);
     }
 
     #[test]

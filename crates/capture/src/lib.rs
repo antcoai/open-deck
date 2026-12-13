@@ -50,6 +50,8 @@ pub enum CaptureError {
     BadIndex(usize),
     #[error("Không chụp được slide")]
     Empty,
+    #[error("Không mở được trang ({0}). Kiểm tra lại link hoặc mạng rồi thử lại.")]
+    Load(String),
     #[error("Đã dừng")]
     Stopped,
     #[error("{0}")]
