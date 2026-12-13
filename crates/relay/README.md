@@ -70,3 +70,29 @@ Trang báo cho khán giả:
 - **Phòng khoá:** "Phòng đang khoá".
 - **Hết hạn:** "Phòng đã hết hạn".
 - **App chưa nối:** "Chưa bắt đầu", trang tự thử lại.
+
+## Workspace đám mây (`/ws`)
+
+Bộ slide chung của nhóm: tài khoản email + mật khẩu, thư mục chung, phiên bản, chia sẻ theo email, bình luận theo slide.
+
+- Mở `https://<máy chủ>/ws`. **Người đầu tiên đăng ký trở thành quản trị.** Người sau cần link mời: vào mục *Thành viên* → *Mời người*, rồi gửi link cho họ.
+- Muốn ai cũng tự đăng ký được thì đặt `RELAY_WS_OPEN_SIGNUP=1`.
+- Token quản trị (`RELAY_ADMIN_TOKEN`) cũng tạo được lời mời qua `POST /api/ws/invites`.
+- Trong app OpenDeck:
+  - mục **Đám mây** ở thanh bên trái: đăng nhập, xem và mở bộ slide;
+  - nút **☁** trên thanh trên của bộ slide: đưa lên, lưu phiên bản mới, bình luận. Có người lưu trước thì app báo xung đột và cho chọn cách xử lý.
+- Dữ liệu nằm ở `$RELAY_DATA/ws/`: `state.json` và `decks/<mã>/v<n>.zip|html`. Máy chủ không lưu mật khẩu thô (PBKDF2) và không lưu token thô.
+- Biến môi trường:
+  - `RELAY_WS_MAX_MB`: dung lượng tối đa một gói, mặc định 200;
+  - `RELAY_WS_OPEN_SIGNUP`: cho tự đăng ký không cần link mời.
+
+| API | Việc |
+|---|---|
+| `POST /api/ws/signup`, `/login`, `/logout`; `GET/PATCH /api/ws/me` | Tài khoản |
+| `GET/POST /api/ws/invites`; `GET/PATCH/DELETE /api/ws/users/{id}` | Quản trị |
+| `GET/POST /api/ws/folders`; `PATCH/DELETE /api/ws/folders/{id}` | Thư mục chung, thành viên |
+| `GET/POST /api/ws/decks`; `GET/PATCH/DELETE /api/ws/decks/{id}` | Bộ slide: quyền, thư mục, thùng rác |
+| `GET/PUT /api/ws/decks/{id}/file?base=` | Tải về / lưu phiên bản (409 khi có bản mới hơn) |
+| `PUT .../preview`, `POST .../restore?v=`, `POST .../copy` | Bản xem web, khôi phục, tạo bản sao |
+| `GET/POST .../comments`; `PATCH/DELETE /api/ws/comments/{id}` | Bình luận |
+| `POST .../presence` | Ai đang mở / đang sửa |

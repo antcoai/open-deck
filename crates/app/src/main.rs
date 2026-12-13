@@ -3,6 +3,7 @@
 
 mod aictl;
 mod app;
+mod clonemode;
 mod formsctl;
 mod jobs;
 mod layout;
@@ -11,6 +12,7 @@ mod monitors;
 mod prefs;
 mod remotectl;
 mod sharectl;
+mod cloudctl;
 mod ui;
 mod web;
 

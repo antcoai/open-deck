@@ -41,6 +41,8 @@ pub enum Sh {
     Delete,
     Server(String),
     Token(String),
+    /// hiện ô token quản trị (nâng cao)
+    Advanced,
     SaveServer,
     /// kết quả gọi máy chủ (thông báo khi thành công)
     Done(Result<ShareInfo, String>, &'static str),
@@ -60,6 +62,7 @@ pub struct ShareUi {
     /// sửa địa chỉ máy chủ ngay trong hộp
     pub server: String,
     pub token: String,
+    pub advanced: bool,
 }
 
 impl ShareUi {
@@ -69,8 +72,10 @@ impl ShareUi {
 impl App {
     fn deck_key(&self) -> Option<String> { self.deck_path.as_ref().map(|p| p.to_string_lossy().into_owned()) }
 
-    /// Máy chủ + quyền đăng: khoá phòng nếu đã có phòng, không thì token quản trị.
-    fn share_cred(&self) -> Option<(String, String)> {
+    /// Máy chủ + quyền đăng: tài khoản đám mây nếu đã đăng nhập; không thì khoá phòng / token quản trị.
+    pub(crate) fn share_cred(&self) -> Option<(String, String)> {
+        let (cs, _, ct) = self.prefs.cloud();
+        if !cs.trim().is_empty() && !ct.trim().is_empty() { return Some((cs, ct)) }
         let url = self.prefs.relay_url().trim().to_string();
         if url.is_empty() { return None }
         let tok = self.prefs.relay_room().filter(|r| r.server == url).map(|r| r.key).unwrap_or_else(|| self.prefs.relay_token());
@@ -109,6 +114,10 @@ impl App {
         match m {
             Sh::Open => {
                 self.menu = None;
+                // chưa có tài khoản / máy chủ: hỏi đăng nhập bằng popup trước
+                if self.share_cred().is_none() && self.share_ref().is_none() {
+                    return self.cloud_update(crate::cloudctl::Cl::LoginOpen(crate::cloudctl::After::Share));
+                }
                 self.share.open = true;
                 self.share.err = None;
                 self.share.server = self.prefs.relay_url();
@@ -187,6 +196,7 @@ impl App {
                 }
                 Task::none()
             }
+            Sh::Advanced => { self.share.advanced = !self.share.advanced; Task::none() }
             Sh::Server(s) => { self.share.server = s; Task::none() }
             Sh::Token(s) => { self.share.token = s; Task::none() }
             Sh::SaveServer => {

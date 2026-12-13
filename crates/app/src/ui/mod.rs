@@ -9,6 +9,7 @@ pub mod editview;
 pub mod engage;
 pub mod forms;
 pub mod share;
+pub mod cloud;
 pub mod icons;
 pub mod presenter;
 pub mod shell;
@@ -26,6 +27,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     let page: Element<Msg> = match a.page {
         Page::Deck if a.deck.is_some() => deckview::view(a),
         Page::Edit if a.deck.is_some() => editview::view(a),
+        Page::Cloud => cloud::page(a),
         Page::Data => data::view(a),
         _ => start::view(a),
     };
@@ -40,6 +42,8 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(x) = shell::export_layer(a) { st = st.push(x); }
     if let Some(c) = connect::layer(a) { st = st.push(c); }
     if let Some(c) = share::layer(a) { st = st.push(c); }
+    if let Some(c) = cloud::layer(a) { st = st.push(c); }
+    if let Some(c) = cloud::login_layer(a) { st = st.push(c); }
     if let Some(g) = guide::layer(a) { st = st.push(g); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
     resize_edges(st.into())

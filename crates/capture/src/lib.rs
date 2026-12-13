@@ -9,9 +9,11 @@
 
 mod chrome;
 mod server;
+mod web;
 
 pub use chrome::find_chrome;
 pub use server::{encode_component, DeckServer};
+pub use web::{ip_public, PublicGuard, WebTab, UA};
 
 use chromiumoxide::cdp::browser_protocol::emulation::{SetDeviceMetricsOverrideParams, SetFocusEmulationEnabledParams};
 use chromiumoxide::cdp::browser_protocol::target::CreateTargetParams;

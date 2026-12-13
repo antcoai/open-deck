@@ -8,6 +8,7 @@
 //! - Phòng khoá / hết hạn / app chưa nối: điện thoại thấy trang báo rõ ràng.
 
 pub mod share;
+pub mod workspace;
 
 use axum::body::{Body, Bytes};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
@@ -73,6 +74,7 @@ pub struct Relay {
     seen: Mutex<HashMap<String, HashMap<String, i64>>>,
     next: AtomicU64,
     shares: share::Shares,
+    ws: workspace::Ws,
 }
 
 pub fn now_ms() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0) }
@@ -83,7 +85,8 @@ impl Relay {
             .and_then(|b| serde_json::from_slice::<Vec<Room>>(&b).ok()).unwrap_or_default()
             .into_iter().map(|r| (r.id.clone(), r)).collect();
         let shares = share::Shares::load(&cfg.data_dir);
-        Arc::new(Relay { cfg, rooms: Mutex::new(rooms), hosts: Default::default(), seen: Default::default(), next: AtomicU64::new(1), shares })
+        let ws = workspace::Ws::load(&cfg.data_dir);
+        Arc::new(Relay { cfg, rooms: Mutex::new(rooms), hosts: Default::default(), seen: Default::default(), next: AtomicU64::new(1), shares, ws })
     }
 
     fn save(&self) {
@@ -156,7 +159,7 @@ fn ttl(v: &Value) -> Option<Option<i64>> {
 
 pub fn router(r: Arc<Relay>) -> Router {
     Router::new()
-        .route("/", get(|| async { Redirect::temporary("/admin") }))
+        .route("/", get(|| async { Redirect::temporary("/ws") }))
         .route("/health", get(|| async { "ok" }))
         .route("/admin", get(|| async { ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], ADMIN_HTML) }))
         .route("/api/rooms", get(list_rooms).post(create_room))
@@ -171,6 +174,7 @@ pub fn router(r: Arc<Relay>) -> Router {
         .route("/api/shares/{id}/qr.svg", get(share::qr))
         .route("/s/{id}", get(share::view).post(share::unlock))
         .route("/s/{id}/beacon", axum::routing::post(share::beacon))
+        .merge(workspace::routes())
         .with_state(r)
 }
 

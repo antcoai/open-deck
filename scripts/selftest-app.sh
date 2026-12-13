@@ -30,13 +30,22 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
       curl -s -o /dev/null -H 'content-type: application/json' -d "$j" "$rest/beacon"
     done
   fi
+  # đám mây: một "đồng nghiệp" (được mời bằng token quản trị) lưu phiên bản mới và đang sửa → app phải báo xung đột
+  if [[ $a == MARK && $b == cloudid && -n $rest ]]; then
+    read -r CS CID <<<"$rest"
+    INV=$(curl -s -H 'authorization: Bearer selftest' -H 'content-type: application/json' -d '{"email":"dongnghiep@opendeck.vn"}' "$CS/api/ws/invites" | sed -n 's/.*"code":"\([^"]*\)".*/\1/p')
+    TOK=$(curl -s -H 'content-type: application/json' -d "{\"email\":\"dongnghiep@opendeck.vn\",\"name\":\"Đồng Nghiệp\",\"password\":\"dongnghiep-1\",\"invite\":\"$INV\"}" "$CS/api/ws/signup" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+    (cd "$DECK" && zip -qr "$OUT/colleague.zip" .)
+    echo "COLLEAGUE $(curl -s -o /dev/null -w '%{http_code}' -X PUT -H "authorization: Bearer $TOK" --data-binary @"$OUT/colleague.zip" "$CS/api/ws/decks/$CID/file?base=2&note=B%E1%BA%A3n%20c%E1%BB%A7a%20%C4%91%E1%BB%93ng%20nghi%E1%BB%87p")"
+    curl -s -o /dev/null -H "authorization: Bearer $TOK" -H 'content-type: application/json' -d '{"editing":true,"slide":1}' "$CS/api/ws/decks/$CID/presence"
+  fi
   # trang khán giả trên "điện thoại" (Chrome không giao diện, khung 390x844)
   if [[ $a == MARK && $b =~ ^phone && -n $rest ]] && command -v google-chrome >/dev/null; then
     # chạy nền, không đụng màn ảo (DISPLAY rỗng), để không chặn các bước chụp sau
     DISPLAY= timeout 25 google-chrome --headless=new --disable-gpu --no-first-run --user-data-dir="$OUT/chrome-$b" --hide-scrollbars \
       --window-size=390,844 --force-device-scale-factor=2 --timeout=3000 --screenshot="$OUT/$b.png" "$rest" >/dev/null 2>&1 &
   fi
-  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|quizlobby|quizq|quizreveal|quizboard|quizdraw|collect|data|datacollect|sharenew|share|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2)$ ]]; then
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|quizlobby|quizq|quizreveal|quizboard|quizdraw|collect|data|datacollect|sharenew|share|sharelogin|cloudlogin|cloudpopup|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2)$ ]]; then
     ffmpeg -nostdin -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done

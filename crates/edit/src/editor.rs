@@ -268,6 +268,13 @@ impl Editor {
         self.touch(abs);
         self.backup(abs)?;
         std::fs::write(abs, text)?;
+        // slide dùng hiệu ứng của gói thêm mà deck.css chưa có gói → nối gói vào
+        if abs.extension().is_some_and(|e| e == "html") && deck::fx::uses(text) {
+            let css = self.deck.root.join("assets/deck.css");
+            if let Some(out) = std::fs::read_to_string(&css).ok().and_then(|c| deck::fx::with_pack(&c)) {
+                self.write(&css, &out)?;
+            }
+        }
         Ok(())
     }
 

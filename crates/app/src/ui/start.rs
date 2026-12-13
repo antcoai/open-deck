@@ -77,8 +77,12 @@ fn ai_picker(a: &App) -> Element<'_, Msg> {
 }
 
 fn ai_box(a: &App) -> Element<'_, Msg> {
+    let ph = match (a.gm.selected, a.clone_mode) {
+        (false, Some(m)) => m.placeholder(),
+        _ => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng",
+    };
     let editor = text_editor(&a.ai_text)
-        .placeholder("Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng")
+        .placeholder(ph)
         .on_action(Msg::AiEdit).size(15.5).padding([12, 14]).height(92).style(editor_plain);
     let mut files = Row::new().spacing(6);
     for (i, f) in a.ai_files.iter().enumerate() {
@@ -98,7 +102,17 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
     let mut col = column![editor];
     if !a.ai_files.is_empty() && !a.gm.selected { col = col.push(container(files).padding([0, 8])); }
     let boxed: Element<Msg> = container(col.push(bar).spacing(6)).padding(8).style(card()).into();
-    let mut out = column![boxed].spacing(14);
+    let mut out = column![].spacing(14);
+    if a.gm.selected { out = out.push(boxed) } else {
+        // hàng chọn kiểu tạo: bấm lần nữa để bỏ chọn
+        let mut chips = row![].spacing(8).align_y(Alignment::Center);
+        for m in crate::clonemode::ALL {
+            let on = a.clone_mode == Some(m);
+            let label = text(m.label()).size(13.5).font(if on { SEMI } else { MEDIUM });
+            chips = chips.push(button(label).padding([6, 14]).style(if on { ink_pill } else { chip }).on_press(Msg::CloneMode(Some(m))));
+        }
+        out = out.push(column![boxed, chips].spacing(10));
+    }
     if let Some(e) = &a.ai.home_err {
         out = out.push(container(text(e.clone()).size(13.5).color(RED)).padding([9, 12]).width(Length::Fill).style(panel(rgb(0xfdecea), 9.0, None)));
     }

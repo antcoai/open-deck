@@ -1,0 +1,41 @@
+/* Gói hiệu ứng thêm (chuyển từ motion/chuyen-dong.css của skill thiet-ke-slide): cùng cơ chế data-a + --d, kích hoạt khi
+   body có .go; ?final và bản in tự hiện trạng thái cuối. App tự thêm gói này vào deck.css khi slide dùng kiểu mới. */
+/* Hiện chữ từ dưới lên trong mặt nạ (tiêu đề sang) */
+[data-a=mask]{opacity:1;clip-path:inset(0 0 100% 0);transform:translateY(30px)}
+.go [data-a=mask]{clip-path:inset(0 0 -10% 0)}
+/* Cột/thanh lớn lên từ đáy hoặc từ trái (biểu đồ) */
+[data-a=grow]{opacity:1;transform:scaleY(0);transform-origin:bottom}
+[data-a=growx]{opacity:1;transform:scaleX(0);transform-origin:left}
+/* Lật 3D nhẹ, nghiêng vào (thẻ, ảnh màn hình) */
+[data-a=flip]{transform:perspective(1200px) rotateY(-28deg) translateX(40px);transform-origin:left}
+[data-a=tilt]{transform:perspective(1400px) rotateX(22deg) translateY(60px) scale(.96);transform-origin:bottom}
+/* Đóng dấu: to → vừa (con số, nhãn) */
+[data-a=stamp]{transform:scale(1.35)}
+.go [data-a=stamp]{transition-timing-function:cubic-bezier(.2,1.4,.4,1)}
+/* Mở từ giữa ra (đường kẻ, dải màu) */
+[data-a=split]{opacity:1;clip-path:inset(0 50% 0 50%)}
+.go [data-a=split]{clip-path:inset(0 0 0 0)}
+/* Trượt dài + mờ (ảnh lớn vào từ mép) */
+[data-a=slidein]{transform:translateX(160px);filter:blur(6px)}
+/* Tự xếp lần lượt các con: đặt data-a cho con, cha có class .seq (--d tự tăng theo thứ tự) */
+.seq>*:nth-child(1){--d:1}.seq>*:nth-child(2){--d:2}.seq>*:nth-child(3){--d:3}.seq>*:nth-child(4){--d:4}
+.seq>*:nth-child(5){--d:5}.seq>*:nth-child(6){--d:6}.seq>*:nth-child(7){--d:7}.seq>*:nth-child(8){--d:8}
+/* Nhịp chậm hơn cho slide "thở" (bìa, trích dẫn): đặt trên .stage */
+.slow [data-a]{transition-duration:1.3s,1.4s,1.4s,1.6s}
+/* Chuyển động liên tục nhẹ (dùng tiết kiệm, tối đa 1 thứ/slide) */
+.m-float{animation:m-float 6s ease-in-out infinite}
+@keyframes m-float{50%{transform:translateY(-14px) rotate(.6deg)}}
+.m-shine{position:relative;overflow:hidden}
+.m-shine::after{content:"";position:absolute;inset:0;background:linear-gradient(110deg,transparent 35%,rgba(255,255,255,.45) 50%,transparent 65%);transform:translateX(-100%);animation:m-shine 3.2s 1.2s ease-in-out infinite}
+@keyframes m-shine{60%,100%{transform:translateX(100%)}}
+.m-orbit{animation:m-orbit 30s linear infinite}
+@keyframes m-orbit{to{transform:rotate(360deg)}}
+.m-marquee{display:flex;width:max-content;animation:m-marquee 28s linear infinite}
+@keyframes m-marquee{to{transform:translateX(-50%)}}
+.m-grain::before{content:"";position:absolute;inset:-50%;pointer-events:none;opacity:.07;z-index:5;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E")}
+/* Gạch dưới chạy dưới chữ nhấn */
+.m-underline{background:linear-gradient(currentColor,currentColor) 0 100%/0 .08em no-repeat;transition:background-size .9s var(--ease) calc(var(--d,0)*90ms + 700ms)}
+.go .m-underline{background-size:100% .08em}
+@media (prefers-reduced-motion:reduce){[data-a]{transition-duration:.01s!important}.m-float,.m-shine::after,.m-orbit,.m-marquee{animation:none}}
+@media print{.m-float,.m-orbit,.m-marquee{animation:none}.m-shine::after{display:none}.m-underline{background-size:100% .08em}}

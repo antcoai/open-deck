@@ -9,7 +9,7 @@ use iced::{Alignment, Border, Color, Element, Length};
 const RED_T: Color = rgb(0xb42318);
 const GREEN: Color = rgb(0x15803d);
 
-fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
+pub(super) fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
     let w = button(text(t).size(13.5).font(SEMI)).padding([9, 14]).style(move |_, s| {
         let hov = matches!(s, button::Status::Hovered);
         let dis = matches!(s, button::Status::Disabled);
@@ -19,20 +19,20 @@ fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
     match m { Some(m) => w.on_press(m).into(), None => w.into() }
 }
 
-fn danger<'a>(t: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
+pub(super) fn danger<'a>(t: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
     let w = button(text(t).size(13.5).font(SEMI)).padding([9, 14]).style(|_, s| button::Style {
         background: Some(if matches!(s, button::Status::Hovered) { rgb(0xfdecea) } else { Color::WHITE }.into()), text_color: RED_T,
         border: Border { color: rgb(0xf3c1bb), width: 1.0, radius: 9.0.into() }, ..Default::default() });
     match m { Some(m) => w.on_press(m).into(), None => w.into() }
 }
 
-fn label<'a>(t: &'a str) -> Element<'a, Msg> { text(t).size(12).font(BOLD).color(MUTED).into() }
+pub(super) fn label<'a>(t: &'a str) -> Element<'a, Msg> { text(t).size(12).font(BOLD).color(MUTED).into() }
 
-fn note<'a>(t: String, c: Color, bg: Color) -> Element<'a, Msg> {
+pub(super) fn note<'a>(t: String, c: Color, bg: Color) -> Element<'a, Msg> {
     container(text(t).size(13).color(c)).padding([9, 12]).width(Length::Fill).style(panel(bg, 9.0, None)).into()
 }
 
-fn card<'a>(e: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
+pub(super) fn card<'a>(e: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
     container(e).padding(14).width(Length::Fill).style(panel(rgb(0xf7f8fa), 12.0, Some(LINE))).into()
 }
 
@@ -127,7 +127,7 @@ fn linked<'a>(a: &'a App, i: &'a remote::relay::ShareInfo) -> Element<'a, Msg> {
     ].spacing(12).into()
 }
 
-fn size(b: u64) -> String {
+pub(super) fn size(b: u64) -> String {
     if b >= 1_048_576 { format!("{:.1} MB", b as f64 / 1_048_576.0) } else { format!("{} KB", b.div_ceil(1024)) }
 }
 
@@ -165,13 +165,22 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     ].spacing(16);
     let mut body = column![top].spacing(14);
     if let Some(e) = &s.err { body = body.push(note(e.clone(), RED_T, rgb(0xfdecea))) }
-    let need_server = a.prefs.relay_url().trim().is_empty() || (a.prefs.relay_token().trim().is_empty() && a.prefs.relay_room().is_none());
+    let need_server = a.share_cred().is_none();
     match (&s.info, has_ref) {
         (Some(i), _) => body = body.push(linked(a, i)),
         (None, true) => body = body.push(card(text(if s.busy.is_some() { "Đang tải thông tin link…" } else { "Không đọc được link đã tạo. Kiểm tra máy chủ rồi bấm Làm mới." }).size(13.5).color(MUTED))),
         (None, false) => {
-            if need_server { body = body.push(server_box(a)) }
-            body = body.push(fresh(a));
+            if need_server {
+                body = body.push(card(row![
+                    column![text("Đăng nhập để tạo link").size(14.5).font(SEMI).color(INK),
+                        text("Link chia sẻ nằm trên máy chủ OpenDeck của nhóm và gắn với tài khoản của bạn.").size(12.5).color(MUTED)].spacing(2).width(Length::Fill),
+                    b("Đăng nhập", true, Some(Msg::Cloud(crate::cloudctl::Cl::LoginOpen(crate::cloudctl::After::Share)))),
+                ].spacing(12).align_y(Alignment::Center)));
+                body = body.push(button(text(if s.advanced { "Ẩn tuỳ chọn nâng cao" } else { "Nâng cao: dùng token quản trị máy chủ" }).size(12.5).color(MUTED)).padding([2, 2]).style(|_, _| button::Style::default()).on_press(Msg::Share(Sh::Advanced)));
+                if s.advanced { body = body.push(server_box(a)) }
+            } else {
+                body = body.push(fresh(a));
+            }
         }
     }
     if s.info.is_none() && has_ref && s.busy.is_none() {

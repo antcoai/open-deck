@@ -22,7 +22,7 @@ use std::sync::{mpsc, Arc, RwLock};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page { Start, Slides, Videos, Deck, Edit, Data }
+pub enum Page { Start, Slides, Videos, Cloud, Deck, Edit, Data }
 
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -139,6 +139,8 @@ pub struct App {
     pub toast: Option<(String, Instant)>,
     pub ai_text: text_editor::Content,
     pub ai_files: Vec<PathBuf>,
+    /// kiểu tạo ở ô Tạo slide: clone ảnh / clone web / lấy phong cách / slide từ web (None = bình thường)
+    pub clone_mode: Option<crate::clonemode::CloneMode>,
     pub notes_size: f32,
     pub export: Option<ExportPanel>,
     pub remote: Remote,
@@ -158,6 +160,7 @@ pub struct App {
     pub engage: Engage,
     pub forms: crate::formsctl::FormsUi,
     pub share: crate::sharectl::ShareUi,
+    pub cloud: crate::cloudctl::CloudUi,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -204,6 +207,7 @@ pub enum Msg {
     AiAttach,
     AiAttached(Vec<PathBuf>),
     AiUnattach(usize),
+    CloneMode(Option<crate::clonemode::CloneMode>),
     AiGo,
     VideoOpen(PathBuf),
     VideoReveal(PathBuf),
@@ -299,6 +303,8 @@ pub enum Msg {
     Forms(crate::formsctl::FEd),
     /// hộp Chia sẻ (link xem trên máy chủ phòng)
     Share(crate::sharectl::Sh),
+    /// workspace đám mây
+    Cloud(crate::cloudctl::Cl),
     /// câu hỏi nhanh trong popup Tương tác
     Quick(crate::formsctl::QuickEd),
     /// mở biểu mẫu soạn sẵn theo id
@@ -368,8 +374,8 @@ impl App {
         let mut app = App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
-            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, notes_size,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -412,7 +418,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -510,7 +516,7 @@ impl App {
         for (_, st) in self.views.iter_mut() { st.file = None; st.prefetch = None; st.step = None; }
     }
 
-    fn open(&mut self, p: PathBuf) -> Task<Msg> {
+    pub(crate) fn open(&mut self, p: PathBuf) -> Task<Msg> {
         self.error = None;
         self.menu = None;
         match deck::open_package(&p, &self.dirs.cache.join("goi")) {
@@ -975,7 +981,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.ai.conn.open || self.share.open { return None }
+        if self.guide.is_some() || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1001,6 +1007,8 @@ impl App {
         }
         if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
+        if name == "Escape" && self.cloud.login.is_some() { return self.update(Msg::Cloud(crate::cloudctl::Cl::LoginClose)) }
+        if name == "Escape" && self.cloud.panel { return self.update(Msg::Cloud(crate::cloudctl::Cl::PanelClose)) }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
             if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
@@ -1103,6 +1111,7 @@ impl App {
                 self.page = p; self.menu = None; self.confirm_remove = None;
                 if p != Page::Deck { self.refresh_library() }
                 if p == Page::Data { let _ = self.data_update(crate::formsctl::DEd::Refresh); }
+                if p == Page::Cloud { return Task::batch([self.cloud_enter(), self.sync()]) }
                 self.sync()
             }
             Msg::Menu(m) => { self.menu = if self.menu == m { None } else { m }; self.sync() }
@@ -1133,11 +1142,19 @@ impl App {
             }, Msg::AiAttached),
             Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
+            Msg::CloneMode(m) => { self.clone_mode = if self.clone_mode == m { None } else { m }; self.ai.home_err = None; Task::none() }
             Msg::AiGo if self.gm.selected => self.update(Msg::Gm(Gm::Generate)),
             Msg::AiGo => {
                 self.ai.home_err = None;
-                let t = self.ai_text.text();
+                let mut t = self.ai_text.text();
                 if t.trim().is_empty() && self.ai_files.is_empty() { return Task::none() }
+                if let Some(m) = self.clone_mode {
+                    match m.prompt(&t, &self.ai_files) {
+                        Ok(p) => t = p,
+                        Err(e) => { self.ai.home_err = Some(e); return Task::none() }
+                    }
+                }
+                self.clone_mode = None;
                 self.ai.files = self.ai_files.iter().filter_map(|p| {
                     let name = p.file_name()?.to_string_lossy().into_owned();
                     let b = std::fs::read(p).ok()?;
@@ -1549,6 +1566,7 @@ impl App {
             }
             Msg::Forms(e) => self.forms_update(e),
             Msg::Share(m) => self.share_update(m),
+            Msg::Cloud(m) => self.cloud_update(m),
             Msg::Quick(e) => self.quick_update(e),
             Msg::FormOpen(id) => self.form_open_id(&id),
             Msg::FormExport(p, csv) => self.form_export(p, csv),
@@ -1613,6 +1631,7 @@ impl App {
             t.push(self.update(Msg::EditOpen));
         }
         t.push(self.ac_poll());
+        t.push(self.cloud_tick());
         self.gamma_poll();
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
@@ -1632,7 +1651,10 @@ impl App {
         let mark = |s: &str| { use std::io::Write; println!("MARK {s}"); let _ = std::io::stdout().flush(); };
         // mốc in ra trước, bước kế tiếp chạy sau ~40 nhịp để kịp chụp màn hình
         match n {
+            // trang chủ chụp kèm hàng kiểu tạo, đang chọn "Clone trang web"
+            90 => { self.clone_mode = Some(crate::clonemode::CloneMode::Web); self.ai_text = text_editor::Content::with_text("https://www.rust-lang.org lấy 2 màn đầu"); Task::none() }
             120 => { mark("home"); Task::none() }
+            158 => { self.clone_mode = None; self.ai_text = text_editor::Content::new(); Task::none() }
             160 => self.update(Msg::Page(Page::Videos)),
             200 => { mark("videos"); Task::none() }
             240 => { let p = std::env::var("OPENDECK_SELFTEST").unwrap_or_default(); self.update(Msg::Open(p.into())) }
@@ -1735,18 +1757,58 @@ impl App {
             3660 => self.update(Msg::Share(crate::sharectl::Sh::Refresh)),
             3740 => { mark(&format!("sharestats opens={}", self.share.info.as_ref().map(|i| i.stats.opens).unwrap_or(0))); mark("share"); Task::none() }
             3780 => self.update(Msg::Share(crate::sharectl::Sh::Close)),
-            3800 => self.update(Msg::Page(Page::Data)),
-            3820 => {
+            // workspace đám mây (cùng máy chủ): đăng ký → đưa lên → bình luận → lưu v2 → xung đột → tải bản mới
+            3784 => { self.cloud.email = "selftest@opendeck.vn".into(); self.update(Msg::Cloud(crate::cloudctl::Cl::LoginOpen(crate::cloudctl::After::Share))) }
+            3796 => { mark("sharelogin"); Task::none() }
+            3800 => self.update(Msg::Page(Page::Cloud)),
+            3840 => self.update(Msg::Cloud(crate::cloudctl::Cl::LoginClose)),
+            3860 => { mark("cloudlogin"); Task::none() }
+            3870 => {
+                use crate::cloudctl::Cl;
+                self.cloud.server = self.prefs.relay_url();
+                self.cloud.name = "Người tự kiểm tra".into();
+                self.cloud.email = "selftest@opendeck.vn".into();
+                self.cloud.pass = "selftest-mk1".into();
+                self.update(Msg::Cloud(Cl::Signup(true)))
+            }
+            3920 => { mark("cloudpopup"); Task::none() }
+            3940 => self.update(Msg::Cloud(crate::cloudctl::Cl::Login)),
+            3980 => { mark("cloudhome"); Task::none() }
+            4000 => Task::batch([self.update(Msg::Page(Page::Deck)), self.update(Msg::Cloud(crate::cloudctl::Cl::PanelOpen))]),
+            4060 => { mark("cloudup"); Task::none() }
+            4080 => self.update(Msg::Cloud(crate::cloudctl::Cl::Upload(None))),
+            4200 => { self.cloud.text = "Slide bìa cần thêm logo công ty".into(); self.update(Msg::Cloud(crate::cloudctl::Cl::Comment)) }
+            4260 => { self.cloud.note = "Sửa tiêu đề".into(); self.update(Msg::Cloud(crate::cloudctl::Cl::Save)) }
+            4320 => {
+                // chia sẻ quyền sửa cho "đồng nghiệp" (script tạo tài khoản đó rồi lưu một bản)
+                let (Some(c), Some(r)) = (self.cloud_client(), self.cloud_ref()) else { return Task::none() };
+                Task::perform(async move { c.set_members(&r.id, &[("dongnghiep@opendeck.vn".into(), "edit".into())]).await }, |_| Msg::Ignore)
+            }
+            4380 => {
+                let r = self.cloud_ref();
+                mark(&format!("cloud v={} comments={}", r.as_ref().map(|r| r.version).unwrap_or(0), self.cloud.comments.len()));
+                mark(&format!("cloudid {} {}", self.prefs.relay_url(), r.map(|r| r.id).unwrap_or_default()));
+                Task::none()
+            }
+            4440 => { self.cloud.pres_at = None; Task::none() }
+            4480 => { self.cloud.note = "Bản 3 của tôi".into(); self.update(Msg::Cloud(crate::cloudctl::Cl::Save)) }
+            4580 => { mark(&format!("cloudconflict others={}", self.cloud.others.len())); Task::none() }
+            4600 => self.update(Msg::Cloud(crate::cloudctl::Cl::TakeTheirs)),
+            4720 => { mark(&format!("cloudafter v={}", self.cloud_ref().map(|r| r.version).unwrap_or(0))); Task::none() }
+            4740 => Task::batch([self.update(Msg::Cloud(crate::cloudctl::Cl::PanelClose)), self.update(Msg::Page(Page::Cloud))]),
+            4840 => { mark("cloudlist"); Task::none() }
+            4900 => self.update(Msg::Page(Page::Data)),
+            4920 => {
                 let p = self.forms.data.runs.iter().find(|r| r.1.form.kind == deck::forms::FormKind::Quiz).map(|r| r.0.clone());
                 self.update(Msg::Data(crate::formsctl::DEd::Select(p)))
             }
-            3860 => { mark(&format!("datarows {}", self.forms.data.runs.len())); mark("data"); Task::none() }
-            3880 => {
+            4960 => { mark(&format!("datarows {}", self.forms.data.runs.len())); mark("data"); Task::none() }
+            4980 => {
                 let p = self.forms.data.runs.iter().find(|r| r.1.form.kind == deck::forms::FormKind::Collect).map(|r| r.0.clone());
                 self.update(Msg::Data(crate::formsctl::DEd::Select(p)))
             }
-            3920 => { mark("datacollect"); Task::none() }
-            3940 => self.update(Msg::CloseRequested(self.main)),
+            5020 => { mark("datacollect"); Task::none() }
+            5060 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }

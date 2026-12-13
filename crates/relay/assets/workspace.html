@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Workspace · OpenDeck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+:root{--ink:#0f172a;--ink2:#334155;--mut:#64748b;--line:#e2e8f0;--bg:#f6f7fb;--card:#fff;--acc:#4f46e5;--acc2:#eef2ff;--ok:#059669;--bad:#dc2626;--warn:#b45309}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Be Vietnam Pro",system-ui,-apple-system,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{height:38px;padding:0 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;width:100%}
+textarea{height:auto;min-height:72px;padding:10px 12px;resize:vertical}
+input:focus,select:focus,textarea:focus{outline:3px solid rgba(79,70,229,.18);border-color:var(--acc)}
+button{height:36px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:#fff;font-weight:600;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;justify-content:center}
+button:hover{background:#f1f5f9}button:disabled{opacity:.5;cursor:default}
+button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}button.pri:hover{background:#4338ca}
+button.ghost{border-color:transparent;background:transparent}button.ghost:hover{background:#eef0f5}
+button.danger{color:var(--bad)}button.danger:hover{background:#fef2f2}
+button.sm{height:30px;padding:0 10px;font-size:13px;border-radius:8px}
+a{color:var(--acc)}
+.mut{color:var(--mut)}.small{font-size:12.5px}
+.row{display:flex;gap:8px;align-items:center}.grow{flex:1;min-width:0}
+.err{color:var(--bad);min-height:20px;font-size:13px}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:1px 9px;border-radius:999px;font-size:12px;font-weight:600;background:#f1f5f9;color:var(--ink2)}
+.b-owner{background:var(--acc2);color:var(--acc)}.b-edit{background:#ecfdf5;color:var(--ok)}.b-view{background:#f1f5f9;color:var(--mut)}
+/* đăng nhập */
+#auth{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px;background:radial-gradient(1200px 600px at 20% -10%,#e0e7ff,transparent),radial-gradient(900px 500px at 110% 110%,#fce7f3,transparent),var(--bg)}
+.auth{width:min(400px,100%);background:#fff;border:1px solid var(--line);border-radius:20px;padding:32px 28px;box-shadow:0 20px 50px rgba(15,23,42,.08)}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px}
+.logo i{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,#6366f1,#ec4899);display:inline-block;position:relative}
+.logo i:after{content:"";position:absolute;inset:9px 8px;border:2.5px solid #fff;border-radius:4px}
+.auth h1{font-size:22px;margin:22px 0 4px;letter-spacing:-.01em}
+.auth label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px}
+.auth .pri{width:100%;height:42px;margin-top:20px}
+/* khung chính */
+#app{display:grid;grid-template-columns:248px 1fr;height:100%}
+aside{background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px;gap:4px;overflow:auto}
+aside .logo{padding:4px 8px 16px}
+.nav{display:flex;align-items:center;gap:10px;height:38px;padding:0 10px;border-radius:10px;cursor:pointer;color:var(--ink2);font-weight:500;border:0;background:none;width:100%;justify-content:flex-start}
+.nav:hover{background:#f1f5f9}.nav.on{background:var(--acc2);color:var(--acc);font-weight:600}
+.nav .n{margin-left:auto;font-size:12px;color:var(--mut);font-weight:500}
+.nav .ic{width:18px;text-align:center}
+.sec{font-size:11.5px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;padding:14px 10px 4px;display:flex;align-items:center}
+.sec button{margin-left:auto;height:24px;width:24px;padding:0;border-radius:6px}
+.me{margin-top:auto;border-top:1px solid var(--line);padding:12px 6px 0;display:flex;align-items:center;gap:10px}
+.av{width:32px;height:32px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:13px;flex:none}
+.av.s{width:24px;height:24px;font-size:11px;border:2px solid #fff}
+main{overflow:auto;display:flex;flex-direction:column}
+.top{display:flex;align-items:center;gap:12px;padding:18px 28px;position:sticky;top:0;background:var(--bg);z-index:2}
+.top h2{margin:0;font-size:22px;letter-spacing:-.01em}
+.top .search{max-width:320px;margin-left:auto}
+.content{padding:4px 28px 40px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
+.deck{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden;cursor:pointer;transition:box-shadow .15s,transform .15s;display:flex;flex-direction:column}
+.deck:hover{box-shadow:0 10px 30px rgba(15,23,42,.08);transform:translateY(-1px)}
+.deck.sel{outline:2px solid var(--acc)}
+.thumb{aspect-ratio:16/9;display:flex;align-items:flex-end;padding:12px;color:#fff;font-weight:700;font-size:15px;position:relative}
+.thumb .pres{position:absolute;top:10px;right:10px;display:flex}
+.thumb .pres .av{margin-left:-6px}
+.deck .meta{padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.deck .t{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.empty{padding:60px 20px;text-align:center;color:var(--mut);background:#fff;border:1px dashed #cbd5e1;border-radius:16px}
+.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+/* ngăn chi tiết */
+#panel{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);background:#fff;border-left:1px solid var(--line);box-shadow:-20px 0 50px rgba(15,23,42,.08);display:flex;flex-direction:column;transform:translateX(100%);transition:transform .2s;z-index:5}
+#panel.open{transform:none}
+.ph{padding:18px 20px 0;display:flex;gap:10px;align-items:flex-start}
+.ph h3{margin:0;font-size:18px;line-height:1.3;word-break:break-word}
+.tabs{display:flex;gap:4px;padding:14px 20px 0;border-bottom:1px solid var(--line)}
+.tab{border:0;background:none;border-radius:0;border-bottom:2px solid transparent;height:38px;padding:0 10px;color:var(--mut)}
+.tab:hover{background:none;color:var(--ink)}.tab.on{color:var(--acc);border-color:var(--acc)}
+.pb{flex:1;overflow:auto;padding:16px 20px 24px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:14px 20px 0}
+.item{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid #f1f5f9}
+.item:last-child{border-bottom:0}
+.cm{padding:12px;border:1px solid var(--line);border-radius:12px;margin-bottom:10px}
+.cm.res{opacity:.6}
+.cm .rp{margin:10px 0 0 18px;padding-left:12px;border-left:2px solid var(--line)}
+.cm p{margin:4px 0 0;white-space:pre-wrap;word-break:break-word}
+.slidechip{font-size:11.5px;font-weight:700;background:#fef3c7;color:var(--warn);border-radius:6px;padding:1px 7px}
+.ver{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid #f1f5f9}
+.ver .dot{width:10px;height:10px;border-radius:50%;background:#cbd5e1;margin-top:6px;flex:none}
+.ver.cur .dot{background:var(--acc)}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+th{text-align:left;font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;padding:10px 14px;border-bottom:1px solid var(--line);background:#fafbfc}
+td{padding:12px 14px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr:last-child td{border-bottom:0}
+dialog{border:0;border-radius:18px;padding:22px;width:min(440px,94vw);box-shadow:0 24px 64px rgba(2,6,23,.3)}
+dialog::backdrop{background:rgba(15,23,42,.45)}
+dialog h3{margin:0 0 12px}
+dialog label{display:block;font-size:13px;font-weight:600;margin:12px 0 6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:12px;font-weight:500;z-index:20;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+code.link{display:block;padding:8px 10px;background:#f1f5f9;border-radius:8px;font-size:12.5px;word-break:break-all;margin:8px 0}
+@media(max-width:760px){#app{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{flex-direction:row;align-items:center;padding:8px 10px;gap:4px;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line)}aside .logo,aside .sec,.me .grow,#folders>div{display:none}#folders{display:contents}.nav{width:auto;flex:none;height:34px}.nav .n{display:none}.me{margin:0 0 0 auto;border:0;padding:0 0 0 6px}.top{flex-wrap:wrap;padding:14px 16px}.top h2{width:100%;font-size:20px}.top .search{max-width:none;flex:1;margin:0}.content{padding:4px 16px 32px}.grid{grid-template-columns:1fr 1fr;gap:10px}.thumb{font-size:13px;padding:8px}.deck .meta{padding:8px 10px}}
+</style></head>
+<body>
+<div id="auth" hidden>
+  <form class="auth" id="authForm">
+    <div class="logo"><i></i>OpenDeck</div>
+    <h1 id="aTitle">Đăng nhập workspace</h1>
+    <div class="mut" id="aSub">Bộ slide chung của nhóm, lưu trên máy chủ.</div>
+    <div id="nameBox" hidden><label for="aName">Tên hiển thị</label><input id="aName" autocomplete="name" placeholder="Nguyễn Văn An"></div>
+    <label for="aEmail">Email</label><input id="aEmail" type="email" autocomplete="email" required placeholder="ban@congty.vn">
+    <label for="aPass">Mật khẩu</label><input id="aPass" type="password" autocomplete="current-password" required minlength="8" placeholder="Ít nhất 8 ký tự">
+    <button class="pri" id="aGo" type="submit">Đăng nhập</button>
+    <div class="err" id="aErr"></div>
+    <div class="mut small" id="aHint"></div>
+  </form>
+</div>
+
+<div id="app" hidden>
+  <aside>
+    <div class="logo"><i></i>OpenDeck</div>
+    <button class="nav" data-v="all"><span class="ic">▦</span>Tất cả bộ slide<span class="n" id="nAll"></span></button>
+    <button class="nav" data-v="root"><span class="ic">◇</span>Ngoài thư mục</button>
+    <div class="sec">Thư mục chung <button class="ghost" id="newFolder" title="Tạo thư mục">＋</button></div>
+    <div id="folders"></div>
+    <div class="sec">Khác</div>
+    <button class="nav" data-v="trash"><span class="ic">🗑</span>Thùng rác</button>
+    <button class="nav" data-v="admin" id="navAdmin" hidden><span class="ic">👥</span>Thành viên</button>
+    <div class="me"><span class="av" id="meAv"></span><div class="grow"><div id="meName" style="font-weight:600"></div><div class="mut small" id="meEmail"></div></div>
+      <button class="ghost sm" id="meMenu" title="Tài khoản">⋯</button></div>
+  </aside>
+  <main>
+    <div class="top"><h2 id="vTitle">Tất cả bộ slide</h2><button class="sm" id="folderSet" hidden>Thành viên thư mục</button>
+      <input class="search" id="q" placeholder="Tìm bộ slide…"><button class="pri" id="up">⬆ Tải lên .zip</button><input type="file" id="file" accept=".zip,.hpdeck" hidden></div>
+    <div class="content" id="content"></div>
+  </main>
+</div>
+
+<div id="panel">
+  <div class="ph"><div class="grow"><h3 id="pTitle"></h3><div class="mut small" id="pSub"></div></div><button class="ghost sm" id="pClose" title="Đóng">✕</button></div>
+  <div class="acts" id="pActs"></div>
+  <div class="tabs"><button class="tab on" data-t="share">Chia sẻ</button><button class="tab" data-t="versions">Phiên bản</button><button class="tab" data-t="comments">Bình luận</button></div>
+  <div class="pb" id="pBody"></div>
+</div>
+
+<dialog id="dlg"><form method="dialog" id="dlgForm"></form></dialog>
+
+<script>
+"use strict";
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+const params=new URLSearchParams(location.search);
+let me=null, cfg=null, folders=[], decks=[], view="all", cur=null, tab="share", users=[];
+const COLORS=["#4f46e5","#0891b2","#059669","#d97706","#db2777","#7c3aed","#2563eb","#dc2626"];
+const color=s=>{let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return COLORS[h%COLORS.length]};
+const initials=n=>String(n||"?").trim().split(/\s+/).slice(-1)[0].slice(0,1).toUpperCase();
+const av=(p,cls="")=>`<span class="av ${cls}" style="background:${color(p.email||p.id)}" title="${esc(p.name)}">${esc(initials(p.name))}</span>`;
+const ago=ms=>{if(!ms)return"";const s=(Date.now()-ms)/1000;if(s<60)return"vừa xong";if(s<3600)return Math.floor(s/60)+" phút trước";if(s<86400)return Math.floor(s/3600)+" giờ trước";if(s<86400*7)return Math.floor(s/86400)+" ngày trước";return new Date(ms).toLocaleDateString("vi-VN")};
+const size=b=>b>=1048576?(b/1048576).toFixed(1)+" MB":Math.max(1,Math.round(b/1024))+" KB";
+const ROLE={owner:"Chủ",edit:"Sửa",view:"Xem"};
+function toast(m){const t=document.createElement("div");t.className="toast";t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)}
+
+async function api(path,opt={}){
+  const o={method:opt.method||"GET",headers:{"X-OD":"1",...(opt.headers||{})},credentials:"same-origin"};
+  if(opt.json!==undefined){o.body=JSON.stringify(opt.json);o.headers["Content-Type"]="application/json"}
+  else if(opt.body!==undefined)o.body=opt.body;
+  const r=await fetch(path,o);
+  if(r.status===401&&!opt.noAuth){showAuth();throw new Error("Cần đăng nhập lại.")}
+  if(!r.ok){let m="Lỗi "+r.status;try{m=(await r.json()).error||m}catch(e){}throw new Error(m)}
+  return r.status===204?null:r.json();
+}
+
+// ---------- đăng nhập / đăng ký ----------
+let mode="login";
+function setMode(m){
+  mode=m;const su=m==="signup";
+  $("#nameBox").hidden=!su;$("#aTitle").textContent=su?(cfg.firstUser?"Tạo tài khoản quản trị":"Tạo tài khoản"):"Đăng nhập workspace";
+  $("#aSub").textContent=su?(cfg.firstUser?"Máy chủ chưa có ai. Người đầu tiên sẽ là quản trị.":"Bạn được mời vào workspace của nhóm."):"Bộ slide chung của nhóm, lưu trên máy chủ.";
+  $("#aGo").textContent=su?"Tạo tài khoản":"Đăng nhập";$("#aPass").autocomplete=su?"new-password":"current-password";
+  $("#aHint").innerHTML=su?(cfg.firstUser?"":'Đã có tài khoản? <a href="#" id="toLogin">Đăng nhập</a>'):(cfg.openSignup?'Chưa có tài khoản? <a href="#" id="toSignup">Đăng ký</a>':"Chưa có tài khoản? Hãy xin quản trị một link mời.");
+  $("#toLogin")?.addEventListener("click",e=>{e.preventDefault();setMode("login")});
+  $("#toSignup")?.addEventListener("click",e=>{e.preventDefault();setMode("signup")});
+}
+async function showAuth(){
+  $("#app").hidden=true;$("#panel").classList.remove("open");$("#auth").hidden=false;
+  cfg=cfg||await api("/api/ws/config",{noAuth:true});
+  const inv=params.get("invite");
+  if(inv){try{const i=await api("/api/ws/invite/"+encodeURIComponent(inv),{noAuth:true});if(i.email){$("#aEmail").value=i.email}}catch(e){$("#aErr").textContent=e.message}}
+  setMode(cfg.firstUser||inv?"signup":"login");
+}
+$("#authForm").addEventListener("submit",async e=>{
+  e.preventDefault();$("#aErr").textContent="";$("#aGo").disabled=true;
+  try{
+    const body={email:$("#aEmail").value,password:$("#aPass").value};
+    if(mode==="signup"){body.name=$("#aName").value;body.invite=params.get("invite")||""}
+    const r=await api("/api/ws/"+(mode==="signup"?"signup":"login"),{method:"POST",json:body,noAuth:true});
+    me=r.user;cfg.firstUser=false;
+    const next=params.get("next");if(next&&next.startsWith("/ws/d/")){location.href=next;return}
+    if(params.get("invite"))history.replaceState(null,"","/ws");
+    start();
+  }catch(err){$("#aErr").textContent=err.message}finally{$("#aGo").disabled=false}
+});
+
+// ---------- khung chính ----------
+async function start(){
+  $("#auth").hidden=true;$("#app").hidden=false;
+  $("#meName").textContent=me.name;$("#meEmail").textContent=me.email;
+  $("#meAv").outerHTML=`<span class="av" id="meAv" style="background:${color(me.email)}">${esc(initials(me.name))}</span>`;
+  $("#navAdmin").hidden=!me.admin;
+  await loadFolders();await show(view);
+}
+async function loadFolders(){
+  folders=await api("/api/ws/folders");
+  $("#folders").innerHTML=folders.map(f=>`<button class="nav" data-v="f:${esc(f.id)}"><span class="ic">📁</span><span class="grow" style="text-align:left;overflow:hidden;text-overflow:ellipsis">${esc(f.name)}</span><span class="n">${f.decks}</span></button>`).join("")||'<div class="mut small" style="padding:4px 10px">Chưa có thư mục</div>';
+  $$(".nav[data-v]").forEach(b=>b.onclick=()=>show(b.dataset.v));
+  markNav();
+}
+function markNav(){$$(".nav[data-v]").forEach(b=>b.classList.toggle("on",b.dataset.v===view))}
+function folderOf(id){return folders.find(f=>f.id===id)}
+async function show(v){
+  view=v;markNav();closePanel();
+  const f=v.startsWith("f:")?folderOf(v.slice(2)):null;
+  $("#vTitle").textContent=v==="all"?"Tất cả bộ slide":v==="root"?"Ngoài thư mục":v==="trash"?"Thùng rác":v==="admin"?"Thành viên":f?f.name:"";
+  $("#folderSet").hidden=!f;$("#folderSet").textContent=f&&f.role==="owner"?"⚙ Thư mục & thành viên":"Thành viên thư mục";
+  $("#up").hidden=v==="trash"||v==="admin"||(f&&f.role==="view");$("#q").hidden=v==="admin";
+  if(v==="admin")return showAdmin();
+  await loadDecks();
+}
+async function loadDecks(){
+  const q=new URLSearchParams();
+  if(view==="trash")q.set("trash","1");else if(view==="root")q.set("folder","root");else if(view.startsWith("f:"))q.set("folder",view.slice(2));
+  if($("#q").value.trim())q.set("q",$("#q").value.trim());
+  decks=await api("/api/ws/decks?"+q);
+  if(view==="all"&&!$("#q").value.trim())$("#nAll").textContent=decks.length||"";
+  renderDecks();
+}
+function grad(id){const a=color(id),b=COLORS[(COLORS.indexOf(a)+3)%COLORS.length];return `linear-gradient(135deg,${a},${b})`}
+function renderDecks(){
+  const c=$("#content");
+  if(!decks.length){
+    c.innerHTML=view==="trash"?'<div class="empty"><b>Thùng rác trống</b>Bộ slide đã xoá nằm ở đây, khôi phục được.</div>':'<div class="empty"><b>Chưa có bộ slide nào</b>Mở bộ slide trong app OpenDeck rồi bấm “Lưu lên đám mây”, hoặc tải lên file .zip.</div>';
+    return;
+  }
+  c.innerHTML='<div class="grid">'+decks.map(d=>{
+    const editing=d.presence.filter(p=>p.id!==me.id);
+    return `<div class="deck${cur&&cur.id===d.id?" sel":""}" data-id="${esc(d.id)}">
+      <div class="thumb" style="background:${grad(d.id)}"><span class="pres">${editing.slice(0,4).map(p=>av(p,"s")).join("")}</span>${esc(d.title)}</div>
+      <div class="meta"><div class="t">${esc(d.title)}</div>
+        <div class="row small mut"><span class="badge b-${d.role}">${ROLE[d.role]}</span><span>v${d.version}</span>${d.slides?`<span>· ${d.slides} slide</span>`:""}${d.openComments?`<span title="Bình luận chưa xong">· 💬 ${d.openComments}</span>`:""}</div>
+        <div class="small mut">${d.deletedMs?"Xoá "+ago(d.deletedMs):"Sửa "+ago(d.updatedMs)+(d.updatedBy?" · "+esc(d.updatedBy.name):"")}</div></div></div>`}).join("")+"</div>";
+  $$(".deck").forEach(el=>el.onclick=()=>openDeck(el.dataset.id));
+}
+let qt;$("#q").addEventListener("input",()=>{clearTimeout(qt);qt=setTimeout(loadDecks,250)});
+
+// ---------- tải lên ----------
+$("#up").onclick=()=>$("#file").click();
+$("#file").onchange=async()=>{
+  const f=$("#file").files[0];$("#file").value="";if(!f)return;
+  const title=f.name.replace(/\.(zip|hpdeck)$/i,"");
+  const folder=view.startsWith("f:")?"&folder="+encodeURIComponent(view.slice(2)):"";
+  toast("Đang tải lên…");
+  try{const d=await api(`/api/ws/decks?title=${encodeURIComponent(title)}${folder}`,{method:"POST",body:f,headers:{"Content-Type":"application/zip"}});toast("Đã tải lên “"+d.title+"”");await loadFolders();await loadDecks();openDeck(d.id)}
+  catch(e){toast(e.message)}
+};
+
+// ---------- chi tiết bộ slide ----------
+async function openDeck(id){
+  try{cur=await api("/api/ws/decks/"+id)}catch(e){toast(e.message);return}
+  $$(".deck").forEach(el=>el.classList.toggle("sel",el.dataset.id===id));
+  $("#panel").classList.add("open");renderPanel();
+}
+function closePanel(){cur=null;$("#panel").classList.remove("open");$$(".deck").forEach(el=>el.classList.remove("sel"))}
+$("#pClose").onclick=closePanel;
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!$("#dlg").open)closePanel()});
+$$(".tab").forEach(t=>t.onclick=()=>{tab=t.dataset.t;renderPanel()});
+function renderPanel(){
+  const d=cur;if(!d)return;
+  $("#pTitle").textContent=d.title;
+  $("#pSub").innerHTML=`${esc(d.owner.name)} · v${d.version} · ${size(d.bytes)}${d.slides?" · "+d.slides+" slide":""}`;
+  const own=d.role==="owner",ed=own||d.role==="edit";
+  const a=[];
+  if(d.deletedMs){if(own){a.push('<button class="pri sm" data-a="undelete">↺ Khôi phục</button>','<button class="danger sm" data-a="purge">Xoá vĩnh viễn</button>')}}
+  else{
+    if(d.preview)a.push(`<a href="/ws/d/${esc(d.id)}" target="_blank" rel="noopener"><button class="pri sm">▶ Xem trên web</button></a>`);
+    a.push(`<a href="/api/ws/decks/${esc(d.id)}/file"><button class="sm">⬇ Tải .zip</button></a>`);
+    if(ed)a.push('<button class="sm" data-a="rename">✎ Đổi tên</button>');
+    a.push('<button class="sm" data-a="copy">⧉ Tạo bản sao</button>');
+    if(own)a.push('<button class="danger sm" data-a="delete">🗑 Xoá</button>');
+  }
+  $("#pActs").innerHTML=a.join("");
+  $$("#pActs [data-a]").forEach(b=>b.onclick=()=>act(b.dataset.a));
+  $$(".tab").forEach(t=>t.classList.toggle("on",t.dataset.t===tab));
+  const others=d.presence.filter(p=>p.id!==me.id);
+  const pres=others.length?`<div class="row small" style="margin-bottom:12px;padding:10px 12px;background:#fffbeb;border-radius:10px;color:var(--warn)">${others.map(p=>av(p,"s")).join("")}<span>${others.map(p=>esc(p.name)+(p.editing?" đang sửa":" đang xem")).join(", ")}</span></div>`:"";
+  if(tab==="share")renderShare(pres);else if(tab==="versions")renderVersions(pres);else renderComments(pres);
+}
+async function act(a){
+  const d=cur;
+  try{
+    if(a==="rename"){const t=await ask("Đổi tên bộ slide",[{k:"title",label:"Tên",value:d.title}]);if(!t)return;cur=await api("/api/ws/decks/"+d.id,{method:"PATCH",json:{title:t.title}})}
+    if(a==="copy"){const c=await api("/api/ws/decks/"+d.id+"/copy",{method:"POST"});toast("Đã tạo “"+c.title+"”");await loadDecks();return openDeck(c.id)}
+    if(a==="delete"){if(!await confirmDlg("Chuyển “"+d.title+"” vào thùng rác?","Khôi phục được trong Thùng rác."))return;await api("/api/ws/decks/"+d.id,{method:"DELETE"});toast("Đã chuyển vào thùng rác");closePanel();await loadFolders();return loadDecks()}
+    if(a==="purge"){if(!await confirmDlg("Xoá vĩnh viễn “"+d.title+"”?","Mọi phiên bản và bình luận sẽ mất, không khôi phục được."))return;await api("/api/ws/decks/"+d.id,{method:"DELETE"});toast("Đã xoá vĩnh viễn");closePanel();return loadDecks()}
+    if(a==="undelete"){await api("/api/ws/decks/"+d.id,{method:"PATCH",json:{deleted:false}});toast("Đã khôi phục");closePanel();await loadFolders();return loadDecks()}
+    renderPanel();loadDecks();
+  }catch(e){toast(e.message)}
+}
+
+function renderShare(pres){
+  const d=cur,own=d.role==="owner";
+  const fol=d.folder?folderOf(d.folder):null;
+  let h=pres;
+  h+=`<div style="font-weight:600;margin-bottom:6px">Thư mục</div>`;
+  if(own){h+=`<select id="sFolder"><option value="">— Ngoài thư mục —</option>${folders.filter(f=>f.role!=="view").map(f=>`<option value="${esc(f.id)}"${f.id===d.folder?" selected":""}>${esc(f.name)}</option>`).join("")}</select>`}
+  else h+=`<div class="mut">${fol?esc(fol.name):"Ngoài thư mục"}</div>`;
+  if(fol&&fol.members.length)h+=`<div class="mut small" style="margin-top:6px">Thành viên thư mục cũng có quyền: ${fol.members.map(m=>esc(m.name||m.email)+" ("+ROLE[m.role]+")").join(", ")}</div>`;
+  h+=`<div style="font-weight:600;margin:18px 0 6px">Người được chia sẻ</div>`;
+  h+=`<div class="item">${av(d.owner)}<div class="grow"><div>${esc(d.owner.name)}</div><div class="mut small">${esc(d.owner.email)}</div></div><span class="badge b-owner">Chủ</span></div>`;
+  h+=d.members.map((m,i)=>`<div class="item">${av({name:m.name||m.email,email:m.email})}<div class="grow"><div>${esc(m.name||m.email)}</div><div class="mut small">${esc(m.email)}${m.hasAccount?"":" · chưa có tài khoản"}</div></div>
+    ${own?`<select data-i="${i}" class="mRole" style="width:96px;height:32px"><option value="view"${m.role==="view"?" selected":""}>Xem</option><option value="edit"${m.role==="edit"?" selected":""}>Sửa</option></select><button class="ghost sm mDel" data-i="${i}" title="Bỏ">✕</button>`:`<span class="badge b-${m.role}">${ROLE[m.role]}</span>`}</div>`).join("");
+  if(own)h+=`<form class="row" id="addM" style="margin-top:12px"><input id="mEmail" type="email" list="ulist" placeholder="Thêm email…" required class="grow"><select id="mRole" style="width:96px"><option value="view">Xem</option><option value="edit">Sửa</option></select><button class="pri">Mời</button></form><datalist id="ulist"></datalist>
+    <div class="mut small" style="margin-top:8px">Người có quyền <b>Sửa</b> lưu được phiên bản mới từ app. Ai xem được cũng bình luận được.</div>`;
+  $("#pBody").innerHTML=h;
+  if(!own)return;
+  const save=async list=>{try{cur=await api("/api/ws/decks/"+d.id,{method:"PATCH",json:{members:list}});renderPanel()}catch(e){toast(e.message)}};
+  const list=()=>d.members.map(m=>({email:m.email,role:m.role}));
+  $$(".mRole").forEach(s=>s.onchange=()=>{const l=list();l[+s.dataset.i].role=s.value;save(l)});
+  $$(".mDel").forEach(b=>b.onclick=()=>{const l=list();l.splice(+b.dataset.i,1);save(l)});
+  $("#addM").onsubmit=e=>{e.preventDefault();const l=list().filter(m=>m.email!==$("#mEmail").value.trim().toLowerCase());l.push({email:$("#mEmail").value.trim(),role:$("#mRole").value});save(l)};
+  $("#sFolder").onchange=async()=>{try{cur=await api("/api/ws/decks/"+d.id,{method:"PATCH",json:{folder:$("#sFolder").value}});await loadFolders();renderPanel();loadDecks()}catch(e){toast(e.message)}};
+  (users.length?Promise.resolve(users):api("/api/ws/users").then(u=>users=u)).then(u=>{const dl=$("#ulist");if(dl)dl.innerHTML=u.filter(x=>x.id!==me.id).map(x=>`<option value="${esc(x.email)}">${esc(x.name)}</option>`).join("")}).catch(()=>{});
+}
+
+function renderVersions(pres){
+  const d=cur,ed=d.role!=="view";
+  $("#pBody").innerHTML=pres+d.versions.map((v,i)=>`<div class="ver${i===0?" cur":""}"><span class="dot"></span><div class="grow">
+    <div class="row"><b>Phiên bản ${v.n}</b>${i===0?'<span class="badge b-owner">Hiện tại</span>':""}</div>
+    <div class="small mut">${esc(v.by.name)} · ${ago(v.atMs)} · ${size(v.bytes)}${v.slides?" · "+v.slides+" slide":""}</div>
+    ${v.note?`<div class="small" style="margin-top:2px">${esc(v.note)}</div>`:""}
+    <div class="row" style="margin-top:6px"><a href="/api/ws/decks/${esc(d.id)}/file?v=${v.n}"><button class="sm">⬇ Tải</button></a>${v.preview?`<a href="/ws/d/${esc(d.id)}?v=${v.n}" target="_blank" rel="noopener"><button class="sm">▶ Xem</button></a>`:""}${ed&&i>0&&!d.deletedMs?`<button class="sm" data-v="${v.n}">↺ Khôi phục bản này</button>`:""}</div></div></div>`).join("");
+  $$("#pBody [data-v]").forEach(b=>b.onclick=async()=>{
+    if(!await confirmDlg("Khôi phục phiên bản "+b.dataset.v+"?","Tạo phiên bản mới giống hệt bản "+b.dataset.v+". Các bản khác vẫn giữ nguyên."))return;
+    try{cur=await api(`/api/ws/decks/${d.id}/restore?v=${b.dataset.v}`,{method:"POST"});toast("Đã khôi phục thành phiên bản "+cur.version);renderPanel();loadDecks()}catch(e){toast(e.message)}});
+}
+
+async function renderComments(pres){
+  const d=cur;let list=[];
+  try{list=await api("/api/ws/decks/"+d.id+"/comments")}catch(e){toast(e.message)}
+  if(cur!==d||tab!=="comments")return;
+  const roots=list.filter(c=>!c.parent).sort((a,b)=>a.resolved-b.resolved||a.slide-b.slide||a.atMs-b.atMs);
+  const kids=p=>list.filter(c=>c.parent===p).sort((a,b)=>a.atMs-b.atMs);
+  const one=(c,root)=>`<div class="row" style="align-items:flex-start">${av(c.by,"s")}<div class="grow"><div class="row small"><b>${esc(c.by.name)}</b><span class="mut">${ago(c.atMs)}</span>${root?`<span class="slidechip">Slide ${c.slide+1}</span>`:""}</div><p>${esc(c.text)}</p></div>${c.canDelete?`<button class="ghost sm cDel" data-id="${esc(c.id)}" title="Xoá">✕</button>`:""}</div>`;
+  let h=pres+`<form id="cNew" style="margin-bottom:16px"><textarea id="cText" placeholder="Góp ý cho slide…" required></textarea><div class="row" style="margin-top:8px"><span class="small mut">Slide</span><input id="cSlide" type="number" min="1" value="1" style="width:80px;height:32px"><span class="grow"></span><button class="pri sm">Gửi bình luận</button></div></form>`;
+  h+=roots.length?roots.map(c=>`<div class="cm${c.resolved?" res":""}">${one(c,true)}${kids(c.id).map(k=>`<div class="rp">${one(k,false)}</div>`).join("")}
+    <div class="row" style="margin-top:8px"><input class="cRep" data-id="${esc(c.id)}" placeholder="Trả lời…" style="height:32px"><button class="sm cRes" data-id="${esc(c.id)}" data-r="${c.resolved?0:1}">${c.resolved?"Mở lại":"✓ Xong"}</button></div></div>`).join(""):'<div class="mut" style="text-align:center;padding:20px">Chưa có bình luận.</div>';
+  $("#pBody").innerHTML=h;
+  const reload=async()=>{cur=await api("/api/ws/decks/"+d.id);renderPanel();loadDecks()};
+  $("#cNew").onsubmit=async e=>{e.preventDefault();try{await api("/api/ws/decks/"+d.id+"/comments",{method:"POST",json:{slide:Math.max(0,(+$("#cSlide").value||1)-1),text:$("#cText").value}});reload()}catch(err){toast(err.message)}};
+  $$(".cRep").forEach(i=>i.onkeydown=async e=>{if(e.key!=="Enter"||!i.value.trim())return;try{await api("/api/ws/decks/"+d.id+"/comments",{method:"POST",json:{parent:i.dataset.id,text:i.value}});reload()}catch(err){toast(err.message)}});
+  $$(".cRes").forEach(b=>b.onclick=async()=>{try{await api("/api/ws/comments/"+b.dataset.id,{method:"PATCH",json:{resolved:b.dataset.r==="1"}});reload()}catch(err){toast(err.message)}});
+  $$(".cDel").forEach(b=>b.onclick=async()=>{try{await api("/api/ws/comments/"+b.dataset.id,{method:"DELETE"});reload()}catch(err){toast(err.message)}});
+}
+
+// ---------- hộp thoại ----------
+function ask(title,fields,ok="Lưu"){
+  return new Promise(res=>{
+    const f=$("#dlgForm");
+    f.innerHTML=`<h3>${esc(title)}</h3>`+fields.map(x=>x.type==="check"?`<label class="row" style="font-weight:500"><input type="checkbox" name="${x.k}" style="width:auto;height:auto"${x.value?" checked":""}> ${esc(x.label)}</label>`:`<label>${esc(x.label)}</label><input name="${x.k}" type="${x.type||"text"}" value="${esc(x.value||"")}" placeholder="${esc(x.ph||"")}"${x.req===false?"":" required"}>`).join("")+
+      `<div class="row" style="margin-top:20px;justify-content:flex-end"><button value="cancel" formnovalidate>Huỷ</button><button class="pri" value="ok">${esc(ok)}</button></div>`;
+    const d=$("#dlg");d.returnValue="";d.showModal();
+    d.onclose=()=>{if(d.returnValue!=="ok")return res(null);const o={};fields.forEach(x=>o[x.k]=x.type==="check"?f.elements[x.k].checked:f.elements[x.k].value.trim());res(o)};
+  });
+}
+function confirmDlg(title,msg){
+  return new Promise(res=>{
+    $("#dlgForm").innerHTML=`<h3>${esc(title)}</h3><div class="mut">${esc(msg)}</div><div class="row" style="margin-top:20px;justify-content:flex-end"><button value="cancel">Huỷ</button><button class="pri" value="ok">Đồng ý</button></div>`;
+    const d=$("#dlg");d.returnValue="";d.showModal();d.onclose=()=>res(d.returnValue==="ok");
+  });
+}
+function info(title,html){
+  $("#dlgForm").innerHTML=`<h3>${esc(title)}</h3>${html}<div class="row" style="margin-top:20px;justify-content:flex-end"><button class="pri" value="ok">Xong</button></div>`;
+  $("#dlg").returnValue="";$("#dlg").showModal();$("#dlg").onclose=null;
+}
+
+// ---------- thư mục ----------
+$("#newFolder").onclick=async()=>{
+  const r=await ask("Thư mục chung mới",[{k:"name",label:"Tên thư mục",ph:"Phòng Kinh doanh"}],"Tạo");if(!r)return;
+  try{const f=await api("/api/ws/folders",{method:"POST",json:{name:r.name}});await loadFolders();show("f:"+f.id)}catch(e){toast(e.message)}
+};
+$("#folderSet").onclick=()=>folderDialog(folderOf(view.slice(2)));
+function folderDialog(f){
+  if(!f)return;const own=f.role==="owner";let mem=f.members.map(m=>({...m}));
+  const draw=()=>{
+    $("#dlgForm").innerHTML=`<h3>${own?"Thư mục & thành viên":"Thành viên thư mục"}</h3>
+      ${own?`<label>Tên thư mục</label><input id="fName" value="${esc(f.name)}">`:""}
+      <div class="mut small" style="margin:12px 0 4px">Thành viên thấy mọi bộ slide trong thư mục theo quyền dưới đây.</div>
+      <div class="item">${av(f.owner,"s")}<div class="grow">${esc(f.owner.name)}</div><span class="badge b-owner">Chủ</span></div>
+      ${mem.map((m,i)=>`<div class="item">${av({name:m.name||m.email,email:m.email},"s")}<div class="grow">${esc(m.name||m.email)}<div class="mut small">${esc(m.email)}</div></div>${own?`<select data-i="${i}" class="fr" style="width:90px;height:32px"><option value="view"${m.role==="view"?" selected":""}>Xem</option><option value="edit"${m.role==="edit"?" selected":""}>Sửa</option></select><button type="button" class="ghost sm fd" data-i="${i}">✕</button>`:`<span class="badge b-${m.role}">${ROLE[m.role]}</span>`}</div>`).join("")}
+      ${own?`<div class="row" style="margin-top:10px"><input id="fEmail" type="email" placeholder="Thêm email…" class="grow"><select id="fRole" style="width:90px"><option value="view">Xem</option><option value="edit">Sửa</option></select><button type="button" id="fAdd">Thêm</button></div>`:""}
+      <div class="err" id="fErr"></div>
+      <div class="row" style="margin-top:16px">${own?'<button type="button" class="danger" id="fDel">Xoá thư mục</button>':""}<span class="grow"></span><button value="cancel" formnovalidate>${own?"Huỷ":"Đóng"}</button>${own?'<button class="pri" type="button" id="fSave">Lưu</button>':""}</div>`;
+    if(!own)return;
+    $$(".fr").forEach(s=>s.onchange=()=>mem[+s.dataset.i].role=s.value);
+    $$(".fd").forEach(b=>b.onclick=()=>{mem.splice(+b.dataset.i,1);draw()});
+    $("#fAdd").onclick=()=>{const e=$("#fEmail").value.trim().toLowerCase();if(!e)return;mem=mem.filter(m=>m.email!==e);mem.push({email:e,role:$("#fRole").value});draw()};
+    $("#fSave").onclick=async()=>{try{await api("/api/ws/folders/"+f.id,{method:"PATCH",json:{name:$("#fName").value,members:mem.map(m=>({email:m.email,role:m.role}))}});$("#dlg").close();await loadFolders();show(view)}catch(e){$("#fErr").textContent=e.message}};
+    $("#fDel").onclick=async()=>{$("#dlg").close();if(!await confirmDlg("Xoá thư mục “"+f.name+"”?","Bộ slide trong thư mục không bị xoá: chúng ra ngoài thư mục, thành viên vẫn giữ quyền."))return;try{await api("/api/ws/folders/"+f.id,{method:"DELETE"});await loadFolders();show("all")}catch(e){toast(e.message)}};
+  };
+  draw();$("#dlg").returnValue="";$("#dlg").onclose=null;$("#dlg").showModal();
+}
+
+// ---------- tài khoản ----------
+$("#meMenu").onclick=async()=>{
+  $("#dlgForm").innerHTML=`<h3>Tài khoản</h3><label>Tên hiển thị</label><input id="uName" value="${esc(me.name)}">
+    <label>Mật khẩu hiện tại</label><input id="uOld" type="password" autocomplete="current-password" placeholder="Chỉ cần khi đổi mật khẩu">
+    <label>Mật khẩu mới</label><input id="uNew" type="password" autocomplete="new-password" placeholder="Ít nhất 8 ký tự">
+    <div class="err" id="uErr"></div>
+    <div class="row" style="margin-top:12px"><button type="button" class="danger" id="uOut">Đăng xuất</button><span class="grow"></span><button value="cancel" formnovalidate>Huỷ</button><button class="pri" type="button" id="uSave">Lưu</button></div>`;
+  $("#dlg").returnValue="";$("#dlg").onclose=null;$("#dlg").showModal();
+  $("#uOut").onclick=async()=>{await api("/api/ws/logout",{method:"POST"}).catch(()=>{});$("#dlg").close();me=null;showAuth()};
+  $("#uSave").onclick=async()=>{try{const b={name:$("#uName").value};if($("#uNew").value){b.password=$("#uNew").value;b.oldPassword=$("#uOld").value}me=await api("/api/ws/me",{method:"PATCH",json:b});$("#dlg").close();toast("Đã lưu");start()}catch(e){$("#uErr").textContent=e.message}};
+};
+
+// ---------- quản trị ----------
+async function showAdmin(){
+  let us=[],inv=[];
+  try{[us,inv]=await Promise.all([api("/api/ws/users"),api("/api/ws/invites")])}catch(e){$("#content").innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
+  users=us;
+  $("#content").innerHTML=`<div class="row" style="margin-bottom:12px"><b class="grow">Người dùng (${us.length})</b><button class="pri sm" id="invNew">＋ Mời người</button></div>
+  <table><tr><th>Người</th><th>Vai trò</th><th>Lần cuối</th><th></th></tr>${us.map(u=>`<tr><td><div class="row">${av(u)}<div><div style="font-weight:600">${esc(u.name)}${u.id===me.id?' <span class="mut small">(bạn)</span>':""}</div><div class="mut small">${esc(u.email)}</div></div></div></td>
+    <td>${u.admin?'<span class="badge b-owner">Quản trị</span>':'<span class="badge">Thành viên</span>'} ${u.disabled?'<span class="badge" style="background:#fef2f2;color:var(--bad)">Đã khoá</span>':""}</td>
+    <td class="mut small">${ago(u.lastMs)}</td>
+    <td style="text-align:right">${u.id===me.id?"":`<button class="sm" data-u="${esc(u.id)}" data-a="admin">${u.admin?"Bỏ quản trị":"Cho làm quản trị"}</button> <button class="sm" data-u="${esc(u.id)}" data-a="reset">Đặt lại mật khẩu</button> <button class="sm ${u.disabled?"":"danger"}" data-u="${esc(u.id)}" data-a="lock">${u.disabled?"Mở khoá":"Khoá"}</button> <button class="ghost sm danger" data-u="${esc(u.id)}" data-a="del" title="Xoá tài khoản">✕</button>`}</td></tr>`).join("")}</table>
+  <div style="margin:28px 0 12px;font-weight:700">Lời mời đang chờ (${inv.length})</div>
+  ${inv.length?`<table><tr><th>Cho email</th><th>Hết hạn</th><th>Link mời</th><th></th></tr>${inv.map(i=>`<tr><td>${esc(i.email||"Bất kỳ ai có link")}${i.admin?' <span class="badge b-owner">Quản trị</span>':""}</td><td class="mut small">${new Date(i.expiresMs).toLocaleDateString("vi-VN")}</td><td><button class="sm" data-copy="${esc(i.url)}">Chép link</button></td><td style="text-align:right"><button class="ghost sm danger" data-inv="${esc(i.code)}">Thu hồi</button></td></tr>`).join("")}</table>`:'<div class="mut">Chưa có lời mời nào.</div>'}`;
+  $("#invNew").onclick=async()=>{
+    const r=await ask("Mời người vào workspace",[{k:"email",label:"Email (để trống = ai có link cũng dùng được, một lần)",type:"email",req:false,ph:"ban@congty.vn"},{k:"admin",label:"Cho làm quản trị",type:"check"}],"Tạo link mời");if(!r)return;
+    try{const i=await api("/api/ws/invites",{method:"POST",json:{email:r.email,admin:r.admin}});await navigator.clipboard?.writeText(i.url).catch(()=>{});
+      info("Link mời đã tạo",`<div class="mut">Gửi link này cho người được mời (hạn 14 ngày, dùng một lần):</div><code class="link">${esc(i.url)}</code><div class="mut small">Đã chép vào bộ nhớ tạm.</div>`);showAdmin()}catch(e){toast(e.message)}};
+  $$("[data-copy]").forEach(b=>b.onclick=()=>{navigator.clipboard?.writeText(b.dataset.copy);toast("Đã chép link mời")});
+  $$("[data-inv]").forEach(b=>b.onclick=async()=>{await api("/api/ws/invites/"+b.dataset.inv,{method:"DELETE"}).catch(e=>toast(e.message));showAdmin()});
+  $$("[data-u]").forEach(b=>b.onclick=async()=>{
+    const u=us.find(x=>x.id===b.dataset.u),a=b.dataset.a;
+    try{
+      if(a==="admin")await api("/api/ws/users/"+u.id,{method:"PATCH",json:{admin:!u.admin}});
+      if(a==="lock")await api("/api/ws/users/"+u.id,{method:"PATCH",json:{disabled:!u.disabled}});
+      if(a==="reset"){if(!await confirmDlg("Đặt lại mật khẩu của "+u.name+"?","Tạo mật khẩu tạm; mọi phiên đăng nhập của người này bị đăng xuất."))return;
+        const r=await api("/api/ws/users/"+u.id,{method:"PATCH",json:{resetPassword:true}});info("Mật khẩu tạm",`<div class="mut">Gửi cho ${esc(u.name)} và nhắc đổi sau khi đăng nhập:</div><code class="link" style="font-size:16px;letter-spacing:.06em">${esc(r.tempPassword)}</code>`)}
+      if(a==="del"){if(!await confirmDlg("Xoá tài khoản "+u.name+"?","Bộ slide và thư mục của người này chuyển sang bạn."))return;await api("/api/ws/users/"+u.id,{method:"DELETE"})}
+      if(a!=="reset")showAdmin();
+    }catch(e){toast(e.message)}});
+}
+
+// ---------- tự làm mới (ai đang mở, bộ slide mới) ----------
+setInterval(()=>{if(me&&!$("#app").hidden&&view!=="admin"&&!document.hidden&&!$("#dlg").open)loadDecks().catch(()=>{})},30000);
+
+(async()=>{try{cfg=await api("/api/ws/config",{noAuth:true});me=await api("/api/ws/me",{noAuth:true});start()}catch(e){showAuth()}})();
+</script>
+</body></html>

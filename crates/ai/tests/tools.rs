@@ -202,9 +202,11 @@ async fn get_deck_check_deck_va_khuon_chuan() {
 fn cong_cu_giong_het_ban_js() {
     let names: Vec<&str> = TOOLS.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(
-        names,
+        names[..20],
         ["get_deck", "get_standard", "read_slide", "write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_theme", "create_deck", "view_slides", "check_deck", "read_attachment", "view_attachment", "update_brief", "search_history", "read_turn", "use_image"]
     );
+    // công cụ clone chỉ có ở bản Rust
+    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style"]);
     assert_eq!(TOOLS[2].input_schema, json!({ "type": "object", "properties": { "slide": { "type": "integer", "description": "số slide, từ 1" } }, "required": ["slide"], "additionalProperties": false }));
 }
 
@@ -251,4 +253,55 @@ async fn mcp_can_ma_bi_mat_chan_trang_web_bao_loi_cong_cu() {
     let r = c.get(&m.url).header("authorization", tok.unwrap()).send().await.unwrap();
     assert_eq!(r.status(), 405);
     m.close();
+}
+
+/// Ảnh mẫu: nền kem, thanh tiêu đề xanh đậm, khối đỏ bên phải.
+fn mau_png() -> Vec<u8> {
+    let mut im = image::RgbImage::from_pixel(1920, 1080, image::Rgb([250, 248, 240]));
+    for y in 140..260 { for x in 140..940 { im.put_pixel(x, y, image::Rgb([20, 30, 60])) } }
+    for y in 300..800 { for x in 1100..1700 { im.put_pixel(x, y, image::Rgb([220, 60, 40])) } }
+    replica::img::png(&im)
+}
+
+#[tokio::test]
+async fn clone_anh_do_cat_va_ap_phong_cach() {
+    let x = setup();
+    let i = x.tools.attach.add("mau.png", &mau_png()).unwrap();
+    let r = x.tools.call("analyze_image", json!({ "id": i.id })).await.unwrap();
+    let t = r[0].as_text().unwrap();
+    assert!(t.contains("2 khối") && t.contains("khối màu"), "{t}");
+    assert!(matches!(&r[1], Content::Image { .. }));
+    let c = x.call("crop_image", json!({ "id": i.id, "x": 1100, "y": 300, "w": 600, "h": 500, "name": "khối đỏ" })).await.unwrap();
+    assert!(c.contains("600×500") && c.contains("../assets/img/khoi-do.png"), "{c}");
+    assert!(x.dir.join("assets/img/khoi-do.png").exists());
+    // áp phong cách: không tải font (không có tên font) để test chạy không cần mạng
+    let s = x.call("apply_style", json!({ "bg": "#FAF8F0", "ink": "#14203c", "accent": "#dc3c28" })).await.unwrap();
+    assert!(s.contains("Đã áp phong cách"), "{s}");
+    let css = std::fs::read_to_string(x.dir.join("assets/deck.css")).unwrap();
+    assert!(css.contains("/* phong-cach:bat-dau */") && css.contains("--teal:#dc3c28") && css.contains("--paper:#faf8f0"));
+    assert!(x.call("apply_style", json!({ "bg": "đỏ", "ink": "#000000", "accent": "#ffffff" })).await.unwrap_err().contains("#rrggbb"));
+    // hoàn tác cả lượt gỡ cả ảnh cắt và phong cách
+    x.turn().lock().unwrap().undo().unwrap();
+    assert!(!std::fs::read_to_string(x.dir.join("assets/deck.css")).unwrap().contains("phong-cach"));
+    assert!(!x.dir.join("assets/img/khoi-do.png").exists());
+    // clone_web từ chối địa chỉ nội bộ trước khi làm gì
+    let e = x.call("clone_web", json!({ "url": "http://127.0.0.1:8080/", "mode": "layout" })).await.unwrap_err();
+    assert!(e.contains("công khai") || e.contains("Chrome"), "{e}");
+}
+
+/// Cần mạng và Chrome: cargo test -p ai --test tools clone_web_that -- --ignored
+#[tokio::test]
+#[ignore]
+async fn clone_web_that() {
+    let x = setup();
+    let r = x.call("clone_web", json!({ "url": "https://www.rust-lang.org", "mode": "layout", "screens": 2 })).await.unwrap();
+    assert!(r.contains("Đã thêm slide 6–7"), "{r}");
+    let html = std::fs::read_to_string(x.dir.join("slides").join(x.deck().slides[5].file.trim_start_matches("slides/"))).unwrap();
+    assert!(html.contains("assets/img/web-") && html.contains("Fira Sans"), "{}", &html[..html.len().min(2000)]);
+    assert!(x.dir.join("assets/fonts/google.css").exists());
+    let c = x.call("clone_web", json!({ "url": "https://www.rust-lang.org", "mode": "content" })).await.unwrap();
+    assert!(c.contains("Nội dung chính") && c.contains("Rust"), "{c}");
+    let s = x.call("clone_web", json!({ "url": "https://www.rust-lang.org", "mode": "style" })).await.unwrap();
+    assert!(s.contains("Gợi ý apply_style"), "{s}");
+    println!("{r}\n---\n{}\n---\n{s}", &c[..c.len().min(1500)]);
 }

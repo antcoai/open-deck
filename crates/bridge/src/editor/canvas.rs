@@ -822,6 +822,9 @@ pub(crate) fn preview_stop() {
     status("");
 }
 
+/// Gói hiệu ứng thêm (giống deck::fx::CSS).
+const FX_CSS: &str = include_str!("../../../deck/src/fx.css");
+
 /// Bộ slide hỗ trợ những gì: hệ data-a, lớp chuyển động lặp, phiên bản deck.js.
 pub(crate) fn detect_caps(d: &Document, w: &Window) -> Caps {
     let mut sels: Vec<String> = Vec::new();
@@ -839,7 +842,17 @@ pub(crate) fn detect_caps(d: &Document, w: &Window) -> Caps {
             if let Some(s) = js_get(&r, "selectorText").as_string() { sels.push(s) }
         }
     }
-    let all = sels.join(" , ");
+    let mut all = sels.join(" , ");
+    // bộ dùng hệ data-a nhưng chưa có gói hiệu ứng thêm: nạp gói vào trang sửa để xem thử được
+    // (chỉ trong trang sửa; khi lưu slide dùng kiểu mới, app tự nối gói vào deck.css)
+    if all.contains("[data-a") && !all.contains("mask") {
+        if let (Ok(el), Some(head)) = (d.create_element("style"), d.head()) {
+            let _ = el.set_attribute("data-hpedit", "fx");
+            el.set_text_content(Some(FX_CSS));
+            let _ = head.append_child(&el);
+            all += " , .m-float , .m-shine , .m-orbit";
+        }
+    }
     let has_class = |c: &str| {
         let pat = format!(".{c}");
         all.match_indices(&pat).any(|(i, _)| all[i + pat.len()..].chars().next().is_none_or(|ch| !(ch.is_alphanumeric() || ch == '_' || ch == '-')))
