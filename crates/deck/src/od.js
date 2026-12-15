@@ -1,4 +1,4 @@
-/*! od.js r1 */
+/*! od.js r4 */
 /* OpenDeck Slide SDK (od.js), phiên bản giao thức 1.
  * Nhúng vào slide: <script src="../assets/od.js"></script>, rồi dùng window.od.
  * Mọi trao đổi với sân khấu đều qua postMessage (không chạm vào trang cha), nên slide vẫn chạy
@@ -19,11 +19,13 @@
   var listeners = {};
   var state = {};
   var mode = 'none';
+  // ngoài sân khấu OpenDeck (mở riêng, file HTML xuất, nhúng chỗ khác) là màn chính; sân khấu báo vai trò thật qua {deck:'role'}
+  var role = 'standalone';
   var entered = false;
   // phần tử tương tác: bấm vào đây không chuyển slide
   var TT = 'a[href],button,input,select,textarea,label,summary,option,video[controls],audio[controls],iframe,' +
     '[contenteditable=""],[contenteditable="true"],[data-od-tt],[role=button],[role=slider],[role=checkbox],' +
-    '[role=tab],[role=link],[draggable="true"],.jxgbox';
+    '[role=tab],[role=link],[draggable="true"],.jxgbox,od-graph,od-model3d,[data-od-on],[data-od-bind]';
   var FULL_KEYS = ['PageDown', 'PageUp', 'Escape'];
   var NAV_KEYS = ['ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'PageDown', 'PageUp', ' ', 'Enter', 'Backspace', 'Home', 'End'];
 
@@ -66,6 +68,10 @@
   var od = {
     version: V,
     get mode() { return mode; },
+    /** Màn đang chạy slide: audience (màn chiếu) | presenter | preview | standalone (mở riêng, file xuất). */
+    get role() { return role; },
+    /** Màn "chính" chạy game, phát trạng thái cho màn khác theo dõi. */
+    get main() { return role === 'audience' || role === 'standalone'; },
     /** Ảnh tĩnh / ô xem trước / lúc xuất PDF: hiện trạng thái cuối, không chờ người dùng. */
     get final() { return /[?&]final\b/.test(location.search); },
     /** Đổi kiểu tương tác lúc chạy: 'none' | 'zones' | 'full'. */
@@ -74,7 +80,7 @@
     prev: function () { send({ deck: 'nav', delta: -1 }); },
     /** Tới slide số n (đếm từ 1). */
     goto: function (n) { send({ deck: 'goto', slide: n | 0 }); },
-    /** Sự kiện: enter, leave, step(n), state(key, value, fromOther). Trả về hàm huỷ đăng ký. */
+    /** Sự kiện: enter, leave, step(n), state(key, value, fromOther), role(r). Trả về hàm huỷ đăng ký. */
     on: function (type, f) {
       (listeners[type] = listeners[type] || []).push(f);
       if (type === 'enter' && entered) { try { f(); } catch (e) { console.error(e); } }
@@ -89,6 +95,12 @@
     state: {
       get: function (k) { return state[k]; },
       all: function () { return JSON.parse(JSON.stringify(state)); },
+      /** Giá trị khởi đầu chỉ ở màn này (không gửi sang màn kia, không đè giá trị đã có). */
+      init: function (k, v) {
+        if (state[k] !== undefined) return;
+        state[k] = v;
+        emit('state', k, v, false);
+      },
       set: function (k, v) {
         state[k] = v;
         send({ deck: 'state', key: String(k), value: v === undefined ? null : v });
@@ -111,12 +123,19 @@
       case 'leave':
         if (entered) { entered = false; emit('leave'); }
         break;
+      case 'role':
+        role = d.role === 'audience' || d.role === 'presenter' ? d.role : 'preview';
+        emit('role', role);
+        break;
       case 'step':
         emit('step', d.step | 0);
         break;
       case 'state':
         state[d.key] = d.value;
         emit('state', d.key, d.value, true);
+        break;
+      case 'input':
+        if (d.ev && typeof d.ev === 'object') replay(d.ev);
         break;
       case 'state-init':
         if (d.state && typeof d.state === 'object') {
@@ -163,6 +182,48 @@
     if (NAV_KEYS.indexOf(e.key) >= 0 && !mods) e.preventDefault();
     send({ deck: 'key', key: e.key, mods: mods });
   }, true);
+
+  // ---- chuyển tiếp thao tác (kiểu full): phím và chuột ở màn người trình bày điều khiển game ở màn chiếu
+  function forwarding() { return inFrame && mode === 'full' && role === 'presenter'; }
+  var lastMove = 0;
+  function fwd(e, ev) {
+    if (!forwarding()) return false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    send({ deck: 'input', ev: ev });
+    return true;
+  }
+  ['keydown', 'keyup'].forEach(function (type) {
+    addEventListener(type, function (e) {
+      if (FULL_KEYS.indexOf(e.key) >= 0) return;
+      fwd(e, { type: type, key: e.key, code: e.code, shift: e.shiftKey, repeat: e.repeat });
+    }, true);
+  });
+  ['pointerdown', 'pointerup', 'pointermove', 'click', 'dblclick', 'wheel'].forEach(function (type) {
+    addEventListener(type, function (e) {
+      if (!forwarding()) return;
+      if (type === 'pointermove') { var t = Date.now(); if (t - lastMove < 30) { e.preventDefault(); e.stopImmediatePropagation(); return; } lastMove = t; }
+      fwd(e, { type: type, x: e.clientX, y: e.clientY, button: e.button || 0, buttons: e.buttons || 0, dy: e.deltaY || 0 });
+    }, { capture: true, passive: false });
+  });
+  /** Thao tác nhận từ màn kia: phát lại như người dùng làm ở đây (sự kiện tổng hợp). */
+  function replay(ev) {
+    if (!od.main) return;
+    if (ev.type === 'keydown' || ev.type === 'keyup') {
+      var tk = document.activeElement && document.activeElement !== document.body ? document.activeElement : document;
+      tk.dispatchEvent(new KeyboardEvent(ev.type, { key: ev.key, code: ev.code, shiftKey: !!ev.shift, repeat: !!ev.repeat, bubbles: true, cancelable: true }));
+      return;
+    }
+    var x = +ev.x || 0, y = +ev.y || 0;
+    var el = document.elementFromPoint(x, y) || document.body;
+    var o = { clientX: x, clientY: y, screenX: x, screenY: y, button: ev.button | 0, buttons: ev.buttons | 0, bubbles: true, cancelable: true, view: window };
+    if (ev.type === 'wheel') { el.dispatchEvent(new WheelEvent('wheel', Object.assign({ deltaY: +ev.dy || 0 }, o))); return; }
+    if (ev.type === 'click' || ev.type === 'dblclick') { el.dispatchEvent(new MouseEvent(ev.type, o)); return; }
+    var p = Object.assign({ pointerId: 1, pointerType: 'mouse', isPrimary: true }, o);
+    el.dispatchEvent(new PointerEvent(ev.type, p));
+    var mouse = { pointerdown: 'mousedown', pointerup: 'mouseup', pointermove: 'mousemove' }[ev.type];
+    if (mouse) el.dispatchEvent(new MouseEvent(mouse, o));
+  }
 
   function hello() {
     mode = declared();

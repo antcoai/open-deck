@@ -1,6 +1,6 @@
 # Slide tương tác: nền móng (od.js)
 
-Ngày: 2026-12-15 · Trạng thái: đợt 1 đã làm (nền móng), các đợt sau còn mở
+Ngày: 2026-12-15 · Trạng thái: đợt 1 (nền móng) và đợt 1b (khối web, hành động, game) đã làm; các đợt sau còn mở
 
 ## Vì sao
 
@@ -58,7 +58,10 @@ Mọi tin là object có `deck: <loại>`. Tin do od.js gửi có thêm `od: 1`.
 
 Slide đang tương tác (`mode` khác `none`) mà gửi tin `nav`, `key` hay `click` không có `od` thì sân khấu bỏ qua. Lý do: `deck.js` cũ tự gửi `nav` khi gặp phím mũi tên.
 
-**Sân khấu → slide:** `play` (→ sự kiện `enter`), `leave`, `step`, `state`, `state-init`.
+| `drawn` | | Mọi khối đã vẽ xong. Khung có od.js chỉ được coi là sẵn sàng sau tin này; quá 3 giây vẫn chưa xong thì chờ tiếp (slide cũ vẫn trên màn) tối đa `SDK_WAIT_MS` = 9 giây |
+| `input` | `ev` | Thao tác ở màn người trình bày (kiểu `full`) → app `{"kind":"slide-input"}` → màn chiếu `__od.slide_input(file, ev)` |
+
+**Sân khấu → slide:** `play` (→ sự kiện `enter`), `leave`, `step`, `state`, `state-init`, `role`, `input`.
 
 **App → sân khấu:** `__od.slide_state(file, key, valueJson)`. Trạng thái đổi ở màn người trình bày thì sang màn chiếu, và ngược lại (`slidectl::mirror_of`).
 
@@ -92,12 +95,47 @@ Quy tắc cho người viết slide:
 1. Chỉ gọi `od.send` khi chính người dùng thao tác, không gọi khi nhận `state` từ màn kia (`fromOther`).
 2. Vẽ theo `od.state` để hai màn giống nhau.
 
+## Game và HTML phức tạp (đợt 1b)
+
+Slide là một trang HTML đầy đủ trong iframe, nên mọi thứ trình duyệt chạy được (canvas, WebGL, Web Audio, thư viện JS) đều dùng được. Phần nền bảo đảm những điều sau:
+
+1. **Nhận đủ chuột và phím:** kiểu `full`. Khi slide hiện, khung game được tự focus nên phím Space và mũi tên vào game chứ không chuyển slide. PageDown, PageUp và Esc vẫn điều khiển trình chiếu.
+2. **Hai màn không lệch nhau:** sân khấu báo vai trò qua `{deck:'role'}`, slide đọc bằng `od.role` (`audience` | `presenter` | `preview`, hoặc `standalone` khi ngoài OpenDeck). `od.main` là true ở màn chiếu và khi mở riêng. Game chỉ chạy vòng lặp khi `od.main`, phát `od.state` khoảng 4 lần mỗi giây; màn người trình bày vẽ lại theo trạng thái.
+3. **Điều khiển từ laptop:** ở kiểu `full` trên màn người trình bày, od.js chặn phím và chuột (pointer, click, wheel) rồi gửi `input` sang màn chiếu. Ở màn chiếu, od.js phát lại thành sự kiện tổng hợp tại đúng toạ độ (`elementFromPoint`).
+4. **Không hiện khung trống:** `drawn` và `SDK_WAIT_MS` như bảng ở trên.
+5. **Vòng đời:** dừng vòng lặp khi `leave`; khung đang tải sẵn ở phía sau không được chạy game.
+6. **Nội dung tách khỏi code:** `<script type="application/json" data-od-data>`. Đây sẽ là chỗ màn Sửa dựng bảng nhập liệu.
+
+Game mẫu: `crates/deck/samples/game-hung-dap-an.html` (`deck::od::SAMPLES`).
+
+## Khối web và hành động (đợt 1b)
+
+- `od.js` = `od.js` (lõi) + `od-blocks.js`, gộp thành một file khi biên dịch (`deck::od::JS`).
+- Khối: `<od-math>` (KaTeX + mhchem), `<od-graph>` (JSXGraph: hàm, tham số kéo được và đồng bộ hai màn, điểm), `<od-model3d>` (three.js: 10 hình hoặc .glb/.gltf, góc nhìn đồng bộ hai màn).
+- Mô tả thuộc tính nằm ở `crates/deck/src/blocks.json` (`deck::od::blocks()`) để màn Sửa tự dựng bảng thuộc tính.
+- Thư viện nằm ở `crates/deck/lib/` (tạo bằng `scripts/vendor-libs.sh`, ghi phiên bản trong `lib/VERSIONS`). Thư viện được nhúng vào app và chỉ chép vào `assets/lib/<tên>/` khi có slide dùng; file `.version` để không chép lại.
+- Hành động `data-od-on` và gắn dữ liệu `data-od-text`, `data-od-if`, `data-od-bind`, `data-od-init`. Hiện, ẩn, lớp CSS và chạy lại hiệu ứng đều đi qua `od.state` nên hai màn luôn giống nhau.
+- Lỗi khối được ghi vào `od.errors` và viền đỏ (`data-od-error`). Khi xong, slide đặt `html[data-od-ready]` và `od.whenReady()` trả về.
+
+## Đo đạc (máy ảo Xvfb, không GPU, 2026-12-15)
+
+- **Tải slide có đủ ba khối trong WebKitGTK:** khoảng 3,5 giây, chủ yếu để đọc khoảng 2 MB thư viện. Nhờ tải sẵn slide kế tiếp và tin `drawn`, slide cũ đứng trên màn chứ không hiện màn đen.
+- **Game mẫu:** màn người trình bày 17–31 khung/giây, màn chiếu 2–18 khung/giây khi có thẻ bình chọn/QR (làm mờ nền) đè lên. Đồng hồ game tính theo giờ thật nên vẫn đúng. Cần đo lại trên máy thật có GPU.
+- **Đã kiểm bằng chuột và phím thật** (xdotool) trong app:
+  - Bấm nút ở màn chiếu.
+  - Kéo thanh trượt.
+  - Bấm chỗ trống thì chuyển slide.
+  - Bấm "Bắt đầu" ở màn người trình bày thì game chạy ở màn chiếu.
+  - Phím ← → ở màn người trình bày điều khiển giỏ ở màn chiếu.
+  - Trạng thái (điểm, câu hỏi) hiện ở cả hai màn.
+
 ## Để lại cho các đợt sau
 
 1. **Cách ly (đợt 2):** phát slide từ nguồn gốc riêng hoặc `sandbox="allow-scripts"`; chuyển `hold_media`/`freeze` sang tin nhắn (`{deck:'freeze'}`); kiểm `ipc` ở màn Sửa (slide hiện gọi được `parent.ipc`).
 2. **Điện thoại:** `od.audience.send/on` qua `remote`; mỗi game có thêm trang `*.phone.html` làm tay cầm. Nối ở `slidectl::slide_event`.
 3. **Kết quả:** sự kiện `od.result(...)` → màn Dữ liệu và xuất file.
 4. **Xuất file:** player của bản HTML xuất ra chưa hiểu `nav`/`goto`/`state` từ od.js; PDF/PPTX chụp với `?final` nên slide phải vẽ trạng thái cuối khi `od.final`.
-5. **Sẵn sàng để chụp:** `od.hold()` / `od.ready()` để bước chụp chờ WebGL vẽ xong.
+5. **Sẵn sàng để chụp:** đã có `html[data-od-ready]` và `od.whenReady()`. Bước chụp PDF/PPTX (crate `capture`) cần chờ thuộc tính này.
+8. **Mô phỏng nặng:** WebKitGTK chạy mọi khung của một webview trong một tiến trình. Slide rất nặng có thể làm chậm cả sân khấu, nên cần đo trên máy thật. Có thể cần cờ `data-od-preload="off"` để không tải sẵn slide đó.
 6. **Soạn game:** dữ liệu tách khỏi code (`<script type="application/json" data-od-data>`) và bảng sửa dữ liệu trong màn Sửa; các game mẫu trong kho học liệu.
 7. **Màn Sửa:** khung sửa (`?hpedit`) vẫn coi slide như tĩnh; cần chế độ "Thử tương tác".

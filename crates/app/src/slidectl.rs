@@ -40,6 +40,14 @@ impl App {
         web::with(win, to, Msg::Ignore, move |w| { let _ = w.evaluate_script(&js); })
     }
 
+    /// Thao tác ở màn người trình bày trên slide game (kiểu full) → phát lại ở màn chiếu, nơi game chạy.
+    pub(crate) fn slide_input(&mut self, from: Slot, v: &Value) -> Task<Msg> {
+        let Some(s) = self.showing.as_ref().filter(|_| from == Slot::Cur) else { return Task::none() };
+        let (Some(file), true) = (v["file"].as_str(), v["ev"].is_object()) else { return Task::none() };
+        let js = web::call("slide_input", &[file.into(), v["ev"].to_string().into()]);
+        web::with(s.audience, Slot::Audience, Msg::Ignore, move |w| { let _ = w.evaluate_script(&js); })
+    }
+
     /// Sự kiện từ slide (màn nào người dùng đang thao tác thì màn đó gửi; slide chỉ nên gửi khi chính
     /// người dùng làm, không gửi khi nhận trạng thái từ màn kia). Đây là chỗ nối điện thoại (remote)
     /// và lưu kết quả về sau.

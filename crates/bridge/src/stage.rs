@@ -105,7 +105,16 @@ struct Frame {
     gen: u32,
     /// kiểu tương tác slide báo: none | zones | full
     mode: Mode,
+    /// slide có od.js: chỉ coi là sẵn sàng khi od.js báo "drawn" (khối, thư viện đã vẽ xong)
+    sdk: bool,
+    drawn: bool,
 }
+
+/// Khung có od.js mà chưa vẽ xong thì chờ thêm, tối đa chừng này (ms) kể từ lúc bấm chuyển slide.
+pub const SDK_WAIT_MS: f64 = 9000.0;
+
+/// Có được coi khung là sẵn sàng không: slide thường thì có, slide dùng od.js thì phải vẽ xong.
+pub fn frame_ready(sdk: bool, drawn: bool) -> bool { !sdk || drawn }
 
 /// Kiểu tương tác của một slide (od.js).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -125,6 +134,13 @@ impl Mode {
 /// Slide có được nhận chuột/phím ở kiểu trình bày này không (ô "tiếp theo", trang chủ thì không).
 pub fn live(mode: Mode, look: &str, final_state: bool) -> bool {
     mode != Mode::None && !final_state && matches!(look, "presenter" | "audience")
+}
+
+/// Vai trò báo cho slide (od.role): audience = màn chiếu (nơi chạy game), presenter = màn người trình bày,
+/// preview = ô tiếp theo / trang chủ (chỉ xem).
+pub fn role_of(look: &str, final_state: bool) -> &'static str {
+    if final_state { return "preview" }
+    match look { "audience" => "audience", "presenter" => "presenter", _ => "preview" }
 }
 
 /// Tin từ slide: tin không có dấu `od` (deck.js cũ) bị bỏ khi slide đang tương tác.
@@ -248,7 +264,7 @@ impl Stage {
     fn load(&mut self, i: usize, file: &str) {
         let f = &mut self.frames[i];
         f.file = Some(file.to_string());
-        f.ready = false; f.frozen = false; f.steps = 0; f.gen += 1; f.mode = Mode::None;
+        f.ready = false; f.frozen = false; f.steps = 0; f.gen += 1; f.mode = Mode::None; f.sdk = false; f.drawn = false;
         let url = format!("deck://localhost/{}{}", encode_path(file), if self.o.final_state { "?final" } else { "" });
         nav(&self.el(i), &url);
     }
@@ -260,6 +276,10 @@ impl Stage {
             if let Some(f) = &self.frames[i].el { let _ = f.class_list().toggle_with_force("live", on && i == self.front); }
         }
         if let Some(c) = doc().get_element_by_id("cover") { let _ = c.class_list().toggle_with_force("pass", on); }
+        // game (full): phím vào thẳng slide, khỏi phải bấm vào slide trước (Space, mũi tên không chuyển slide)
+        if on && self.frames[self.front].mode == Mode::Full {
+            if let Some(w) = self.frames[self.front].el.as_ref().and_then(|f| f.content_window()) { let _ = w.focus(); }
+        }
     }
 
     fn play_front(&self) {
@@ -317,7 +337,7 @@ fn is_ready(i: usize, gen: u32) {
     let go = ST.with(|st| {
         let mut st = st.borrow_mut();
         let f = &mut st.frames[i];
-        if f.ready || f.gen != gen || f.file.is_none() { return false }
+        if f.ready || f.gen != gen || f.file.is_none() || !frame_ready(f.sdk, f.drawn) { return false }
         f.ready = true;
         i == st.back() && st.pending.is_some() && st.frames[i].file == st.pending
     });
@@ -416,6 +436,19 @@ fn swap() {
     }
 }
 
+/// Hết 3 giây chờ: slide dùng od.js mà chưa vẽ xong thì chờ tiếp (slide cũ vẫn trên màn), tới SDK_WAIT_MS.
+fn swap_or_wait() {
+    let wait = ST.with(|st| {
+        let mut st = st.borrow_mut();
+        let b = st.back();
+        let f = &st.frames[b];
+        let slow = st.pending.is_some() && f.file == st.pending && f.sdk && !f.drawn && now() - st.t0 < SDK_WAIT_MS;
+        if slow { st.swap_timer = Some(timeout(250, swap_or_wait)); }
+        slow
+    });
+    if !wait { swap() }
+}
+
 fn after_swap(old_i: usize, gen_old: u32) {
     let pre = ST.with(|st| {
         let mut st = st.borrow_mut();
@@ -453,7 +486,7 @@ pub fn show(file: &str, transition: &str, dur: f64) {
             st.busy = false;
             st.load(b, file);
         }
-        if !now_ready { st.swap_timer = Some(timeout(3000, swap)); }
+        if !now_ready { st.swap_timer = Some(timeout(3000, swap_or_wait)); }
         now_ready
     });
     if immediate { swap() }
@@ -521,7 +554,13 @@ fn on_message(e: MessageEvent) {
             ST.with(|st| {
                 let mut st = st.borrow_mut();
                 st.frames[i].mode = m;
+                st.frames[i].sdk = true;
                 if st.front == i { st.apply_live() }
+                // vai trò của khung: game chạy ở màn chiếu, màn người trình bày chỉ theo dõi
+                let role = js_sys::Object::new();
+                js_set(&role, "deck", "role".into());
+                js_set(&role, "role", role_of(&st.o.look, st.o.final_state).into());
+                post_to(&st.el(i), &role.into());
                 // trạng thái đã có (từ màn kia hoặc lần chiếu trước) → gửi cho slide vừa mở
                 if let Some(o) = file.as_ref().and_then(|f| st.states.get(f)) {
                     let msg = js_sys::Object::new();
@@ -530,6 +569,11 @@ fn on_message(e: MessageEvent) {
                     post_to(&st.el(i), &msg.into());
                 }
             });
+        }
+        "drawn" if tagged => {
+            let gen = ST.with(|st| { let mut st = st.borrow_mut(); st.frames[i].drawn = true; st.frames[i].gen });
+            // "ready" (deck.js) có thể đã tới trước: xét lại
+            is_ready(i, gen);
         }
         "goto" if tagged && front => {
             let n = js_get(&d, "slide").as_f64().unwrap_or(0.0);
@@ -552,6 +596,11 @@ fn on_message(e: MessageEvent) {
             let json = js_sys::JSON::stringify(&v).ok().and_then(|s| s.as_string()).unwrap_or_else(|| "null".into());
             let value: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);
             post(&serde_json::json!({ "kind": "slide-state", "file": f, "key": k, "value": value }).to_string());
+        }
+        "input" if tagged && front => {
+            let json = js_sys::JSON::stringify(&js_get(&d, "ev")).ok().and_then(|s| s.as_string()).unwrap_or_else(|| "null".into());
+            let ev: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);
+            if ev.is_object() { post(&serde_json::json!({ "kind": "slide-input", "file": file, "ev": ev }).to_string()) }
         }
         "event" if tagged && front => {
             let name = js_get(&d, "name").as_string().unwrap_or_default();
@@ -598,6 +647,20 @@ pub fn slide_state(file: &str, key: &str, value_json: &str) {
         js_set(&msg, "value", v);
         let msg: JsValue = msg.into();
         for i in 0..2 { if st.frames[i].file.as_deref() == Some(file) { post_to(&st.el(i), &msg) } }
+    });
+}
+
+/// Thao tác chuyển tiếp từ màn người trình bày (game kiểu full): gửi cho khung đang hiện slide đó.
+#[wasm_bindgen]
+pub fn slide_input(file: &str, ev_json: &str) {
+    let ev = js_sys::JSON::parse(ev_json).unwrap_or(JsValue::NULL);
+    ST.with(|st| {
+        let st = st.borrow();
+        if st.frames[st.front].file.as_deref() != Some(file) { return }
+        let msg = js_sys::Object::new();
+        js_set(&msg, "deck", "input".into());
+        js_set(&msg, "ev", ev);
+        post_to(&st.el(st.front), &msg.into());
     });
 }
 
@@ -721,6 +784,8 @@ mod tests {
         assert!(!live(Mode::Full, "presenter", true));
         assert!(accept_untagged(Mode::None, "nav") && accept_untagged(Mode::Full, "ready"));
         assert!(!accept_untagged(Mode::Full, "nav") && !accept_untagged(Mode::Zones, "key"));
+        assert_eq!((role_of("audience", false), role_of("presenter", false), role_of("next", true), role_of("home", false)), ("audience", "presenter", "preview", "preview"));
+        assert!(frame_ready(false, false) && frame_ready(true, true) && !frame_ready(true, false));
     }
 
     #[test]

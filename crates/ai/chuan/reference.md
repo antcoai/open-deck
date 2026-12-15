@@ -50,3 +50,27 @@ Khi trình chiếu, slide dùng được như trang web: nút, ô nhập, thanh 
 - `od.state.set(k, v)` / `od.on('state', (k, v, fromOther) => …)`: trạng thái dùng chung giữa màn người trình bày và màn chiếu. Luôn vẽ lại theo `state`.
 - `od.on('enter' | 'leave' | 'step', f)`, `od.next()`, `od.prev()`, `od.goto(n)`, `od.send(name, data)` (gửi kết quả cho app; chỉ gửi khi chính người dùng thao tác).
 - `od.final` là true khi chụp ảnh tĩnh hoặc xuất PDF: hiện luôn trạng thái cuối, không chờ thao tác.
+
+### Khối web có sẵn (cần `od.js`; app tự chép thư viện vào `assets/lib/`)
+- `<od-math tex="\frac{a}{b}" style="font-size:44px"></od-math>`: công thức LaTeX, phương trình hoá `\ce{2H2 + O2 -> 2H2O}`, thêm `inline` để nằm trong dòng chữ.
+- `<od-graph fn="a*x^2-2; sin(x)" x="-5,5" y="-4,6" params="a:-3,3,1,0.5" points="A:1,2" style="width:900px;height:620px"></od-graph>`: đồ thị. Viết hàm bằng `+ - * / ^`, `sin cos tan sqrt abs exp ln log pi e`. Tham số có thanh kéo; điểm kéo được.
+- `<od-model3d shape="pyramid|cube|box|sphere|cone|cylinder|prism|tetra|octa|torus" auto-rotate style="width:600px;height:500px"></od-model3d>`: hình 3D xoay bằng chuột. Dùng `src="../assets/x.glb"` để hiện mô hình riêng. Màu đặt bằng `color`, nền bằng `bg`.
+- Đặt vị trí bằng `style="position:absolute;left:…;top:…;width:…;height:…"`. Khối có lỗi thì hiện viền đỏ, và lỗi nằm trong `od.errors`.
+
+### Hành động không cần viết code
+- `data-od-on="click: toggle #dap-an, add diem 1; hover: play .sao"`.
+  - Kích hoạt: `click`, `dblclick`, `hover`, `enter`, `change`.
+  - Hành động: `show`, `hide`, `toggle` SEL · `class` SEL TÊN · `play` SEL · `set` KHOÁ GIÁ_TRỊ · `add` KHOÁ SỐ · `next` · `prev` · `goto` N · `send` TÊN.
+- Phần tử ẩn lúc đầu thì đặt `hidden`.
+- Gắn dữ liệu:
+  - `data-od-text="diem"`: hiện giá trị của khoá.
+  - `data-od-if="diem>=3"` (hoặc `khoá`, `!khoá`, `khoá=giá trị`): chỉ hiện khi điều kiện đúng.
+  - `data-od-bind="ten"`: ô nhập gắn với khoá.
+  - `<body data-od-init='{"diem":0}'>`: giá trị khởi đầu.
+
+### Game và HTML phức tạp
+- Đặt `<meta name="od-interactive" content="full">` để slide nhận hết chuột và phím.
+- Để nội dung trong `<script type="application/json" data-od-data>`, tách khỏi code.
+- **Game chỉ chạy khi `od.main` là true** (màn chiếu). Phát trạng thái bằng `od.state.set` khoảng 4 lần mỗi giây. Màn người trình bày chỉ vẽ lại theo `od.on('state')`. Thao tác trên màn người trình bày được od.js tự chuyển sang màn chiếu.
+- Dừng vòng lặp khi nhận `od.on('leave')`. Gửi kết quả bằng `od.send('ket-qua', {...})`. Sang slide bằng `od.next()`.
+- Slide mẫu nằm ở `deck::od::SAMPLES`, gồm `khoi-web` và `game-hung-dap-an`.

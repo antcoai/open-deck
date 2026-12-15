@@ -1064,6 +1064,7 @@ impl App {
             },
             Some("slide-state") => self.slide_state(slot, &v),
             Some("slide-event") => self.slide_event(slot, &v),
+            Some("slide-input") => self.slide_input(slot, &v),
             Some("qrpos") => { self.prefs.set_qr_pos(v["x"].as_f64().unwrap_or(0.92), v["y"].as_f64().unwrap_or(0.88)); self.save_prefs(); self.sync() }
             Some("qrmode") => { if let Some(m) = v["mode"].as_str().filter(|m| ["hidden", "pill", "card"].contains(m)) { self.remote.qr_mode = m.into() } self.sync() }
             _ => Task::none(),
