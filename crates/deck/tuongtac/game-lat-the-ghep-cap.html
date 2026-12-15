@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trò chơi: Lật thẻ ghép cặp</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<!-- Nội dung trò chơi: chỉ sửa khối JSON này. Không cần viết code: <od-game> lo luật chơi, hai màn, điểm. -->
+<script type="application/json" data-od-data id="du-lieu">
+{
+  "tieuDe": "Ghép công thức với tên chất",
+  "cap": [
+    ["\\ce{H2O}", "Nước"],
+    ["\\ce{NaCl}", "Muối ăn"],
+    ["\\ce{CO2}", "Khí cacbonic"],
+    ["\\ce{CH4}", "Khí metan"],
+    ["\\ce{O2}", "Khí oxi"],
+    ["\\ce{HCl}", "Axit clohiđric"]
+  ]
+}
+</script>
+</head>
+<body>
+<div id="fit"><section class="stage" data-nofoot>
+  <od-game type="ghep-cap" data="#du-lieu" style="background:linear-gradient(160deg,#eef6f3,#fdf6e9)"></od-game>
+</section></div>
+</body>
+</html>

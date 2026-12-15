@@ -80,6 +80,8 @@ impl Scan {
                     if let Some(src) = get("src") {
                         self.active.push(format!("script {src}"));
                         self.refs.push(src.to_string());
+                    } else if get("type").is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json")) {
+                        // khối dữ liệu (trò chơi <od-game>, data-od-data): trình duyệt không chạy
                     } else {
                         self.active.push(format!("script: {}", child_text().trim()));
                     }
@@ -145,6 +147,8 @@ pub fn scan(html: &str) -> Scan {
 /// Lỗi nếu bản mới có thứ bị cấm; trả về các cảnh báo. root/rel để kiểm file tồn tại.
 pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<String>, String> {
     static OWN_JS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|/)assets/[\w./-]+\.js$").unwrap());
+    // od.js (slide tương tác) do app chép vào bộ khi ghi slide: được nạp dù bộ chưa có
+    static OD_JS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\.\./)*assets/od\.js$").unwrap());
     static PH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\]\n]{3,60}\]").unwrap());
     let now = scan(html);
     let had: HashSet<String> = if old.is_empty() { HashSet::new() } else { scan(old).active.into_iter().collect() };
@@ -158,7 +162,7 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
                 return false;
             }
             // script nạp file .js có sẵn trong assets/ của bộ slide thì được
-            let own = a.strip_prefix("script ").is_some_and(|src| !src.contains(':') && !EXT.is_match(src) && OWN_JS.is_match(src) && exists(src));
+            let own = a.strip_prefix("script ").is_some_and(|src| !src.contains(':') && !EXT.is_match(src) && OWN_JS.is_match(src) && (exists(src) || OD_JS.is_match(src)));
             !own
         })
         .collect();
@@ -181,7 +185,7 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
         }
     }
     let mut seen = HashSet::new();
-    let miss: Vec<&str> = now.refs.iter().filter(|u| seen.insert(u.as_str())).filter(|u| !exists(u)).map(|s| s.as_str()).collect();
+    let miss: Vec<&str> = now.refs.iter().filter(|u| seen.insert(u.as_str())).filter(|u| !exists(u) && !OD_JS.is_match(u)).map(|s| s.as_str()).collect();
     if !miss.is_empty() {
         warn.push(format!("Thiếu file: {}", miss.iter().take(6).copied().collect::<Vec<_>>().join(", ")));
     }
@@ -248,6 +252,19 @@ mod tests {
         assert!(check_slide(&ok, "", d.path(), "slides/01.html").is_err());
         std::fs::write(d.path().join("assets/extra.js"), "").unwrap();
         assert_eq!(check_slide(&ok, "", d.path(), "slides/01.html").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn cho_slide_tuong_tac_od_js_va_khoi_du_lieu() {
+        let d = deck_dir();
+        // od.js chưa có trong bộ vẫn được nạp (app chép vào khi ghi), khối JSON không phải code
+        let game = page(r##"<od-game type="ghep-cap" data="#du-lieu"></od-game>"##,
+            r##"<script src="../assets/od.js"></script><script type="application/json" data-od-data id="du-lieu">{"cap":[["a","b"]]}</script>"##);
+        assert_eq!(check_slide(&game, "", d.path(), "slides/01.html").unwrap(), Vec::<String>::new());
+        // code JS viết thẳng vẫn bị chặn, kể cả cạnh od.js; script giả làm JSON bằng type khác cũng bị chặn
+        for bad in [r#"<script src="../assets/od.js"></script><script>od.next()</script>"#, r#"<script type="text/javascript">1</script>"#, r#"<script src="../assets/odx.js"></script>"#] {
+            assert!(check_slide(&page("", bad), "", d.path(), "slides/01.html").is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -117,6 +117,14 @@ Game mẫu: `crates/deck/samples/game-hung-dap-an.html` (`deck::od::SAMPLES`).
 - Hành động `data-od-on` và gắn dữ liệu `data-od-text`, `data-od-if`, `data-od-bind`, `data-od-init`. Hiện, ẩn, lớp CSS và chạy lại hiệu ứng đều đi qua `od.state` nên hai màn luôn giống nhau.
 - Lỗi khối được ghi vào `od.errors` và viền đỏ (`data-od-error`). Khi xong, slide đặt `html[data-od-ready]` và `od.whenReady()` trả về.
 
+## Kho mẫu, khối game và trợ lý AI (đợt 1c)
+
+- **Kho mẫu:** `crates/deck/tuongtac/` (mục lục `tuongtac.json`, nhúng vào app qua `deck::od::recipes()` / `recipe_html()`). Gồm 11 slide: thẻ lật, lời giải từng bước, điền đáp án, trắc nghiệm, đồ thị tham số, hình 3D, tổng hợp khối, ba trò chơi `<od-game>`, và khung game tự viết.
+- **Khối game:** `<od-game type="hung-dap-an|ghep-cap|ban-bong" data="#id">` (`od-games.js`, gộp vào `od.js`). Slide game chỉ có HTML và dữ liệu JSON. Có `od-game` thì slide tự là kiểu `full`. Game mới đăng ký bằng `od.game(tên, (el, D, g) => …)`; khối mới bằng `od.define(...)`.
+- **Trợ lý AI trong app:** công cụ `get_interactive` (bỏ trống `id` để xem danh sách và cú pháp; truyền `id` để lấy HTML). Bộ kiểm duyệt `guard.rs` vẫn chặn `<script>` code, chỉ cho qua `<script src="../assets/od.js">` (app tự chép vào bộ) và khối `<script type="application/json">`. Vì vậy mẫu có code (`can_script: true`) chỉ để tham khảo; AI làm game bằng `<od-game>`.
+- **Claude Code:** skill `slide-tuong-tac` (`~/.claude/skills/slide-tuong-tac`: `kho.py`, `cai-od.sh`, `kiem.py`) dùng chung kho mẫu này.
+- **Test:** `deck::od::tests::recipes_complete` kiểm mục lục khớp file, kiểu khớp với khai trong slide, JSON đọc được và quy tắc game. `ai/tests/tools.rs::kho_slide_tuong_tac_chep_vao_bo` kiểm mọi mẫu không có code đều ghi được vào bộ và kéo theo `od.js` cùng thư viện.
+
 ## Đo đạc (máy ảo Xvfb, không GPU, 2026-12-15)
 
 - **Tải slide có đủ ba khối trong WebKitGTK:** khoảng 3,5 giây, chủ yếu để đọc khoảng 2 MB thư viện. Nhờ tải sẵn slide kế tiếp và tin `drawn`, slide cũ đứng trên màn chứ không hiện màn đen.

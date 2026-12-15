@@ -206,7 +206,7 @@ fn cong_cu_giong_het_ban_js() {
         ["get_deck", "get_standard", "read_slide", "write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_theme", "create_deck", "view_slides", "check_deck", "read_attachment", "view_attachment", "update_brief", "search_history", "read_turn", "use_image"]
     );
     // công cụ clone chỉ có ở bản Rust
-    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style"]);
+    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive"]);
     assert_eq!(TOOLS[2].input_schema, json!({ "type": "object", "properties": { "slide": { "type": "integer", "description": "số slide, từ 1" } }, "required": ["slide"], "additionalProperties": false }));
 }
 
@@ -304,4 +304,24 @@ async fn clone_web_that() {
     let s = x.call("clone_web", json!({ "url": "https://www.rust-lang.org", "mode": "style" })).await.unwrap();
     assert!(s.contains("Gợi ý apply_style"), "{s}");
     println!("{r}\n---\n{}\n---\n{s}", &c[..c.len().min(1500)]);
+}
+
+#[tokio::test]
+async fn kho_slide_tuong_tac_chep_vao_bo() {
+    let x = setup();
+    let list = x.call("get_interactive", json!({})).await.unwrap();
+    assert!(list.contains("trac-nghiem") && list.contains("game-ban-bong") && list.contains("od-game"), "{list}");
+    assert!(x.call("get_interactive", json!({ "id": "khong-co" })).await.unwrap_err().contains("Không có slide tương tác"));
+    // mọi slide mẫu không có code JS đều ghi được nguyên văn vào bộ (qua bộ kiểm), od.js và thư viện được chép theo
+    for r in deck::od::recipes() {
+        let html = x.call("get_interactive", json!({ "id": r.id })).await.unwrap();
+        let res = x.call("add_slides", json!({ "after": 0, "slides": [{ "name": r.id, "title": r.ten, "html": html }] })).await;
+        if r.can_script {
+            assert!(res.unwrap_err().contains("Không được thêm"), "{}", r.id);
+        } else {
+            assert!(res.is_ok(), "{}: {res:?}", r.id);
+        }
+    }
+    assert!(x.dir.join("assets/od.js").is_file());
+    assert!(x.dir.join("assets/lib/katex/katex.min.js").is_file() && x.dir.join("assets/lib/three/three.min.js").is_file());
 }

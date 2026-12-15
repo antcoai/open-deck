@@ -655,5 +655,20 @@
    ],
    "additionalProperties": false
   }
+ },
+ {
+  "name": "get_interactive",
+  "description": "Kho slide tương tác (od.js): thẻ bấm hiện ý nghĩa, lời giải từng bước, điền đáp án, trắc nghiệm chấm điểm, đồ thị kéo tham số, hình 3D xoay được, công thức toán/hoá, trò chơi cả lớp (<od-game>: hứng đáp án, lật thẻ ghép cặp, bắn bong bóng). Bỏ trống id để xem danh sách và cú pháp khối/hành động; truyền id để lấy HTML một slide mẫu rồi chép, chỉ thay nội dung.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "id slide mẫu (vd: trac-nghiem, game-ban-bong), bỏ trống để xem danh sách"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
  }
 ]

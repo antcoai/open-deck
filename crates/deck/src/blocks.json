@@ -1,81 +1,272 @@
 {
-  "version": 1,
-  "blocks": [
+ "version": 1,
+ "blocks": [
+  {
+   "tag": "od-math",
+   "title": "Công thức",
+   "group": "Toán – Khoa học",
+   "lib": "katex",
+   "interactive": false,
+   "about": "Công thức toán, lý (LaTeX) và phương trình hoá học (\\ce{...}). Cỡ chữ theo font-size.",
+   "example": "<od-math tex=\"x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}\" style=\"font-size:44px\"></od-math>",
+   "props": [
     {
-      "tag": "od-math",
-      "title": "Công thức",
-      "group": "Toán – Khoa học",
-      "lib": "katex",
-      "interactive": false,
-      "about": "Công thức toán, lý (LaTeX) và phương trình hoá học (\\ce{...}). Cỡ chữ theo font-size.",
-      "example": "<od-math tex=\"x=\\frac{-b\\pm\\sqrt{b^2-4ac}}{2a}\" style=\"font-size:44px\"></od-math>",
-      "props": [
-        { "name": "tex", "type": "tex", "label": "Công thức (LaTeX)", "default": "E = mc^2" },
-        { "name": "inline", "type": "bool", "label": "Trong dòng chữ", "default": false }
-      ]
+     "name": "tex",
+     "type": "tex",
+     "label": "Công thức (LaTeX)",
+     "default": "E = mc^2"
     },
     {
-      "tag": "od-graph",
-      "title": "Đồ thị hàm số",
-      "group": "Toán – Khoa học",
-      "lib": "jsxgraph",
-      "interactive": true,
-      "about": "Vẽ một hay nhiều hàm theo x; tham số có thanh kéo, đồng bộ giữa màn người trình bày và màn chiếu. Hàm dùng + - * / ^, sin cos tan sqrt abs exp ln log pi e.",
-      "example": "<od-graph fn=\"a*x^2-2; sin(x)\" x=\"-5,5\" y=\"-4,6\" params=\"a:-3,3,1,0.5\" style=\"width:900px;height:620px\"></od-graph>",
-      "props": [
-        { "name": "fn", "type": "list", "label": "Hàm số (cách nhau bằng ;)", "default": "x^2" },
-        { "name": "x", "type": "range", "label": "Khoảng x", "default": "-5,5" },
-        { "name": "y", "type": "range", "label": "Khoảng y", "default": "-5,5" },
-        { "name": "params", "type": "list", "label": "Tham số kéo được (tên:min,max,đầu,bước)", "default": "" },
-        { "name": "points", "type": "list", "label": "Điểm kéo được (A:x,y)", "default": "" },
-        { "name": "grid", "type": "onoff", "label": "Lưới", "default": "on" },
-        { "name": "axis", "type": "onoff", "label": "Trục toạ độ", "default": "on" },
-        { "name": "colors", "type": "colors", "label": "Màu các đường", "default": "" }
-      ]
-    },
-    {
-      "tag": "od-model3d",
-      "title": "Hình 3D",
-      "group": "Toán – Khoa học",
-      "lib": "three",
-      "interactive": true,
-      "about": "Hình khối 3D xoay bằng chuột (góc nhìn đồng bộ hai màn), hoặc mô hình .glb/.gltf trong bộ.",
-      "example": "<od-model3d shape=\"pyramid\" auto-rotate style=\"width:640px;height:520px\"></od-model3d>",
-      "props": [
-        { "name": "shape", "type": "enum", "label": "Hình", "default": "cube",
-          "options": ["cube", "box", "sphere", "cone", "cylinder", "pyramid", "prism", "tetra", "octa", "torus"] },
-        { "name": "src", "type": "file", "label": "Mô hình .glb/.gltf (thay cho hình)", "default": "" },
-        { "name": "color", "type": "color", "label": "Màu", "default": "" },
-        { "name": "edges", "type": "onoff", "label": "Viền cạnh", "default": "on" },
-        { "name": "wireframe", "type": "bool", "label": "Chỉ khung dây", "default": false },
-        { "name": "auto-rotate", "type": "bool", "label": "Tự xoay", "default": false },
-        { "name": "bg", "type": "color", "label": "Nền", "default": "" },
-        { "name": "camera", "type": "vec3", "label": "Vị trí nhìn x,y,z", "default": "3,2.2,4" }
-      ]
+     "name": "inline",
+     "type": "bool",
+     "label": "Trong dòng chữ",
+     "default": false
     }
-  ],
-  "actions": {
-    "attr": "data-od-on",
-    "syntax": "kích hoạt: hành động, hành động; kích hoạt: …",
-    "triggers": ["click", "dblclick", "hover", "enter", "change"],
-    "ops": [
-      { "op": "show", "args": "SEL", "label": "Hiện" },
-      { "op": "hide", "args": "SEL", "label": "Ẩn" },
-      { "op": "toggle", "args": "SEL", "label": "Hiện/ẩn" },
-      { "op": "class", "args": "SEL TÊN", "label": "Bật/tắt lớp CSS" },
-      { "op": "play", "args": "SEL", "label": "Chạy lại hiệu ứng" },
-      { "op": "set", "args": "KHOÁ GIÁ_TRỊ", "label": "Đặt giá trị" },
-      { "op": "add", "args": "KHOÁ SỐ", "label": "Cộng thêm" },
-      { "op": "next", "args": "", "label": "Slide sau" },
-      { "op": "prev", "args": "", "label": "Slide trước" },
-      { "op": "goto", "args": "N", "label": "Tới slide" },
-      { "op": "send", "args": "TÊN", "label": "Gửi kết quả" }
-    ],
-    "bindings": [
-      { "attr": "data-od-text", "label": "Hiện giá trị của khoá" },
-      { "attr": "data-od-if", "label": "Chỉ hiện khi điều kiện đúng (khoá, !khoá, khoá=giá trị, khoá>=3)" },
-      { "attr": "data-od-bind", "label": "Ô nhập gắn với khoá" },
-      { "attr": "data-od-init", "label": "Giá trị khởi đầu, JSON trên <body>" }
-    ]
+   ]
+  },
+  {
+   "tag": "od-graph",
+   "title": "Đồ thị hàm số",
+   "group": "Toán – Khoa học",
+   "lib": "jsxgraph",
+   "interactive": true,
+   "about": "Vẽ một hay nhiều hàm theo x; tham số có thanh kéo, đồng bộ giữa màn người trình bày và màn chiếu. Hàm dùng + - * / ^, sin cos tan sqrt abs exp ln log pi e.",
+   "example": "<od-graph fn=\"a*x^2-2; sin(x)\" x=\"-5,5\" y=\"-4,6\" params=\"a:-3,3,1,0.5\" style=\"width:900px;height:620px\"></od-graph>",
+   "props": [
+    {
+     "name": "fn",
+     "type": "list",
+     "label": "Hàm số (cách nhau bằng ;)",
+     "default": "x^2"
+    },
+    {
+     "name": "x",
+     "type": "range",
+     "label": "Khoảng x",
+     "default": "-5,5"
+    },
+    {
+     "name": "y",
+     "type": "range",
+     "label": "Khoảng y",
+     "default": "-5,5"
+    },
+    {
+     "name": "params",
+     "type": "list",
+     "label": "Tham số kéo được (tên:min,max,đầu,bước)",
+     "default": ""
+    },
+    {
+     "name": "points",
+     "type": "list",
+     "label": "Điểm kéo được (A:x,y)",
+     "default": ""
+    },
+    {
+     "name": "grid",
+     "type": "onoff",
+     "label": "Lưới",
+     "default": "on"
+    },
+    {
+     "name": "axis",
+     "type": "onoff",
+     "label": "Trục toạ độ",
+     "default": "on"
+    },
+    {
+     "name": "colors",
+     "type": "colors",
+     "label": "Màu các đường",
+     "default": ""
+    }
+   ]
+  },
+  {
+   "tag": "od-model3d",
+   "title": "Hình 3D",
+   "group": "Toán – Khoa học",
+   "lib": "three",
+   "interactive": true,
+   "about": "Hình khối 3D xoay bằng chuột (góc nhìn đồng bộ hai màn), hoặc mô hình .glb/.gltf trong bộ.",
+   "example": "<od-model3d shape=\"pyramid\" auto-rotate style=\"width:640px;height:520px\"></od-model3d>",
+   "props": [
+    {
+     "name": "shape",
+     "type": "enum",
+     "label": "Hình",
+     "default": "cube",
+     "options": [
+      "cube",
+      "box",
+      "sphere",
+      "cone",
+      "cylinder",
+      "pyramid",
+      "prism",
+      "tetra",
+      "octa",
+      "torus"
+     ]
+    },
+    {
+     "name": "src",
+     "type": "file",
+     "label": "Mô hình .glb/.gltf (thay cho hình)",
+     "default": ""
+    },
+    {
+     "name": "color",
+     "type": "color",
+     "label": "Màu",
+     "default": ""
+    },
+    {
+     "name": "edges",
+     "type": "onoff",
+     "label": "Viền cạnh",
+     "default": "on"
+    },
+    {
+     "name": "wireframe",
+     "type": "bool",
+     "label": "Chỉ khung dây",
+     "default": false
+    },
+    {
+     "name": "auto-rotate",
+     "type": "bool",
+     "label": "Tự xoay",
+     "default": false
+    },
+    {
+     "name": "bg",
+     "type": "color",
+     "label": "Nền",
+     "default": ""
+    },
+    {
+     "name": "camera",
+     "type": "vec3",
+     "label": "Vị trí nhìn x,y,z",
+     "default": "3,2.2,4"
+    }
+   ]
+  },
+  {
+   "tag": "od-game",
+   "title": "Trò chơi",
+   "group": "Trò chơi",
+   "lib": "",
+   "interactive": true,
+   "about": "Trò chơi cả lớp, chiếm cả slide (slide tự thành kiểu full). Chỉ cần dữ liệu JSON, không viết code. type: hung-dap-an (bàn phím ← →: {tieuDe, thoiGian, cauHoi:[{hoi, dung, sai:[]}]}), ghep-cap (lật thẻ: {tieuDe, cap:[[A,B]]} tối đa 9 cặp, chuỗi có \\ vẽ bằng công thức), ban-bong (bấm bong bóng: {tieuDe, thoiGian, dung:[], sai:[]}).",
+   "example": "<script type=\"application/json\" data-od-data id=\"du-lieu\">{\"tieuDe\":\"Ghép cặp\",\"cap\":[[\"\\\\ce{H2O}\",\"Nước\"],[\"\\\\ce{NaCl}\",\"Muối ăn\"]]}</script>\n<od-game type=\"ghep-cap\" data=\"#du-lieu\"></od-game>",
+   "props": [
+    {
+     "name": "type",
+     "type": "enum",
+     "label": "Trò chơi",
+     "default": "ghep-cap",
+     "options": [
+      "hung-dap-an",
+      "ghep-cap",
+      "ban-bong"
+     ]
+    },
+    {
+     "name": "data",
+     "type": "text",
+     "label": "Dữ liệu (#id của khối JSON)",
+     "default": "#du-lieu"
+    }
+   ]
   }
+ ],
+ "actions": {
+  "attr": "data-od-on",
+  "syntax": "kích hoạt: hành động, hành động; kích hoạt: …",
+  "triggers": [
+   "click",
+   "dblclick",
+   "hover",
+   "enter",
+   "change"
+  ],
+  "ops": [
+   {
+    "op": "show",
+    "args": "SEL",
+    "label": "Hiện"
+   },
+   {
+    "op": "hide",
+    "args": "SEL",
+    "label": "Ẩn"
+   },
+   {
+    "op": "toggle",
+    "args": "SEL",
+    "label": "Hiện/ẩn"
+   },
+   {
+    "op": "class",
+    "args": "SEL TÊN",
+    "label": "Bật/tắt lớp CSS"
+   },
+   {
+    "op": "play",
+    "args": "SEL",
+    "label": "Chạy lại hiệu ứng"
+   },
+   {
+    "op": "set",
+    "args": "KHOÁ GIÁ_TRỊ",
+    "label": "Đặt giá trị"
+   },
+   {
+    "op": "add",
+    "args": "KHOÁ SỐ",
+    "label": "Cộng thêm"
+   },
+   {
+    "op": "next",
+    "args": "",
+    "label": "Slide sau"
+   },
+   {
+    "op": "prev",
+    "args": "",
+    "label": "Slide trước"
+   },
+   {
+    "op": "goto",
+    "args": "N",
+    "label": "Tới slide"
+   },
+   {
+    "op": "send",
+    "args": "TÊN",
+    "label": "Gửi kết quả"
+   }
+  ],
+  "bindings": [
+   {
+    "attr": "data-od-text",
+    "label": "Hiện giá trị của khoá"
+   },
+   {
+    "attr": "data-od-if",
+    "label": "Chỉ hiện khi điều kiện đúng (khoá, !khoá, khoá=giá trị, khoá>=3)"
+   },
+   {
+    "attr": "data-od-bind",
+    "label": "Ô nhập gắn với khoá"
+   },
+   {
+    "attr": "data-od-init",
+    "label": "Giá trị khởi đầu, JSON trên <body>"
+   }
+  ]
+ }
 }

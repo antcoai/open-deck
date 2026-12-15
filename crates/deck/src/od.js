@@ -1,4 +1,4 @@
-/*! od.js r5 */
+/*! od.js r7 */
 /* OpenDeck Slide SDK (od.js), phiên bản giao thức 1.
  * Nhúng vào slide: <script src="../assets/od.js"></script>, rồi dùng window.od.
  * Mọi trao đổi với sân khấu đều qua postMessage (không chạm vào trang cha), nên slide vẫn chạy
@@ -45,6 +45,7 @@
     var meta = document.querySelector('meta[name="od-interactive"]');
     var v = meta ? meta.getAttribute('content') : document.documentElement.getAttribute('data-od');
     if (v) return norm(String(v).trim().toLowerCase());
+    if (document.querySelector('od-game')) return 'full';   // khối game nhận hết chuột và phím
     return document.querySelector(TT) ? 'zones' : 'none';
   }
   function interactiveTarget(t) {
@@ -111,6 +112,12 @@
     send: function (name, data) { send({ deck: 'event', name: String(name), data: data === undefined ? null : data }); }
   };
   window.od = od;
+  // mở riêng (không có sân khấu báo 'play'): coi như vừa vào slide khi trang tải xong
+  if (!inFrame) {
+    var start = function () { if (!entered) { entered = true; emit('enter'); } };
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { setTimeout(start, 0); });
+    else setTimeout(start, 0);
+  }
 
   addEventListener('message', function (e) {
     if (e.source !== window.parent) return;

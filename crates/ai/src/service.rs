@@ -199,6 +199,10 @@ pub fn label(name: &str, i: &Value) -> String {
         "read_attachment" => "Đọc tài liệu đính kèm".into(),
         "view_attachment" => "Xem ảnh đính kèm".into(),
         "use_image" => "Đưa ảnh vào bộ slide".into(),
+        "get_interactive" => match i.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            Some(id) => format!("Đọc slide tương tác mẫu {id}"),
+            None => "Xem kho slide tương tác".into(),
+        },
         "update_brief" => "Ghi nhớ yêu cầu".into(),
         "search_history" => format!("Tìm lại trong trò chuyện{}", q(40)),
         "read_turn" => format!("Đọc lại lượt {}", g("turn")),

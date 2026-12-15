@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Công thức ba môn</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .row3{position:absolute;left:140px;right:140px;top:330px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px}
+  .f{cursor:pointer;min-height:420px;display:flex;flex-direction:column;gap:22px}
+  .f .mon{font-size:20px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--teal-2)}
+  .f od-math{font-size:36px;color:var(--navy)}
+  .f .y{font-size:24px;line-height:1.45;color:#334}
+  .f .goi{margin-top:auto;font-size:18px;color:#889}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker">Khởi động</div>
+  <div class="head"><div class="h2">Ba công thức, <em>ba môn học</em></div></div>
+  <div class="row3">
+    <div class="card f" data-od-on="click: toggle #y1">
+      <div class="mon">Toán</div>
+      <od-math>x_{1,2} = \dfrac{-b \pm \sqrt{\Delta}}{2a}</od-math>
+      <div class="y" id="y1" hidden>Nghiệm phương trình bậc hai, với <od-math inline>\Delta = b^2 - 4ac</od-math>.</div>
+      <div class="goi">Bấm để xem ý nghĩa</div>
+    </div>
+    <div class="card f" data-od-on="click: toggle #y2">
+      <div class="mon">Vật lý</div>
+      <od-math>s = v_0 t + \tfrac{1}{2} a t^2</od-math>
+      <div class="y" id="y2" hidden>Quãng đường của chuyển động thẳng biến đổi đều. Đồ thị <i>s(t)</i> là một parabol!</div>
+      <div class="goi">Bấm để xem ý nghĩa</div>
+    </div>
+    <div class="card f" data-od-on="click: toggle #y3">
+      <div class="mon">Hoá học</div>
+      <od-math style="font-size:30px">\ce{CH4 + 2O2 -> CO2 + 2H2O}</od-math>
+      <div class="y" id="y3" hidden>Đốt cháy khí metan. Hai vế cân bằng: 1 C, 4 H, 4 O.</div>
+      <div class="goi">Bấm để xem ý nghĩa</div>
+    </div>
+  </div>
+</section></div>
+</body>
+</html>

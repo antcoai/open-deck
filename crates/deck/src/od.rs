@@ -13,14 +13,74 @@ use std::sync::LazyLock;
 include!(concat!(env!("OUT_DIR"), "/lib.rs"));
 
 /// od.js = lõi giao thức + khối web và hành động (một file để slide chỉ nhúng một dòng).
-pub const JS: &str = concat!(include_str!("od.js"), "\n", include_str!("od-blocks.js"));
+pub const JS: &str = concat!(include_str!("od.js"), "\n", include_str!("od-blocks.js"), "\n", include_str!("od-games.js"));
 /// Mô tả các khối web và hành động (cho màn Sửa và AI).
 pub const BLOCKS_JSON: &str = include_str!("blocks.json");
-/// Slide mẫu dùng od.js: (id, tiêu đề, HTML). Chép vào slides/ của bộ là chạy (đường dẫn ../assets/).
-pub const SAMPLES: &[(&str, &str, &str)] = &[
-    ("khoi-web", "Khối web: công thức, đồ thị, hình 3D, hành động", include_str!("../samples/khoi-web.html")),
-    ("game-hung-dap-an", "Game: hứng đáp án đúng (kiểu full, dữ liệu JSON)", include_str!("../samples/game-hung-dap-an.html")),
+/// Kho công thức slide tương tác (`tuongtac/`): mục lục JSON + HTML từng slide.
+/// Slide chép vào slides/ của bộ là chạy (đường dẫn ../assets/). AI đọc qua công cụ get_interactive.
+pub const RECIPES_JSON: &str = include_str!("../tuongtac/tuongtac.json");
+const RECIPE_FILES: &[(&str, &str)] = &[
+    ("the-lat.html", include_str!("../tuongtac/the-lat.html")),
+    ("hien-tung-buoc.html", include_str!("../tuongtac/hien-tung-buoc.html")),
+    ("dien-dap-an.html", include_str!("../tuongtac/dien-dap-an.html")),
+    ("trac-nghiem.html", include_str!("../tuongtac/trac-nghiem.html")),
+    ("do-thi-tham-so.html", include_str!("../tuongtac/do-thi-tham-so.html")),
+    ("hinh-khoi-3d.html", include_str!("../tuongtac/hinh-khoi-3d.html")),
+    ("khoi-web.html", include_str!("../tuongtac/khoi-web.html")),
+    ("game-hung-dap-an.html", include_str!("../tuongtac/game-hung-dap-an.html")),
+    ("game-lat-the-ghep-cap.html", include_str!("../tuongtac/game-lat-the-ghep-cap.html")),
+    ("game-ban-bong.html", include_str!("../tuongtac/game-ban-bong.html")),
+    ("khung-game.html", include_str!("../tuongtac/khung-game.html")),
 ];
+
+/// Một công thức trong kho.
+#[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
+pub struct Recipe {
+    pub id: String,
+    pub file: String,
+    pub ten: String,
+    /// none | zones | full
+    pub kieu: String,
+    #[serde(default)]
+    pub mon: Vec<String>,
+    pub dung_khi: String,
+    pub sua: String,
+    /// slide có <script> code tự viết: trợ lý AI trong app không được ghi (chỉ dùng khi viết tay / Claude Code)
+    #[serde(default)]
+    pub can_script: bool,
+}
+
+/// Slide có <script> chứa code (không tính script nạp file và khối dữ liệu JSON).
+pub fn has_code(html: &str) -> bool {
+    static SCRIPT: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<script\b([^>]*)>(.*?)</script>").unwrap());
+    SCRIPT.captures_iter(html).any(|c| !c[1].contains("src=") && !c[1].contains("application/json") && !c[2].trim().is_empty())
+}
+
+/// Danh sách công thức (theo thứ tự trong mục lục).
+pub fn recipes() -> Vec<Recipe> {
+    #[derive(serde::Deserialize)]
+    struct F { cong_thuc: Vec<Recipe> }
+    serde_json::from_str::<F>(RECIPES_JSON).map(|f| f.cong_thuc).unwrap_or_default()
+}
+
+/// HTML của một công thức theo id.
+pub fn recipe_html(id: &str) -> Option<&'static str> {
+    let r = recipes().into_iter().find(|r| r.id == id)?;
+    RECIPE_FILES.iter().find(|(f, _)| *f == r.file).map(|(_, h)| *h)
+}
+
+/// Mục lục cho AI: mỗi dòng một công thức, kèm cú pháp hành động và khối.
+pub fn recipes_index() -> String {
+    let mut s = String::from("Kho slide tương tác (gọi lại với id để lấy HTML, chép rồi chỉ thay nội dung):\n");
+    for r in recipes() {
+        let code = if r.can_script { " (CÓ CODE JS: chỉ để tham khảo, trợ lý trong app không ghi được <script>)" } else { "" };
+        s += &format!("- {} [{}] {}{code}: {} Sửa: {}\n", r.id, r.kieu, r.ten, r.dung_khi, r.sua);
+    }
+    s += "\nKhối web và hành động (blocks.json):\n";
+    s += BLOCKS_JSON;
+    s
+}
+
 /// Đường dẫn trong gói.
 pub const PATH: &str = "assets/od.js";
 
@@ -60,7 +120,7 @@ pub fn blocks() -> Vec<Block> {
 pub fn libs_for(html: &str) -> Vec<String> {
     let mut v: Vec<String> = Vec::new();
     for b in blocks() {
-        if html.contains(&format!("<{}", b.tag)) && !v.contains(&b.lib) { v.push(b.lib) }
+        if !b.lib.is_empty() && html.contains(&format!("<{}", b.tag)) && !v.contains(&b.lib) { v.push(b.lib) }
     }
     v
 }
@@ -141,18 +201,40 @@ mod tests {
     fn blocks_and_libs() {
         let b = blocks();
         assert!(b.iter().any(|x| x.tag == "od-math" && x.lib == "katex"));
-        assert!(b.iter().all(|x| !lib_version(&x.lib).is_empty()), "thiếu lib/VERSIONS cho một khối");
+        assert!(b.iter().filter(|x| !x.lib.is_empty()).all(|x| !lib_version(&x.lib).is_empty()), "thiếu lib/VERSIONS cho một khối");
+        assert!(libs_for(r#"<od-game type="ghep-cap"></od-game>"#).is_empty());
+        assert!(JS.contains("od.game('ghep-cap'") && JS.contains("od.define = define"));
         assert_eq!(libs_for(r#"<od-graph fn="x"></od-graph><od-math tex="x"></od-math><od-graph></od-graph>"#), vec!["katex", "jsxgraph"]);
         assert!(libs_for("<div>od-graph</div>").is_empty());
         assert!(JS.starts_with("/*! od.js r") && JS.contains("define('od-graph'"));
     }
 
     #[test]
-    fn samples_use_sdk() {
-        for (id, _, html) in SAMPLES {
-            assert!(uses(html), "{id} phải nhúng od.js");
-            assert!(html.contains("od-interactive") || !libs_for(html).is_empty(), "{id}");
+    fn recipes_complete() {
+        let rs = recipes();
+        assert_eq!(rs.len(), RECIPE_FILES.len(), "mục lục và danh sách file phải khớp");
+        let mut ids = std::collections::HashSet::new();
+        for r in &rs {
+            assert!(ids.insert(r.id.clone()), "trùng id {}", r.id);
+            let html = recipe_html(&r.id).unwrap_or_else(|| panic!("thiếu file {}", r.file));
+            assert!(uses(html), "{} phải nhúng od.js", r.id);
+            assert!(["none", "zones", "full"].contains(&r.kieu.as_str()), "{}", r.id);
+            assert_eq!(html.contains(r#"content="full""#) || html.contains("<od-game"), r.kieu == "full", "{}: kiểu khai trong slide khác mục lục", r.id);
+            static DATA: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?s)<script type="application/json"[^>]*>(.*?)</script>"#).unwrap());
+            for c in DATA.captures_iter(html) {
+                assert!(serde_json::from_str::<serde_json::Value>(&c[1]).is_ok(), "{}: khối dữ liệu JSON sai", r.id);
+            }
+            assert_eq!(r.can_script, has_code(html), "{}: can_script phải khớp việc slide có <script> code", r.id);
+            if r.kieu == "full" && r.can_script {
+                // game tự viết: chỉ màn chính chạy luật chơi, dừng khi rời slide, nội dung tách khỏi code
+                for k in ["od.main", "od.on('leave'", "data-od-data"] {
+                    assert!(html.contains(k), "{}: game phải có {k}", r.id);
+                }
+            }
         }
+        let idx = recipes_index();
+        assert!(idx.contains("khung-game") && idx.contains("od-graph"));
+        assert!(recipe_html("khong-co").is_none());
     }
 
     #[test]

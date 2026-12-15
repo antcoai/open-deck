@@ -236,6 +236,10 @@ impl Tools {
         let g = |k: &str| a.get(k);
         match name {
             "get_deck" => self.get_deck(),
+            "get_interactive" => match g("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                Some(id) => deck::od::recipe_html(id).map(text).ok_or_else(|| format!("Không có slide tương tác \"{id}\". Gọi get_interactive không có id để xem danh sách.")),
+                None => Ok(text(deck::od::recipes_index())),
+            },
             "get_standard" => Ok(text(standard())),
             "read_slide" => {
                 let s = self.at(g("slide"))?;

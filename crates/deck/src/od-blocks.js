@@ -114,6 +114,9 @@
     });
   }
 
+  // khối tự định nghĩa (od-games.js và slide muốn thêm khối riêng): od.define(tag, thuộc tính, vẽ, dọn)
+  od.define = define;
+
   // ================================================================ od-math
   // <od-math tex="\frac{a}{b}"></od-math> hoặc <od-math>\ce{2H2 + O2 -> 2H2O}</od-math>; inline = trong dòng
   define('od-math', ['tex', 'inline'], function (el) {

@@ -68,9 +68,18 @@ Khi trình chiếu, slide dùng được như trang web: nút, ô nhập, thanh 
   - `data-od-bind="ten"`: ô nhập gắn với khoá.
   - `<body data-od-init='{"diem":0}'>`: giá trị khởi đầu.
 
-### Game và HTML phức tạp
-- Đặt `<meta name="od-interactive" content="full">` để slide nhận hết chuột và phím.
-- Để nội dung trong `<script type="application/json" data-od-data>`, tách khỏi code.
-- **Game chỉ chạy khi `od.main` là true** (màn chiếu). Phát trạng thái bằng `od.state.set` khoảng 4 lần mỗi giây. Màn người trình bày chỉ vẽ lại theo `od.on('state')`. Thao tác trên màn người trình bày được od.js tự chuyển sang màn chiếu.
-- Dừng vòng lặp khi nhận `od.on('leave')`. Gửi kết quả bằng `od.send('ket-qua', {...})`. Sang slide bằng `od.next()`.
-- Slide mẫu nằm ở `deck::od::SAMPLES`, gồm `khoi-web` và `game-hung-dap-an`.
+### Trò chơi cả lớp: `<od-game>` (không viết code)
+- Dữ liệu trong `<script type="application/json" data-od-data id="du-lieu">{…}</script>` (đặt trong `<head>`), khối `<od-game type="…" data="#du-lieu"></od-game>` chiếm cả slide trong `<section class="stage" data-nofoot>`. Slide tự là kiểu `full`.
+- `type="hung-dap-an"`: `{tieuDe, thoiGian, cauHoi:[{hoi, dung, sai:[]}]}`, điều khiển bằng ← → hoặc chuột.
+- `type="ghep-cap"`: `{tieuDe, cap:[["mặt A","mặt B"], …]}`, tối đa 9 cặp. Chuỗi có dấu `\` được vẽ bằng công thức (`"\\ce{H2O}"` trong JSON).
+- `type="ban-bong"`: `{tieuDe, thoiGian, dung:[…], sai:[…]}`. Bấm bong bóng đúng +1, sai −1.
+- Hai màn tự đồng bộ, rời slide tự dừng, xuất PDF hiện khung tĩnh, hết ván gửi kết quả về app.
+
+### Kho slide tương tác mẫu (`get_interactive`)
+Gọi `get_interactive` để xem danh sách, `get_interactive` với `id` để lấy HTML rồi chép, chỉ thay nội dung: `the-lat`, `hien-tung-buoc`, `dien-dap-an`, `trac-nghiem`, `do-thi-tham-so`, `hinh-khoi-3d`, `khoi-web`, `game-hung-dap-an`, `game-lat-the-ghep-cap`, `game-ban-bong`. Mục `khung-game` có code JS tự viết, chỉ để tham khảo.
+
+### Game tự viết (chỉ khi viết tay, có `<script>`)
+- Đặt `<meta name="od-interactive" content="full">`. Nội dung trong khối JSON, tách khỏi code.
+- **Chỉ chạy luật chơi khi `od.main` là true** (màn chiếu). Phát trạng thái bằng `od.state.set` khoảng 4 lần mỗi giây; màn người trình bày vẽ lại theo `od.on('state')`. Thao tác trên màn người trình bày được od.js tự chuyển sang màn chiếu.
+- Dừng vòng lặp khi `od.on('leave')`, tính giờ theo giờ thật, `od.final` thì vẽ khung tĩnh, gửi kết quả bằng `od.send('ket-qua', {...})`.
+- Khối riêng: `od.define(tag, thuộc_tính, vẽ, dọn)`; game riêng: `od.game('ten', (el, D, g) => …)` rồi dùng `<od-game type="ten">`. Xem `khung-game`.
