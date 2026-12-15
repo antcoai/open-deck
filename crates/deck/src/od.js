@@ -1,4 +1,4 @@
-/*! od.js r4 */
+/*! od.js r5 */
 /* OpenDeck Slide SDK (od.js), phiên bản giao thức 1.
  * Nhúng vào slide: <script src="../assets/od.js"></script>, rồi dùng window.od.
  * Mọi trao đổi với sân khấu đều qua postMessage (không chạm vào trang cha), nên slide vẫn chạy

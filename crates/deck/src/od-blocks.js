@@ -69,7 +69,9 @@
     'od-graph>.jxgbox{width:100%;height:100%;border:0;border-radius:inherit;background:transparent}' +
     'od-model3d>canvas{display:block;width:100%!important;height:100%!important;outline:none;touch-action:none}' +
     '.od-error{outline:3px dashed #e5484d;outline-offset:4px}' +
-    '.od-off{display:none!important}';
+    '.od-off{display:none!important}' +
+    // [hidden] luôn ẩn, kể cả khối (display:block) hay nút có lớp đặt display riêng
+    '[hidden]{display:none!important}';
   (document.head || document.documentElement).appendChild(st);
 
   function domReady(f) {
