@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Các kỳ của nguyên phân</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .nut{position:absolute;left:140px;top:250px;display:flex;gap:14px}
+  .nut .pill{font-size:22px;padding:12px 26px;cursor:pointer}
+  .ky{position:absolute;left:140px;right:140px;top:340px;display:grid;grid-template-columns:repeat(4,1fr);gap:24px}
+  .k{padding:22px 22px 26px;display:flex;flex-direction:column;gap:12px}
+  .k svg{width:100%;height:250px}
+  .k .t{font-size:28px;font-weight:800;color:var(--navy)}
+  .k p{margin:0;font-size:19px;line-height:1.45;color:#445}
+  .k:not(.od-off){animation:len .45s ease both}
+  @keyframes len{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  .nst{animation:rung 1.6s ease-in-out infinite alternate}
+  @keyframes rung{to{transform:translateY(-4px)}}
+</style>
+</head>
+<!-- ky = số kỳ đang hiện (0–4). Mỗi thẻ .k hiện khi ky>=n. Đổi nội dung: sửa tên kỳ, mô tả và hình trong từng thẻ. -->
+<body data-od-init='{"ky":0}'>
+<div id="fit"><section class="stage">
+  <div class="kicker">Sinh học 10 · Phân bào</div>
+  <div class="head"><div class="h2">Bốn kỳ của <em>nguyên phân</em></div></div>
+  <div class="nut">
+    <button class="pill" data-od-on="click: add ky 1">Kỳ tiếp →</button>
+    <button class="pill" data-od-on="click: set ky 0">Làm lại</button>
+  </div>
+  <div class="ky">
+    <div class="card k" data-od-if="ky>=1">
+      <svg viewBox="0 0 240 240"><circle cx="120" cy="120" r="105" fill="var(--mint-soft)" stroke="var(--teal)" stroke-width="4"/><circle cx="120" cy="120" r="60" fill="none" stroke="var(--teal)" stroke-width="3" stroke-dasharray="8 6"/>
+        <g class="nst" stroke-width="10" stroke-linecap="round"><path d="M95 95l20 30" stroke="var(--clay)"/><path d="M140 90l-10 36" stroke="var(--sky)"/><path d="M100 150l30-6" stroke="var(--clay)"/><path d="M145 150l-8-22" stroke="var(--sky)"/></g></svg>
+      <div class="t">1. Kỳ đầu</div><p>NST kép bắt đầu co xoắn, màng nhân và nhân con dần biến mất, thoi phân bào hình thành.</p>
+    </div>
+    <div class="card k" data-od-if="ky>=2">
+      <svg viewBox="0 0 240 240"><circle cx="120" cy="120" r="105" fill="var(--mint-soft)" stroke="var(--teal)" stroke-width="4"/><path d="M30 120Q120 40 210 120Q120 200 30 120" fill="none" stroke="#b9c3cc" stroke-width="2"/>
+        <g class="nst" stroke-width="10" stroke-linecap="round"><path d="M120 70v20" stroke="var(--clay)"/><path d="M120 100v20" stroke="var(--sky)"/><path d="M120 130v20" stroke="var(--clay)"/><path d="M120 160v20" stroke="var(--sky)"/></g></svg>
+      <div class="t">2. Kỳ giữa</div><p>NST kép co xoắn cực đại, xếp thành một hàng trên mặt phẳng xích đạo của thoi phân bào.</p>
+    </div>
+    <div class="card k" data-od-if="ky>=3">
+      <svg viewBox="0 0 240 240"><ellipse cx="120" cy="120" rx="110" ry="95" fill="var(--mint-soft)" stroke="var(--teal)" stroke-width="4"/>
+        <g class="nst" stroke-width="9" stroke-linecap="round"><path d="M55 90v22M55 128v22" stroke="var(--clay)"/><path d="M75 95v20M75 130v20" stroke="var(--sky)"/><path d="M185 90v22M185 128v22" stroke="var(--clay)"/><path d="M165 95v20M165 130v20" stroke="var(--sky)"/></g></svg>
+      <div class="t">3. Kỳ sau</div><p>Mỗi NST kép tách ở tâm động thành hai NST đơn, di chuyển về hai cực của tế bào.</p>
+    </div>
+    <div class="card k" data-od-if="ky>=4">
+      <svg viewBox="0 0 240 240"><circle cx="65" cy="120" r="58" fill="var(--mint-soft)" stroke="var(--teal)" stroke-width="4"/><circle cx="175" cy="120" r="58" fill="var(--mint-soft)" stroke="var(--teal)" stroke-width="4"/>
+        <g stroke-width="7" stroke-linecap="round"><path d="M55 105l10 15M75 110l-6 18" stroke="var(--clay)"/><path d="M165 105l10 15M185 110l-6 18" stroke="var(--sky)"/></g></svg>
+      <div class="t">4. Kỳ cuối</div><p>NST dãn xoắn, màng nhân xuất hiện. Tế bào chất phân chia tạo hai tế bào con có bộ NST giống mẹ (2n).</p>
+    </div>
+  </div>
+</section></div>
+</body>
+</html>

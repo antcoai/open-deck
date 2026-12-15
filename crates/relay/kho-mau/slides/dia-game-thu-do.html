@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trò chơi: Hứng thủ đô đúng</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<!-- Nội dung trò chơi: chỉ sửa khối JSON này. Mỗi câu một đáp án đúng và vài đáp án sai. -->
+<script type="application/json" data-od-data id="du-lieu">
+{
+  "tieuDe": "Thủ đô các nước Đông Nam Á",
+  "thoiGian": 60,
+  "cauHoi": [
+    { "hoi": "Thủ đô của Lào?", "dung": "Viêng Chăn", "sai": ["Phnôm Pênh", "Băng Cốc", "Yangon"] },
+    { "hoi": "Thủ đô của Campuchia?", "dung": "Phnôm Pênh", "sai": ["Viêng Chăn", "Manila", "Hà Nội"] },
+    { "hoi": "Thủ đô của Thái Lan?", "dung": "Băng Cốc", "sai": ["Kuala Lumpur", "Jakarta", "Phnôm Pênh"] },
+    { "hoi": "Thủ đô của Philippines?", "dung": "Manila", "sai": ["Jakarta", "Singapore", "Băng Cốc"] },
+    { "hoi": "Thủ đô của Malaysia?", "dung": "Kuala Lumpur", "sai": ["Manila", "Viêng Chăn", "Bandar Seri Begawan"] },
+    { "hoi": "Thủ đô của Myanmar?", "dung": "Naypyidaw", "sai": ["Yangon", "Mandalay", "Băng Cốc"] }
+  ]
+}
+</script>
+</head>
+<body>
+<div id="fit"><section class="stage" data-nofoot>
+  <od-game type="hung-dap-an" data="#du-lieu" style="background:linear-gradient(#e8f6f1,#fdf6e9)"></od-game>
+</section></div>
+</body>
+</html>

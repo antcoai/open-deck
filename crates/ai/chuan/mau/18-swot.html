@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ma trận SWOT</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .sw{position:absolute;left:140px;right:140px;top:300px;bottom:120px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:24px}
+  .q{border-radius:26px;padding:32px 38px;position:relative;overflow:hidden}
+  .q .L{position:absolute;right:30px;top:-18px;font-size:200px;font-weight:800;line-height:1;opacity:.1;color:var(--c)}
+  .q .hd{display:flex;align-items:center;gap:16px;font-size:27px;font-weight:700;color:var(--c)}
+  .q .ico{background:#fff;color:var(--c)}
+  .q ul{margin:22px 0 0;padding:0;list-style:none;display:grid;gap:10px}
+  .q li{font-size:21px;line-height:1.45;color:var(--body);padding-left:24px;position:relative}
+  .q li::before{content:"";position:absolute;left:0;top:12px;width:9px;height:9px;border-radius:50%;background:var(--c)}
+  .q.s{background:var(--mint-soft);--c:var(--teal)}
+  .q.w{background:var(--clay-soft);--c:var(--clay)}
+  .q.o{background:var(--sky-soft);--c:var(--sky)}
+  .q.t{background:var(--gold-soft);--c:#8a5d10}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Phân tích</div>
+  <div class="head"><h2 class="h2" data-a="up">Vị thế của chúng ta <em>hôm nay</em></h2></div>
+  <div class="sw">
+    <div class="q s" data-a="zoom" style="--d:2"><div class="L">S</div><div class="hd"><div class="ico sm"><i data-i="award"></i></div>Điểm mạnh</div><ul><li>Nhận giọng nói tiếng Việt chính xác 96%</li><li>Đội ngũ quen bán hàng cho doanh nghiệp</li><li>Chi phí vận hành thấp hơn đối thủ 30%</li></ul></div>
+    <div class="q w" data-a="zoom" style="--d:3"><div class="L">W</div><div class="hd"><div class="ico sm"><i data-i="x"></i></div>Điểm yếu</div><ul><li>Thương hiệu còn mới, ít người biết</li><li>Chưa có ứng dụng cho máy tính bảng</li><li>Đội chăm sóc khách hàng còn mỏng</li></ul></div>
+    <div class="q o" data-a="zoom" style="--d:4"><div class="L">O</div><div class="hd"><div class="ico sm"><i data-i="target"></i></div>Cơ hội</div><ul><li>70% doanh nghiệp nhỏ chưa số hoá ghi chép</li><li>Xu hướng làm việc kết hợp tại nhà</li><li>Chính sách hỗ trợ chuyển đổi số</li></ul></div>
+    <div class="q t" data-a="zoom" style="--d:5"><div class="L">T</div><div class="hd"><div class="ico sm"><i data-i="shield"></i></div>Thách thức</div><ul><li>Nền tảng lớn ra tính năng tương tự</li><li>Quy định mới về dữ liệu cá nhân</li><li>Khó tuyển kỹ sư trí tuệ nhân tạo</li></ul></div>
+  </div>
+</section></div>
+</body>
+</html>

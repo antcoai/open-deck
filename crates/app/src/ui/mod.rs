@@ -10,6 +10,8 @@ pub mod engage;
 pub mod forms;
 pub mod share;
 pub mod cloud;
+pub mod mau;
+pub mod kho;
 pub mod icons;
 pub mod presenter;
 pub mod shell;
@@ -44,6 +46,8 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(c) = share::layer(a) { st = st.push(c); }
     if let Some(c) = cloud::layer(a) { st = st.push(c); }
     if let Some(c) = cloud::login_layer(a) { st = st.push(c); }
+    if let Some(c) = mau::layer(a) { st = st.push(c); }
+    if let Some(c) = kho::layer(a) { st = st.push(c); }
     if let Some(g) = guide::layer(a) { st = st.push(g); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
     resize_edges(st.into())

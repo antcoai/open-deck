@@ -161,6 +161,8 @@ pub struct App {
     pub forms: crate::formsctl::FormsUi,
     pub share: crate::sharectl::ShareUi,
     pub cloud: crate::cloudctl::CloudUi,
+    pub mau: crate::mauctl::MauUi,
+    pub kho: crate::khoctl::KhoUi,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -305,6 +307,9 @@ pub enum Msg {
     Share(crate::sharectl::Sh),
     /// workspace đám mây
     Cloud(crate::cloudctl::Cl),
+    Mau(crate::mauctl::Mau),
+    /// kho tài nguyên theo lĩnh vực
+    Kho(crate::khoctl::Kho),
     /// câu hỏi nhanh trong popup Tương tác
     Quick(crate::formsctl::QuickEd),
     /// mở biểu mẫu soạn sẵn theo id
@@ -375,7 +380,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -418,7 +423,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -619,7 +624,7 @@ impl App {
     fn edit_js(&self, js: String) -> Task<Msg> { web::with(self.main, Slot::Edit, Msg::Ignore, move |v| { let _ = v.evaluate_script(&js); }) }
 
     /// Nạp slide đang chọn vào khung sửa.
-    fn edit_load(&mut self, select: &str) -> Task<Msg> {
+    pub(crate) fn edit_load(&mut self, select: &str) -> Task<Msg> {
         if !self.ed.ready { return Task::none() }
         let Some(f) = self.file(self.idx) else { return Task::none() };
         self.ed.loaded = Some((f.clone(), self.idx));
@@ -632,7 +637,7 @@ impl App {
     }
 
     /// Đồng bộ bộ slide từ trình sửa (tiêu đề, ghi chú, thứ tự slide đổi).
-    fn deck_from_editor(&mut self) {
+    pub(crate) fn deck_from_editor(&mut self) {
         let d = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.deck().clone()));
         let Some(d) = d else { return };
         let d = Arc::new(d);
@@ -656,7 +661,7 @@ impl App {
         self.ed.notes_state.clear();
     }
 
-    fn save_notes(&mut self) {
+    pub(crate) fn save_notes(&mut self) {
         self.ed.notes_at = None;
         let Some(file) = self.ed.notes_file.clone() else { return };
         let Some(d) = self.deck.clone() else { return };
@@ -983,7 +988,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() { return None }
+        if self.guide.is_some() || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1009,6 +1014,8 @@ impl App {
         }
         if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
+        if name == "Escape" && self.mau.open { return self.update(Msg::Mau(crate::mauctl::Mau::Close)) }
+        if name == "Escape" && self.kho.open { return self.update(Msg::Kho(crate::khoctl::Kho::Close)) }
         if name == "Escape" && self.cloud.login.is_some() { return self.update(Msg::Cloud(crate::cloudctl::Cl::LoginClose)) }
         if name == "Escape" && self.cloud.panel { return self.update(Msg::Cloud(crate::cloudctl::Cl::PanelClose)) }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
@@ -1576,6 +1583,8 @@ impl App {
             Msg::Forms(e) => self.forms_update(e),
             Msg::Share(m) => self.share_update(m),
             Msg::Cloud(m) => self.cloud_update(m),
+            Msg::Mau(m) => self.mau_update(m),
+            Msg::Kho(m) => self.kho_update(m),
             Msg::Quick(e) => self.quick_update(e),
             Msg::FormOpen(id) => self.form_open_id(&id),
             Msg::FormExport(p, csv) => self.form_export(p, csv),
@@ -1817,7 +1826,22 @@ impl App {
                 self.update(Msg::Data(crate::formsctl::DEd::Select(p)))
             }
             5020 => { mark("datacollect"); Task::none() }
-            5060 => self.update(Msg::CloseRequested(self.main)),
+            // slide mẫu: tạo "Bộ slide mẫu" (trong OPENDECK_HOME), mở màn Sửa, chèn một mẫu
+            5060 => self.update(Msg::Mau(crate::mauctl::Mau::NewDeck)),
+            5160 => { mark(&format!("maudeck n={}", self.deck.as_ref().map_or(0, |d| d.slides.len()))); Task::none() }
+            5180 => self.update(Msg::EditOpen),
+            5300 => self.update(Msg::Mau(crate::mauctl::Mau::Open)),
+            5340 => { mark(&format!("mau items={}", self.mau.items.len())); Task::none() }
+            5360 => self.update(Msg::Mau(crate::mauctl::Mau::Insert("bon-chi-so".into()))),
+            5480 => { mark(&format!("mauadd n={} cur={:?}", self.deck.as_ref().map_or(0, |d| d.slides.len()), self.file(self.idx).unwrap_or_default())); Task::none() }
+            // kho tài nguyên (máy chủ phòng của bản thử đã nạp crates/relay/kho-mau): mở, lọc Vật lý, chèn con lắc
+            5500 => self.update(Msg::Kho(crate::khoctl::Kho::Open)),
+            5600 => { mark(&format!("kho items={} fields={} err={:?}", self.kho.items.len(), self.kho.fields.iter().map(|f| format!("{}:{}", f.name, f.count)).collect::<Vec<_>>().join(","), self.kho.err)); Task::none() }
+            5620 => self.update(Msg::Kho(crate::khoctl::Kho::Field(Some("Vật lý".into())))),
+            5700 => { mark(&format!("khofield items={} thumbs={}", self.kho.items.len(), self.kho.thumbs.len())); Task::none() }
+            5720 => self.update(Msg::Kho(crate::khoctl::Kho::Insert("ly-con-lac-don".into()))),
+            5840 => { mark(&format!("khoadd n={} cur={:?} open={}", self.deck.as_ref().map_or(0, |d| d.slides.len()), self.file(self.idx).unwrap_or_default(), self.kho.open)); Task::none() }
+            5860 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }

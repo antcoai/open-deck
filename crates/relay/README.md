@@ -96,3 +96,35 @@ Bộ slide chung của nhóm: tài khoản email + mật khẩu, thư mục chun
 | `PUT .../preview`, `POST .../restore?v=`, `POST .../copy` | Bản xem web, khôi phục, tạo bản sao |
 | `GET/POST .../comments`; `PATCH/DELETE /api/ws/comments/{id}` | Bình luận |
 | `POST .../presence` | Ai đang mở / đang sửa |
+
+## Kho tài nguyên theo lĩnh vực (`/api/kho`)
+
+Slide tương tác dựng sẵn theo môn / lĩnh vực: trò chơi, công thức có hình minh hoạ chuyển động, mô phỏng, câu hỏi. Người dùng lấy về khi tạo slide:
+
+- Trong app: màn **Sửa** → nút **Kho** dưới danh sách slide. Chọn lĩnh vực ở cột trái, gõ từ khoá, bấm một tài nguyên để chèn sau slide đang chọn.
+- Trợ lý AI: công cụ `get_resources` (lọc theo `field`, `q`; lấy HTML bằng `id`).
+- App dùng máy chủ phòng đã đặt ở **Kết nối**. Chưa đặt thì dùng máy chủ workspace. Biến `OPENDECK_KHO` ghi đè cả hai.
+
+Ai cũng đọc được kho (không cần đăng nhập). Thêm, sửa, xoá cần token quản trị hoặc tài khoản workspace là quản trị. Dữ liệu nằm ở `$RELAY_DATA/kho/`: `kho.json` và `<id>/{slide.html, thumb}`.
+
+| API | Việc | Quyền |
+|---|---|---|
+| `GET /api/kho?field=&q=` | `{fields:[{name,count}], total, items}`. `fields` luôn đếm trên cả kho | công khai |
+| `GET /api/kho/{id}` | Mô tả một tài nguyên | công khai |
+| `GET /api/kho/{id}/slide.html` | HTML slide, trả dạng văn bản, đếm lượt dùng | công khai |
+| `GET /api/kho/{id}/thumb` | Ảnh xem trước | công khai |
+| `POST /api/kho` `{id?, title, fields[], kind, mode?, about?, edit?, tags?, html}` | Thêm | quản trị |
+| `PATCH /api/kho/{id}` (các trường như trên, trừ `html`) | Sửa mô tả | quản trị |
+| `PUT /api/kho/{id}/slide.html`, `PUT /api/kho/{id}/thumb` (JPEG/PNG/WebP) | Thay HTML, ảnh | quản trị |
+| `DELETE /api/kho/{id}` | Xoá | quản trị |
+
+Slide trong kho viết theo khuôn chuẩn: tài nguyên ở `../assets/`, nạp `../assets/od.js`. App tự chép od.js, thư viện khối và (với bộ không dùng khuôn chuẩn) deck.css vào `assets/mau/`. Slide có `<script>` chứa code được đánh dấu `script: true`. Trợ lý AI không ghi được những slide này.
+
+Kho khởi đầu nằm ở `crates/relay/kho-mau/`: 11 slide cho Toán, Vật lý, Hoá học, Sinh học, Ngữ văn, Địa lý, kèm ảnh xem trước. Nạp lên máy chủ:
+
+```bash
+cargo run -p ai --example kho -- nap https://<máy chủ> <token quản trị> crates/relay/kho-mau   # kèm 9 slide tương tác mẫu của app (lĩnh vực "Dùng chung"…)
+cargo run -p ai --example kho -- anh crates/relay/kho-mau                                     # chụp lại ảnh xem trước (cần Chrome)
+```
+
+Thêm tài nguyên mới vào kho khởi đầu: đặt file vào `slides/`, thêm một mục vào `kho.json`, chạy `anh` rồi `nap`. `nap` cập nhật theo `id` nếu tài nguyên đã có.

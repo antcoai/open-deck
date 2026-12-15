@@ -43,7 +43,9 @@ impl Prefs {
     pub fn load(file: &Path) -> Self {
         let raw = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .and_then(|v| v.as_object().cloned()).unwrap_or_default();
-        Prefs { raw }
+        let p = Prefs { raw };
+        ai::kho::set_server(&p.kho_server());
+        p
     }
     pub fn save(&self, file: &Path) -> std::io::Result<()> {
         if let Some(d) = file.parent() { std::fs::create_dir_all(d)?; }
@@ -113,7 +115,13 @@ impl Prefs {
     /// Máy chủ phòng: địa chỉ, token quản trị, phòng đang dùng.
     pub fn relay_url(&self) -> String { self.raw.get("relayUrl").and_then(Value::as_str).unwrap_or("").to_string() }
     pub fn relay_token(&self) -> String { self.raw.get("relayToken").and_then(Value::as_str).unwrap_or("").to_string() }
-    pub fn set_relay(&mut self, url: &str, token: &str) { self.raw.insert("relayUrl".into(), json!(url)); self.raw.insert("relayToken".into(), json!(token)); }
+    pub fn set_relay(&mut self, url: &str, token: &str) { self.raw.insert("relayUrl".into(), json!(url)); self.raw.insert("relayToken".into(), json!(token)); ai::kho::set_server(&self.kho_server()); }
+    /// Máy chủ của kho tài nguyên: `OPENDECK_KHO`, rồi máy chủ phòng, rồi máy chủ workspace.
+    pub fn kho_server(&self) -> String {
+        if let Ok(s) = std::env::var("OPENDECK_KHO") { if !s.trim().is_empty() { return s } }
+        let r = self.relay_url();
+        if !r.trim().is_empty() { r } else { self.cloud().0 }
+    }
     pub fn relay_room(&self) -> Option<remote::relay::RelayRoom> { self.raw.get("relayRoom").and_then(|v| serde_json::from_value(v.clone()).ok()) }
     pub fn set_relay_room(&mut self, r: Option<&remote::relay::RelayRoom>) {
         match r { Some(r) => { self.raw.insert("relayRoom".into(), json!(r)); } None => { self.raw.remove("relayRoom"); } }
@@ -140,6 +148,7 @@ impl Prefs {
         self.raw.insert("cloudServer".into(), json!(server));
         self.raw.insert("cloudEmail".into(), json!(email));
         self.raw.insert("cloudToken".into(), json!(token));
+        ai::kho::set_server(&self.kho_server());
     }
     /// Bộ slide trên máy này gắn với bộ nào trên đám mây (theo đường dẫn thư mục).
     pub fn cloud_of(&self, deck: &str) -> Option<CloudRef> {

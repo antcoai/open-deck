@@ -203,6 +203,10 @@ pub fn label(name: &str, i: &Value) -> String {
             Some(id) => format!("Đọc slide tương tác mẫu {id}"),
             None => "Xem kho slide tương tác".into(),
         },
+        "get_resources" => match i.get("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+            Some(id) => format!("Lấy tài nguyên {id} từ kho"),
+            None => format!("Xem kho tài nguyên{}", if g("field").is_empty() { String::new() } else { format!(" · {}", g("field")) }),
+        },
         "update_brief" => "Ghi nhớ yêu cầu".into(),
         "search_history" => format!("Tìm lại trong trò chuyện{}", q(40)),
         "read_turn" => format!("Đọc lại lượt {}", g("turn")),

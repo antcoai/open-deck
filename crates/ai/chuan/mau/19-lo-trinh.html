@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lộ trình theo quý</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .rm{position:absolute;left:140px;right:140px;top:330px}
+  .rm .qh,.rm .ln{display:grid;grid-template-columns:250px 1fr}
+  .rm .qs{display:grid;grid-template-columns:repeat(4,1fr)}
+  .rm .qs span{font-size:18px;font-weight:700;color:var(--muted);padding:0 0 14px 14px}
+  .rm .qs span.on{color:var(--teal)}
+  .rm .ln{border-top:1px solid var(--line);padding:18px 0}
+  .rm .ln:last-child{border-bottom:1px solid var(--line)}
+  .rm .nm{display:flex;align-items:center;gap:14px;font-size:23px;font-weight:700;color:var(--navy)}
+  .rm .tks{position:relative;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 25%)}
+  .rm .tk{position:relative;height:66px}
+  .rm .br{position:absolute;top:8px;height:50px;border-radius:14px;display:flex;align-items:center;padding:0 18px;font-size:18px;font-weight:700;white-space:nowrap;overflow:hidden}
+  .br.m{background:var(--mint-soft);color:var(--teal)}
+  .br.n{background:var(--navy);color:#fff}
+  .br.s{background:var(--sky-soft);color:var(--sky)}
+  .br.c{background:var(--clay-soft);color:var(--clay)}
+  .rm .now{position:absolute;left:calc(250px + (100% - 250px) * .18);top:34px;bottom:0;width:2px;background:var(--clay);z-index:2}
+  .rm .now span{position:absolute;top:-8px;left:50%;transform:translate(-50%,-100%);font-size:14px;font-weight:700;color:#fff;background:var(--clay);padding:4px 10px;border-radius:99px;white-space:nowrap}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Năm 2027</div>
+  <div class="head"><h2 class="h2" data-a="up">Lộ trình <em>bốn quý</em> tới</h2></div>
+  <div class="rm" data-a="fade" style="--d:2">
+    <div class="qh"><div></div><div class="qs"><span class="on">Quý 1</span><span>Quý 2</span><span>Quý 3</span><span>Quý 4</span></div></div>
+    <div class="ln"><div class="nm"><div class="ico sm c-mint"><i data-i="layers"></i></div>Sản phẩm</div><div class="tks"><div class="tk"><div class="br m" data-a="growx" style="left:0%;width:40%;--d:4">Ứng dụng máy tính bảng</div><div class="br n" data-a="growx" style="left:44%;width:56%;--d:5">Trợ lý AI tóm tắt</div></div><div class="tk"><div class="br m" data-a="growx" style="left:12%;width:46%;--d:6">Tích hợp lịch và email</div></div></div></div>
+    <div class="ln"><div class="nm"><div class="ico sm c-mint"><i data-i="chart"></i></div>Kinh doanh</div><div class="tks"><div class="tk"><div class="br s" data-a="growx" style="left:25%;width:50%;--d:7">Gói doanh nghiệp</div></div><div class="tk"><div class="br s" data-a="growx" style="left:60%;width:40%;--d:8">Mở thị trường Thái Lan</div></div></div></div>
+    <div class="ln"><div class="nm"><div class="ico sm c-mint"><i data-i="shield"></i></div>Vận hành</div><div class="tks"><div class="tk"><div class="br c" data-a="growx" style="left:0%;width:32%;--d:9">Chứng nhận ISO 27001</div></div><div class="tk"><div class="br c" data-a="growx" style="left:36%;width:56%;--d:10">Hỗ trợ 24/7</div></div></div></div>
+    <div class="now"><span>Hôm nay</span></div>
+  </div>
+</section></div>
+</body>
+</html>

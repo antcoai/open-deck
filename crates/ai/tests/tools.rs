@@ -206,7 +206,7 @@ fn cong_cu_giong_het_ban_js() {
         ["get_deck", "get_standard", "read_slide", "write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_theme", "create_deck", "view_slides", "check_deck", "read_attachment", "view_attachment", "update_brief", "search_history", "read_turn", "use_image"]
     );
     // công cụ clone chỉ có ở bản Rust
-    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive"]);
+    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources"]);
     assert_eq!(TOOLS[2].input_schema, json!({ "type": "object", "properties": { "slide": { "type": "integer", "description": "số slide, từ 1" } }, "required": ["slide"], "additionalProperties": false }));
 }
 
@@ -324,4 +324,52 @@ async fn kho_slide_tuong_tac_chep_vao_bo() {
     }
     assert!(x.dir.join("assets/od.js").is_file());
     assert!(x.dir.join("assets/lib/katex/katex.min.js").is_file() && x.dir.join("assets/lib/three/three.min.js").is_file());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn kho_tai_nguyen_tu_may_chu() {
+    let x = setup();
+    // chưa nối máy chủ: báo rõ, gợi ý get_interactive
+    ai::kho::set_server("");
+    assert!(x.call("get_resources", json!({})).await.unwrap_err().contains("get_interactive"));
+    // máy chủ thật, kho có một slide Toán lấy từ kho tương tác sẵn có
+    let dir = tempfile::tempdir().unwrap();
+    let r = relay::Relay::new(relay::Config { data_dir: dir.path().to_path_buf(), admin_token: "tok".into(), public: None });
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", l.local_addr().unwrap());
+    tokio::spawn(relay::serve(r, l));
+    let html = deck::od::recipe_html("do-thi-tham-so").unwrap();
+    let res = reqwest::Client::new().post(format!("{base}/api/kho")).bearer_auth("tok")
+        .json(&json!({ "id": "parabol", "title": "Parabol kéo tham số", "fields": ["Toán"], "kind": "Minh hoạ động", "about": "Hàm bậc hai", "edit": "fn, params", "html": html }))
+        .send().await.unwrap();
+    assert_eq!(res.status(), 201);
+    ai::kho::set_server(&base);
+    let list = x.call("get_resources", json!({ "field": "Toán" })).await.unwrap();
+    assert!(list.contains("parabol") && list.contains("Toán (1)"), "{list}");
+    let none = x.call("get_resources", json!({ "field": "Ngữ văn" })).await.unwrap();
+    assert!(none.contains("Không có tài nguyên phù hợp") && none.contains("Toán"), "{none}");
+    let got = x.call("get_resources", json!({ "id": "parabol" })).await.unwrap();
+    assert_eq!(got, html);
+    assert!(x.call("add_slides", json!({ "after": 0, "slides": [{ "name": "parabol", "title": "Parabol", "html": got }] })).await.is_ok());
+    assert!(x.call("get_resources", json!({ "id": "khong-co" })).await.unwrap_err().contains("khong-co"));
+    ai::kho::set_server("");
+}
+
+#[tokio::test]
+async fn kho_khoi_dau_ghi_duoc_vao_bo() {
+    // mọi slide trong kho khởi đầu (crates/relay/kho-mau) qua được bộ kiểm của trợ lý, có ảnh xem trước
+    let x = setup();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../relay/kho-mau");
+    let k: Value = serde_json::from_slice(&std::fs::read(dir.join("kho.json")).unwrap()).unwrap();
+    let items = k["tai_nguyen"].as_array().unwrap();
+    assert!(items.len() >= 10);
+    for it in items {
+        let (id, file) = (it["id"].as_str().unwrap(), it["file"].as_str().unwrap());
+        assert!(!it["fields"].as_array().unwrap().is_empty() && !it["about"].as_str().unwrap().is_empty(), "{id}");
+        assert!(dir.join("anh").join(format!("{id}.jpg")).is_file(), "thiếu ảnh {id}");
+        let html = std::fs::read_to_string(dir.join("slides").join(file)).unwrap();
+        assert!(!deck::od::has_code(&html), "{id} có code JS");
+        let r = x.call("add_slides", json!({ "after": 0, "slides": [{ "name": id, "title": it["title"], "html": html }] })).await;
+        assert!(r.is_ok(), "{id}: {r:?}");
+    }
 }

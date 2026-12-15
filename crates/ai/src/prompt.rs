@@ -23,8 +23,15 @@ pub fn standard() -> String {
         format!("# Slide mẫu: số liệu + tiến độ\n{}", slide("04-so-lieu.html")),
         format!("# Slide mẫu: bìa\n{}", slide("01-bia.html")),
         format!("# Slide mẫu: cảm ơn\n{}", slide("05-cam-on.html")),
+        mau_list(),
     ]
     .join("\n\n")
+}
+
+/// Danh sách 20 slide mẫu dựng sẵn (lấy mã nguồn: get_standard với mau = id).
+fn mau_list() -> String {
+    let rows: Vec<String> = crate::mau::list().iter().map(|m| format!("- `{}` ({}): {}", m.id, m.group, m.title)).collect();
+    format!("# Slide mẫu dựng sẵn (gọi get_standard với mau = id để lấy mã nguồn, chép bố cục rồi thay nội dung)\n{}", rows.join("\n"))
 }
 
 /// Chép khuôn ra thư mục `dst`.

@@ -7,6 +7,7 @@
 //!   máy chủ chuyển từng yêu cầu qua WebSocket và trả lời theo luồng (chạy cả SSE).
 //! - Phòng khoá / hết hạn / app chưa nối: điện thoại thấy trang báo rõ ràng.
 
+pub mod kho;
 pub mod share;
 pub mod workspace;
 
@@ -75,6 +76,7 @@ pub struct Relay {
     next: AtomicU64,
     shares: share::Shares,
     ws: workspace::Ws,
+    kho: kho::Kho,
 }
 
 pub fn now_ms() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0) }
@@ -86,7 +88,8 @@ impl Relay {
             .into_iter().map(|r| (r.id.clone(), r)).collect();
         let shares = share::Shares::load(&cfg.data_dir);
         let ws = workspace::Ws::load(&cfg.data_dir);
-        Arc::new(Relay { cfg, rooms: Mutex::new(rooms), hosts: Default::default(), seen: Default::default(), next: AtomicU64::new(1), shares, ws })
+        let kho = kho::Kho::load(&cfg.data_dir);
+        Arc::new(Relay { cfg, rooms: Mutex::new(rooms), hosts: Default::default(), seen: Default::default(), next: AtomicU64::new(1), shares, ws, kho })
     }
 
     fn save(&self) {
@@ -175,6 +178,7 @@ pub fn router(r: Arc<Relay>) -> Router {
         .route("/s/{id}", get(share::view).post(share::unlock))
         .route("/s/{id}/beacon", axum::routing::post(share::beacon))
         .merge(workspace::routes())
+        .merge(kho::routes())
         .with_state(r)
 }
 

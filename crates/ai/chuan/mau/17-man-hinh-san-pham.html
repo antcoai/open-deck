@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Màn hình sản phẩm</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .l{position:absolute;left:140px;top:210px;width:560px}
+  .l .h2{margin-top:30px}
+  .l .f{display:flex;gap:18px;margin-top:34px}
+  .l .f .n{flex:none;width:44px;height:44px;border-radius:13px;background:var(--mint-soft);color:var(--teal);display:grid;place-items:center;font-size:19px;font-weight:700}
+  .l .f b{display:block;font-size:23px;color:var(--navy)}
+  .l .f span{display:block;margin-top:4px;font-size:18px;color:var(--muted);line-height:1.45}
+  .bw{position:absolute;left:780px;right:140px;top:170px}
+  .bw .scr{height:700px}
+  .db{display:grid;grid-template-columns:180px 1fr;height:100%;background:#f6f8f7;font-family:var(--font)}
+  .db .sd{background:#fff;border-right:1px solid var(--line);padding:24px 18px}
+  .db .lo{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;color:var(--navy)}
+  .db .lo i{width:28px;height:28px;border-radius:8px;background:var(--navy)}
+  .db .nv{margin-top:28px;display:grid;gap:6px}
+  .db .nv span{height:36px;border-radius:9px;display:flex;align-items:center;padding:0 12px;font-size:14px;color:var(--muted)}
+  .db .nv span.on{background:var(--mint-soft);color:var(--teal);font-weight:700}
+  .db .mn{padding:26px 30px}
+  .db .hd{display:flex;justify-content:space-between;align-items:center}
+  .db .hd b{font-size:22px;color:var(--navy)}
+  .db .hd span{height:36px;padding:0 16px;border-radius:9px;background:var(--navy);color:#fff;font-size:14px;font-weight:700;display:flex;align-items:center}
+  .db .kts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:22px}
+  .db .kt{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .db .kt span{display:block;font-size:13px;color:var(--muted)}
+  .db .kt b{display:block;margin-top:6px;font-size:26px;color:var(--navy);letter-spacing:-.02em}
+  .db .kt em{font-style:normal;font-size:12px;font-weight:700;color:var(--teal)}
+  .db .cht{margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px;height:220px;display:flex;align-items:flex-end;gap:12px}
+  .db .cht i{flex:1;border-radius:6px 6px 2px 2px;background:var(--mint-soft)}
+  .db .cht i:last-child{background:var(--mint)}
+  .db .tb{margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:6px 18px}
+  .db .tr{display:grid;grid-template-columns:1.6fr 1fr 1fr 64px;padding-right:6px;align-items:center;height:46px;font-size:14px;color:var(--body);border-bottom:1px solid var(--line)}
+  .db .tr:last-child{border-bottom:0}
+  .db .tr em{font-style:normal;font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--mint-soft);color:var(--teal);text-align:center}
+  .db .tr em.o{background:var(--clay-soft);color:var(--clay)}
+  .mk{position:absolute;width:40px;height:40px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-size:18px;font-weight:700;box-shadow:0 0 0 6px rgba(47,191,155,.35);z-index:3}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="l">
+    <div class="kicker" style="position:static" data-a="fade">Bảng điều khiển</div>
+    <h2 class="h2" data-a="up" style="--d:1">Mọi chỉ số <em>trên một màn hình</em></h2>
+    <div class="f" data-a="up" style="--d:3"><div class="n">1</div><div><b>Chỉ số chính</b><span>Tự cập nhật mỗi 5 phút từ hệ thống bán hàng.</span></div></div>
+    <div class="f" data-a="up" style="--d:4"><div class="n">2</div><div><b>Biểu đồ theo tháng</b><span>Kéo thả để đổi kỳ so sánh.</span></div></div>
+    <div class="f" data-a="up" style="--d:5"><div class="n">3</div><div><b>Cảnh báo sớm</b><span>Đại lý chậm tiến độ được tô màu cam.</span></div></div>
+  </div>
+  <div class="bw" data-a="tilt" style="--d:2">
+    <div class="browser"><div class="bar"><i></i><i></i><i></i><span>app.sotayso.vn/bao-cao</span></div><div class="scr"><div class="db">
+      <div class="sd"><div class="lo"><i></i>Sổ Tay Số</div><div class="nv"><span>Tổng quan</span><span class="on">Báo cáo</span><span>Khách hàng</span><span>Đại lý</span><span>Cài đặt</span></div></div>
+      <div class="mn">
+        <div class="hd"><b>Báo cáo tháng 12</b><span>Xuất PDF</span></div>
+        <div class="kts"><div class="kt"><span>Doanh thu</span><b>4,2 tỷ</b><em>+12%</em></div><div class="kt"><span>Đơn hàng</span><b>8.316</b><em>+9%</em></div><div class="kt"><span>Khách mới</span><b>1.204</b><em>+21%</em></div></div>
+        <div class="cht"><i style="height:42%"></i><i style="height:55%"></i><i style="height:48%"></i><i style="height:62%"></i><i style="height:58%"></i><i style="height:70%"></i><i style="height:66%"></i><i style="height:78%"></i><i style="height:74%"></i><i style="height:88%"></i><i style="height:82%"></i><i style="height:96%"></i></div>
+        <div class="tb"><div class="tr"><span>Đại lý Hà Nội</span><span>1.240</span><span>820 tr</span><em class="">Đạt</em></div><div class="tr"><span>Đại lý Đà Nẵng</span><span>860</span><span>540 tr</span><em class="">Đạt</em></div><div class="tr"><span>Đại lý Cần Thơ</span><span>410</span><span>260 tr</span><em class="o">Chậm</em></div></div>
+      </div>
+    </div></div></div>
+    <div class="mk" style="left:198px;top:118px;--d:7" data-a="pop">1</div>
+    <div class="mk" style="left:198px;top:262px;--d:8" data-a="pop">2</div>
+    <div class="mk" style="left:968px;top:603px;--d:9" data-a="pop">3</div>
+  </div>
+</section></div>
+</body>
+</html>

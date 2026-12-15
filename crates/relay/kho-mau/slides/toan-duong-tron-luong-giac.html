@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đường tròn lượng giác và đồ thị sin</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .ghi{position:absolute;left:140px;top:290px;width:520px;display:flex;flex-direction:column;gap:24px}
+  .ghi > od-math{font-size:40px;color:var(--navy)}
+  .ghi p{margin:0;font-size:24px;line-height:1.5;color:#334}
+  .hinh{position:absolute;left:700px;top:260px;width:1100px;height:640px}
+  .hinh svg{width:100%;height:100%;overflow:visible}
+  /* điểm M quay một vòng trong 6 giây; đường sin vẽ dần cùng nhịp */
+  .quay{transform-origin:0 0;animation:quay 6s linear infinite}
+  .ve{stroke-dasharray:1000;stroke-dashoffset:1000;animation:ve 6s linear infinite}
+  .chay{animation:chay 6s linear infinite}
+  @keyframes quay{to{transform:rotate(-360deg)}}
+  @keyframes ve{to{stroke-dashoffset:0}}
+  @keyframes chay{to{transform:translateX(628px)}}
+</style>
+</head>
+<!-- Bán kính 100px = 1 đơn vị. Một vòng quay (2π) ứng với 628px trên trục ngang của đồ thị.
+     Đổi tốc độ: sửa 6s ở cả ba animation cho bằng nhau. -->
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker">Toán 11 · Lượng giác</div>
+  <div class="head"><div class="h2">Từ đường tròn đến <em>đồ thị sin</em></div></div>
+  <div class="ghi">
+    <od-math>M(\cos\alpha,\ \sin\alpha)</od-math>
+    <p>Điểm <b>M</b> quay ngược chiều kim đồng hồ trên đường tròn đơn vị. Tung độ của M theo góc <od-math inline>\alpha</od-math> vẽ nên đồ thị</p>
+    <od-math>y = \sin\alpha,\quad \alpha \in [0;\ 2\pi]</od-math>
+    <p>Hỏi lớp: tung độ lớn nhất là bao nhiêu, đạt tại góc nào?</p>
+  </div>
+  <div class="hinh">
+    <svg viewBox="-160 -170 1000 340">
+      <line x1="-130" y1="0" x2="130" y2="0" stroke="#c9ced6" stroke-width="2"/>
+      <line x1="0" y1="-130" x2="0" y2="130" stroke="#c9ced6" stroke-width="2"/>
+      <circle r="100" fill="none" stroke="var(--navy)" stroke-width="3"/>
+      <g class="quay">
+        <line x1="0" y1="0" x2="100" y2="0" stroke="var(--teal)" stroke-width="3"/>
+        <circle cx="100" cy="0" r="9" fill="var(--teal-2)"/>
+      </g>
+      <!-- đồ thị: gốc ở x=180 -->
+      <g transform="translate(180,0)">
+        <line x1="0" y1="0" x2="660" y2="0" stroke="#c9ced6" stroke-width="2"/>
+        <line x1="0" y1="-130" x2="0" y2="130" stroke="#c9ced6" stroke-width="2"/>
+        <line x1="-6" y1="-100" x2="660" y2="-100" stroke="#e3e6ea" stroke-dasharray="6 8"/>
+        <line x1="-6" y1="100" x2="660" y2="100" stroke="#e3e6ea" stroke-dasharray="6 8"/>
+        <text x="-14" y="-92" font-size="22" text-anchor="end" fill="var(--muted)">1</text>
+        <text x="-14" y="108" font-size="22" text-anchor="end" fill="var(--muted)">−1</text>
+        <text x="157" y="30" font-size="22" text-anchor="middle" fill="var(--muted)">π/2</text>
+        <text x="314" y="30" font-size="22" text-anchor="middle" fill="var(--muted)">π</text>
+        <text x="628" y="30" font-size="22" text-anchor="middle" fill="var(--muted)">2π</text>
+        <path class="ve" pathLength="1000" fill="none" stroke="var(--teal-2)" stroke-width="5" stroke-linecap="round"
+          d="M0 0 C52 -100 105 -100 157 -100 S262 -52 314 0 S419 100 471 100 S576 52 628 0"/>
+        <g class="chay"><line x1="0" y1="-130" x2="0" y2="130" stroke="var(--gold)" stroke-width="2" stroke-dasharray="5 6"/></g>
+      </g>
+    </svg>
+  </div>
+</section></div>
+</body>
+</html>

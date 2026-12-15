@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quy trình 4 bước</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .ps{position:absolute;left:140px;right:140px;top:410px;display:grid;grid-template-columns:repeat(4,1fr);gap:56px}
+  .st{position:relative;background:#fff;border:1px solid var(--line);border-radius:26px;padding:44px 36px;min-height:450px}
+  .st .no{width:58px;height:58px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;font-size:23px;font-weight:700}
+  .st:last-child .no{background:var(--mint);color:var(--navy)}
+  .st .t-lg{margin-top:32px;font-size:30px}
+  .st .t-md{margin-top:12px;font-size:20px}
+  .st .tm{position:absolute;left:34px;bottom:34px}
+  .st:not(:last-child)::after{content:"";position:absolute;right:-44px;top:50%;width:32px;height:32px;margin-top:-16px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2318705f' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Cách làm</div>
+  <div class="head">
+    <h2 class="h2" data-a="up">Xử lý yêu cầu trong <em>4 bước</em></h2>
+    <p class="lead" data-a="up" style="--d:1">Trung bình 4,5 ngày từ lúc nhận đến lúc bàn giao.</p>
+  </div>
+  <div class="ps">
+    <div class="st" data-a="up" style="--d:2"><div class="no">1</div><div class="t-lg">Tiếp nhận</div><p class="t-md">Khách gửi yêu cầu qua biểu mẫu hoặc tổng đài, hệ thống tự phân loại.</p><span class="pill ghost tm"><i data-i="clock"></i>15 phút</span></div>
+    <div class="st" data-a="up" style="--d:3"><div class="no">2</div><div class="t-lg">Phân tích</div><p class="t-md">Chuyên viên xác minh, ước lượng chi phí và thời gian xử lý.</p><span class="pill ghost tm"><i data-i="clock"></i>1 ngày</span></div>
+    <div class="st" data-a="up" style="--d:4"><div class="no">3</div><div class="t-lg">Thực hiện</div><p class="t-md">Đội kỹ thuật xử lý, cập nhật tiến độ cho khách mỗi ngày.</p><span class="pill ghost tm"><i data-i="clock"></i>2–3 ngày</span></div>
+    <div class="st" data-a="up" style="--d:5"><div class="no">4</div><div class="t-lg">Nghiệm thu</div><p class="t-md">Khách xác nhận kết quả và chấm điểm chất lượng dịch vụ.</p><span class="pill ghost tm"><i data-i="clock"></i>1 ngày</span></div>
+  </div>
+</section></div>
+</body>
+</html>

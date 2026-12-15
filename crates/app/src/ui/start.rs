@@ -179,6 +179,8 @@ fn slides(a: &App) -> Element<'_, Msg> {
         text("Kéo thả thư mục gói slide hoặc file .zip vào đây").size(14).color(ICO),
         text("hoặc").size(14).color(ICO),
         button(text("chọn từ máy…").size(14).font(MEDIUM).color(BLUE)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::PickFolder),
+        text("·").size(14).color(ICO),
+        button(text("xem 20 slide mẫu").size(14).font(MEDIUM).color(BLUE)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::Mau(crate::mauctl::Mau::NewDeck)),
     ].spacing(6).align_y(Alignment::Center)).center_x(Length::Fill).padding([24, 16]));
     col = col.push(Space::new().height(16)).push(text("Bộ slide của tôi").size(14).font(SEMI).color(INK)).push(Space::new().height(10));
     if a.library.is_empty() {

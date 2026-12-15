@@ -14,6 +14,8 @@ mod remotectl;
 mod sharectl;
 mod slidectl;
 mod cloudctl;
+mod mauctl;
+mod khoctl;
 mod ui;
 mod web;
 

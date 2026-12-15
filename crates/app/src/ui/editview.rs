@@ -31,6 +31,18 @@ fn small_icon<'a>(src: &'static str, tip: &'a str, m: Msg) -> Element<'a, Msg> {
     tooltip(b, container(text(tip).size(12).color(Color::WHITE)).padding([3, 7]).style(panel(INK, 6.0, None)), tooltip::Position::Top).into()
 }
 
+/// Nút biểu tượng dưới danh sách slide (Mẫu, Kho), có chú thích khi rê chuột.
+fn strip_icon<'a>(src: &'static str, tip: &'a str, m: Msg) -> Element<'a, Msg> {
+    let b = button(container(icon(src, 16.0, MUTED)).center_x(Length::Fill).center_y(Length::Fill)).width(40).height(36).padding(0).on_press(m).style(strip_btn);
+    tooltip(b, container(text(tip).size(12).color(Color::WHITE)).padding([3, 7]).style(panel(INK, 6.0, None)), tooltip::Position::Top).into()
+}
+
+/// Nút dưới danh sách slide (Slide mới, Mẫu, Kho).
+fn strip_btn(_: &iced::Theme, s: button::Status) -> button::Style {
+    button::Style { background: Some(if matches!(s, button::Status::Hovered) { HOV } else { Color::WHITE }.into()), text_color: MUTED,
+        border: iced::Border { color: LINE2, width: 1.0, radius: 8.0.into() }, ..Default::default() }
+}
+
 fn slide_list(a: &App) -> Element<'_, Msg> {
     let d = a.deck.as_ref().unwrap();
     let w = layout::edit_left(a.size.width);
@@ -54,10 +66,12 @@ fn slide_list(a: &App) -> Element<'_, Msg> {
     }
     column![
         scrollable(list).height(Length::Fill),
-        container(button(container(row![text("+").size(16), text("Slide mới").size(14).font(SEMI)].spacing(6).align_y(Alignment::Center)).center_x(Length::Fill))
-            .width(Length::Fill).height(36).padding(0).on_press(Msg::SlideAct("add", a.idx))
-            .style(|_, s| button::Style { background: Some(if matches!(s, button::Status::Hovered) { HOV } else { Color::WHITE }.into()), text_color: MUTED,
-                border: iced::Border { color: LINE2, width: 1.0, radius: 8.0.into() }, ..Default::default() })).padding(8),
+        container(row![
+            button(container(row![text("+").size(16), text("Slide mới").size(14).font(SEMI)].spacing(6).align_y(Alignment::Center)).center_x(Length::Fill).center_y(Length::Fill))
+                .width(Length::Fill).height(36).padding(0).on_press(Msg::SlideAct("add", a.idx)).style(strip_btn),
+            strip_icon(ic::BGRID, "Slide mẫu dựng sẵn", Msg::Mau(crate::mauctl::Mau::Open)),
+            strip_icon(ic::BOPEN, "Kho tài nguyên theo lĩnh vực", Msg::Kho(crate::khoctl::Kho::Open)),
+        ].spacing(6)).padding(8),
     ].into()
 }
 

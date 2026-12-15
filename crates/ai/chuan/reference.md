@@ -78,6 +78,9 @@ Khi trình chiếu, slide dùng được như trang web: nút, ô nhập, thanh 
 ### Kho slide tương tác mẫu (`get_interactive`)
 Gọi `get_interactive` để xem danh sách, `get_interactive` với `id` để lấy HTML rồi chép, chỉ thay nội dung: `the-lat`, `hien-tung-buoc`, `dien-dap-an`, `trac-nghiem`, `do-thi-tham-so`, `hinh-khoi-3d`, `khoi-web`, `game-hung-dap-an`, `game-lat-the-ghep-cap`, `game-ban-bong`. Mục `khung-game` có code JS tự viết, chỉ để tham khảo.
 
+### Kho tài nguyên theo lĩnh vực (`get_resources`, trên máy chủ OpenDeck)
+Bài cho một môn cụ thể: gọi `get_resources` với `field` (Toán, Vật lý, Hoá học, Sinh học, Ngữ văn, Địa lý, Dùng chung…) và `q`. Lấy HTML bằng `id`, chép rồi chỉ thay nội dung như slide tương tác mẫu. Hình minh hoạ chuyển động trong kho dùng CSS `@keyframes`, SVG (`stroke-dashoffset`, `<animateMotion>`) và `data-od-on="click: play .cd"` để chạy lại, không cần code. Kho chưa nối hoặc không có mục hợp thì dùng `get_interactive`.
+
 ### Game tự viết (chỉ khi viết tay, có `<script>`)
 - Đặt `<meta name="od-interactive" content="full">`. Nội dung trong khối JSON, tách khỏi code.
 - **Chỉ chạy luật chơi khi `od.main` là true** (màn chiếu). Phát trạng thái bằng `od.state.set` khoảng 4 lần mỗi giây; màn người trình bày vẽ lại theo `od.on('state')`. Thao tác trên màn người trình bày được od.js tự chuyển sang màn chiếu.

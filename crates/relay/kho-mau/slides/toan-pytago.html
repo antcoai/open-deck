@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Định lý Py-ta-go</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .ghi{position:absolute;left:140px;top:300px;width:620px;display:flex;flex-direction:column;gap:26px}
+  .ghi > od-math{font-size:52px;color:var(--navy)}
+  .ghi p{margin:0;font-size:25px;line-height:1.5;color:#334}
+  .ghi p od-math{font-size:30px}
+  .hinh{position:absolute;left:860px;top:230px;width:900px;height:760px}
+  .hinh svg{width:100%;height:100%;overflow:visible}
+  .vuong{transform-box:fill-box;transform-origin:center;animation:mo 1s var(--ease) both}
+  .va{animation-delay:.2s}.vb{animation-delay:1.1s}.vc{animation-delay:2s}
+  .nhan{animation:hien .6s ease both}
+  .na{animation-delay:1s}.nb{animation-delay:1.9s}.nc{animation-delay:2.8s}
+  @keyframes mo{from{transform:scale(0);opacity:0}to{transform:none;opacity:1}}
+  @keyframes hien{from{opacity:0}to{opacity:1}}
+</style>
+</head>
+<!-- Tam giác vuông 3–4–5 (1 đơn vị = 60px): ba hình vuông lần lượt mọc ra trên ba cạnh.
+     Mọi phần chuyển động có lớp .cd; nút "Chạy lại" chạy lại tất cả. Đổi số: sửa toạ độ và nhãn. -->
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker">Toán 8 · Hình học</div>
+  <div class="head"><div class="h2">Định lý <em>Py-ta-go</em></div></div>
+  <div class="ghi">
+    <od-math>a^2 + b^2 = c^2</od-math>
+    <p>Trong tam giác vuông, diện tích hình vuông dựng trên cạnh huyền bằng tổng diện tích hai hình vuông dựng trên hai cạnh góc vuông.</p>
+    <p><b>Ví dụ:</b> <od-math inline>4^2 + 3^2 = 16 + 9 = 25 = 5^2</od-math></p>
+    <div><button class="pill" data-od-on="click: play .cd">Chạy lại ↻</button></div>
+  </div>
+  <div class="hinh">
+    <svg viewBox="-20 -200 700 640">
+      <!-- C(240,240) vuông; A(240,0); B(420,240) -->
+      <rect class="cd vuong va" x="0" y="0" width="240" height="240" fill="var(--sky-soft)" stroke="var(--sky)" stroke-width="3"/>
+      <rect class="cd vuong vb" x="240" y="240" width="180" height="180" fill="var(--mint-soft)" stroke="var(--teal)" stroke-width="3"/>
+      <polygon class="cd vuong vc" points="240,0 420,240 660,60 480,-180" fill="var(--gold-soft)" stroke="var(--gold)" stroke-width="3"/>
+      <polygon points="240,0 240,240 420,240" fill="#fff" stroke="var(--navy)" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M240 212h28v28" fill="none" stroke="var(--navy)" stroke-width="3"/>
+      <text class="cd nhan na" x="120" y="135" font-size="40" font-weight="700" text-anchor="middle" fill="var(--navy)">a² = 16</text>
+      <text class="cd nhan nb" x="330" y="345" font-size="40" font-weight="700" text-anchor="middle" fill="var(--navy)">b² = 9</text>
+      <text class="cd nhan nc" x="450" y="45" font-size="40" font-weight="700" text-anchor="middle" fill="var(--navy)">c² = 25</text>
+      <text x="215" y="125" font-size="30" text-anchor="end" fill="var(--muted)">a</text>
+      <text x="330" y="275" font-size="30" text-anchor="middle" fill="var(--muted)">b</text>
+      <text x="320" y="105" font-size="30" fill="var(--muted)">c</text>
+    </svg>
+  </div>
+</section></div>
+</body>
+</html>

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trò chơi: Bắn từ láy</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<!-- Nội dung trò chơi: chỉ sửa khối JSON này. "dung": từ cần bắn, "sai": từ gây nhiễu. -->
+<script type="application/json" data-od-data id="du-lieu">
+{
+  "tieuDe": "Bắn trúng từ láy",
+  "thoiGian": 45,
+  "dung": ["lấp lánh", "xinh xắn", "rì rào", "long lanh", "thoăn thoắt", "lom khom", "ríu rít", "mênh mông", "lung linh", "khúc khích"],
+  "sai": ["bàn ghế", "sách vở", "nhà cửa", "quần áo", "cây cối", "học hành", "đường phố", "bạn bè", "xe đạp", "hoa hồng"]
+}
+</script>
+</head>
+<body>
+<div id="fit"><section class="stage" data-nofoot>
+  <od-game type="ban-bong" data="#du-lieu"></od-game>
+</section></div>
+</body>
+</html>

@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chữ và màn hình điện thoại</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .l{position:absolute;left:140px;top:210px;width:820px}
+  .l .h2{margin-top:30px}
+  .l .ticks{margin-top:46px;gap:20px}
+  .l .ticks li{font-size:23px}
+  .pn{position:absolute;right:140px;top:110px;bottom:110px;width:720px;border-radius:36px;background:linear-gradient(160deg,var(--mint-soft) 0%,#cdeee2 100%);overflow:hidden}
+  .pn .phone{position:absolute;left:50%;top:84px;margin-left:-150px}
+  .ui{padding:40px 16px 16px;height:100%;background:#fff;font-family:var(--font)}
+  .ui .hd{display:flex;justify-content:space-between;align-items:center}
+  .ui .hd b{font-size:20px;color:var(--navy)}
+  .ui .hd i{width:30px;height:30px;border-radius:50%;background:var(--mint)}
+  .ui .sr{margin-top:14px;height:34px;border-radius:11px;background:var(--soft);display:flex;align-items:center;padding:0 12px;color:var(--faint);font-size:12.5px}
+  .ui .nt{margin-top:10px;padding:12px 13px;border-radius:14px;border:1px solid var(--line)}
+  .ui .nt b{display:block;font-size:13.5px;color:var(--navy)}
+  .ui .nt span{display:block;margin-top:3px;font-size:11.5px;color:var(--muted);line-height:1.4}
+  .ui .nt em{display:inline-block;margin-top:7px;font-style:normal;font-size:10.5px;font-weight:700;padding:3px 8px;border-radius:99px;background:var(--mint-soft);color:var(--teal)}
+  .ui .nt em.o{background:var(--clay-soft);color:var(--clay)}
+  .pn .callout{z-index:3}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="l">
+    <div class="kicker" style="position:static" data-a="fade">Sản phẩm</div>
+    <h2 class="h2" data-a="up" style="--d:1">Mọi ghi chú<br><em>trong một chỗ</em></h2>
+    <p class="lead" data-a="up" style="--d:2">Ghi, tìm và chia sẻ trên điện thoại hay máy tính, không cần cài đặt.</p>
+    <ul class="ticks seq">
+      <li data-a="up"><span><b>Ghi âm cuộc họp</b>, tự chuyển thành văn bản</span></li>
+      <li data-a="up"><span><b>Tìm theo nội dung</b>, người nói hoặc ngày</span></li>
+      <li data-a="up"><span><b>Chia sẻ một chạm</b> qua link có mật khẩu</span></li>
+      <li data-a="up"><span><b>Đồng bộ ngay</b> khi có mạng trở lại</span></li>
+    </ul>
+  </div>
+  <div class="pn" data-a="slidein" style="--d:2">
+    <div class="phone m-float"><div class="scr"><div class="ui">
+      <div class="hd"><b>Ghi chú</b><i></i></div>
+      <div class="sr">Tìm trong 248 ghi chú…</div>
+      <div class="nt"><b>Họp kế hoạch quý 1</b><span>Chốt ngân sách marketing, giao Hà lên lịch ra mắt.</span><em>Đã tóm tắt</em></div>
+      <div class="nt"><b>Phỏng vấn khách hàng #12</b><span>Khách cần xuất báo cáo PDF theo mẫu của công ty.</span><em class="o">3 việc cần làm</em></div>
+      <div class="nt"><b>Ý tưởng tính năng</b><span>Nhắc việc theo vị trí, ghi chú dạng bảng.</span><em>Đã chia sẻ</em></div>
+      <div class="nt"><b>Đào tạo nhân viên mới</b><span>Danh sách tài liệu và lịch kèm cặp tuần đầu.</span><em>Đã tóm tắt</em></div>
+    </div></div></div>
+    <div class="callout" style="left:44px;top:560px;--d:6" data-a="pop"><div class="ico c-mint"><i data-i="check"></i></div><div>Tóm tắt tự động<small>sau 30 giây</small></div></div>
+    <div class="callout" style="right:36px;top:200px;--d:5" data-a="pop"><div class="ico c-clay"><i data-i="users"></i></div><div>3 người đang sửa<small>theo thời gian thực</small></div></div>
+  </div>
+</section></div>
+</body>
+</html>

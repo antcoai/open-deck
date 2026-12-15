@@ -11,10 +11,15 @@
  },
  {
   "name": "get_standard",
-  "description": "Chuẩn slide HTML: danh mục class, bố cục, icon, và mã nguồn slide mẫu. Đọc trước khi viết slide mới.",
+  "description": "Chuẩn slide HTML: danh mục class, bố cục, icon, mã nguồn slide mẫu và danh sách 20 slide mẫu dựng sẵn. Đọc trước khi viết slide mới. Truyền mau = id để lấy mã nguồn một slide mẫu dựng sẵn rồi chép bố cục.",
   "inputSchema": {
    "type": "object",
-   "properties": {},
+   "properties": {
+    "mau": {
+     "type": "string",
+     "description": "id slide mẫu dựng sẵn (vd: bieu-do-cot), bỏ trống để đọc chuẩn"
+    }
+   },
    "required": [],
    "additionalProperties": false
   }
@@ -665,6 +670,29 @@
     "id": {
      "type": "string",
      "description": "id slide mẫu (vd: trac-nghiem, game-ban-bong), bỏ trống để xem danh sách"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_resources",
+  "description": "Kho tài nguyên theo lĩnh vực trên máy chủ OpenDeck: slide tương tác dựng sẵn cho từng môn/lĩnh vực (trò chơi, công thức có hình minh hoạ chuyển động, mô phỏng, đồ thị, câu hỏi…). Dùng khi tạo slide cho một môn cụ thể: gọi không có id (lọc bằng field và q) để xem danh sách, rồi gọi với id để lấy HTML, chép nguyên và chỉ thay nội dung như get_interactive. Kho chưa có thứ phù hợp thì dùng get_interactive.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "field": {
+     "type": "string",
+     "description": "lĩnh vực để lọc (vd: Toán, Vật lý, Hoá học), bỏ trống để xem mọi lĩnh vực"
+    },
+    "q": {
+     "type": "string",
+     "description": "từ khoá tìm trong tên, mô tả, thẻ (vd: parabol, phân số, trò chơi)"
+    },
+    "id": {
+     "type": "string",
+     "description": "id tài nguyên để lấy HTML slide"
     }
    },
    "required": [],

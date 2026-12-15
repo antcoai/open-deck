@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 deck = { path = "../deck" }
+remote = { path = "../remote" }
 capture = { path = "../capture" }
 replica = { path = "../replica" }
 serde.workspace = true
@@ -31,4 +32,5 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
 tempfile = "3"
+relay = { path = "../relay" }
 image = { version = "0.25", default-features = false, features = ["png"] }

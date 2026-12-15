@@ -240,7 +240,14 @@ impl Tools {
                 Some(id) => deck::od::recipe_html(id).map(text).ok_or_else(|| format!("Không có slide tương tác \"{id}\". Gọi get_interactive không có id để xem danh sách.")),
                 None => Ok(text(deck::od::recipes_index())),
             },
-            "get_standard" => Ok(text(standard())),
+            "get_resources" => {
+                let a = |k: &str| g(k).and_then(Value::as_str).map(str::to_string);
+                crate::kho::tool(a("field").as_deref(), a("q").as_deref(), a("id").as_deref()).await.map(text)
+            }
+            "get_standard" => match g("mau").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                Some(id) => crate::mau::find(id).map(|m| text(crate::mau::html(&m))).ok_or_else(|| format!("Không có slide mẫu \"{id}\"")),
+                None => Ok(text(standard())),
+            },
             "read_slide" => {
                 let s = self.at(g("slide"))?;
                 let html = self.read(&s.file)?;

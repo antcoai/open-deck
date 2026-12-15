@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Biểu đồ cột</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .cb{position:absolute;left:140px;top:330px;width:1100px;height:580px;padding:36px 44px;background:#fff;border:1px solid var(--line);border-radius:28px}
+  .cb .tt{display:flex;justify-content:space-between;align-items:center;font-size:20px;font-weight:700;color:var(--navy)}
+  .cb .tt span{font-size:16px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:8px}
+  .cb .tt span::before{content:"";width:14px;height:14px;border-radius:4px;background:var(--mint)}
+  .bars{position:absolute;left:44px;right:44px;top:120px;bottom:76px;display:flex;align-items:flex-end;gap:30px;background:repeating-linear-gradient(to top,var(--line) 0 1px,transparent 1px 25%)}
+  .b{flex:1;position:relative;border-radius:12px 12px 4px 4px;background:var(--mint-soft)}
+  .b.hi{background:linear-gradient(180deg,var(--mint),var(--teal-2))}
+  .b span{position:absolute;top:-34px;left:-10px;right:-10px;text-align:center;font-size:18px;font-weight:700;color:var(--muted)}
+  .b.hi span{color:var(--teal)}
+  .b em{position:absolute;bottom:-42px;left:-10px;right:-10px;text-align:center;font-style:normal;font-size:16px;color:var(--faint)}
+  .side{position:absolute;left:1300px;right:140px;top:330px}
+  .side .stat+.stat{margin-top:40px;padding-top:40px;border-top:1px solid var(--line)}
+  .side .card{margin-top:44px;padding:26px 28px}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Doanh thu</div>
+  <div class="head"><h2 class="h2" data-a="up">Tám quý tăng <em>liên tiếp</em></h2></div>
+  <div class="cb" data-a="up" style="--d:1">
+    <div class="tt">Doanh thu theo quý (tỷ đồng)<span>Doanh thu thuần</span></div>
+    <div class="bars">
+        <div class="b" data-a="grow" style="height:34.4%;--d:2"><span>3,1</span><em>Q1/25</em></div>
+        <div class="b" data-a="grow" style="height:40.0%;--d:3"><span>3,6</span><em>Q2/25</em></div>
+        <div class="b" data-a="grow" style="height:44.4%;--d:4"><span>4,0</span><em>Q3/25</em></div>
+        <div class="b" data-a="grow" style="height:53.3%;--d:5"><span>4,8</span><em>Q4/25</em></div>
+        <div class="b" data-a="grow" style="height:57.8%;--d:6"><span>5,2</span><em>Q1/26</em></div>
+        <div class="b" data-a="grow" style="height:67.8%;--d:7"><span>6,1</span><em>Q2/26</em></div>
+        <div class="b" data-a="grow" style="height:82.2%;--d:8"><span>7,4</span><em>Q3/26</em></div>
+        <div class="b hi" data-a="grow" style="height:100.0%;--d:9"><span>9,0</span><em>Q4/26</em></div>
+    </div>
+  </div>
+  <div class="side">
+    <div class="stat" data-a="up" style="--d:4"><div class="v">+88<small>%</small></div><div class="k">Q4/2026 so với cùng kỳ</div></div>
+    <div class="stat" data-a="up" style="--d:5"><div class="v">27,7<small>tỷ</small></div><div class="k">tổng doanh thu năm 2026</div></div>
+    <div class="card soft" data-a="up" style="--d:6"><p class="t-md">Tăng mạnh từ Q2/2026 nhờ <b>kênh đại lý</b> mở rộng ra 12 tỉnh.</p></div>
+  </div>
+</section></div>
+</body>
+</html>
