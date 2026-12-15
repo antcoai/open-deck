@@ -543,6 +543,7 @@ impl App {
                 self.ed.loaded = None;
                 self.ed.notes_file = None;
                 if let Some(srv) = &self.remote.server { srv.set_deck(Some(remotectl::remote_deck(&d))) }
+                if let Err(e) = deck::od::ensure_deck(&d) { eprintln!("od.js: {e}") }
                 self.deck = Some(d);
                 self.deck_path = Some(p);
                 self.idx = 0;
@@ -765,6 +766,7 @@ impl App {
                 if let Ok(mut g) = web::EDITOR.lock() { if let Some(e) = g.as_mut() { let _ = e.reload(); } }
                 if web::EDITOR.lock().map(|g| g.is_some()).unwrap_or(false) { self.deck_from_editor() }
                 else if let Ok(nd) = deck::load(&d.root) {
+                    if let Err(e) = deck::od::ensure_deck(&nd) { eprintln!("od.js: {e}") }
                     let nd = Arc::new(nd);
                     *self.current.write().unwrap() = Some(nd.clone());
                     self.thumbs = vec![None; nd.slides.len()];
@@ -1056,6 +1058,12 @@ impl App {
                     None => Task::none(),
                 }
             }
+            Some("goto") if slot == Slot::Audience || slot == Slot::Cur => match v["slide"].as_u64() {
+                Some(n) if n >= 1 => self.show_cmd(Cmd::Goto(n as usize - 1)),
+                _ => Task::none(),
+            },
+            Some("slide-state") => self.slide_state(slot, &v),
+            Some("slide-event") => self.slide_event(slot, &v),
             Some("qrpos") => { self.prefs.set_qr_pos(v["x"].as_f64().unwrap_or(0.92), v["y"].as_f64().unwrap_or(0.88)); self.save_prefs(); self.sync() }
             Some("qrmode") => { if let Some(m) = v["mode"].as_str().filter(|m| ["hidden", "pill", "card"].contains(m)) { self.remote.qr_mode = m.into() } self.sync() }
             _ => Task::none(),

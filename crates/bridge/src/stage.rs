@@ -7,8 +7,16 @@
 //! `{"kind":"stage-ready"}`, `{"kind":"steps","n"}`, `{"kind":"nav","delta"}`, `{"kind":"key",..}`,
 //! `{"kind":"click","button"}`, `{"kind":"dblclick"}`, `{"kind":"shown","file","ms"}`.
 //! Lớp phủ (QR, cảm xúc, bình chọn, laser, bút vẽ) nằm ở `overlay.rs`.
+//!
+//! Slide tương tác (nhúng `assets/od.js`, xem crate `deck::od`) báo kiểu tương tác bằng `{deck:"mode"}`.
+//! Kiểu `zones`/`full` ở màn người trình bày và màn chiếu: lớp `#cover` cho chuột đi xuyên xuống slide,
+//! slide tự báo bấm / phím / chuyển slide (tin có `od`). Tin cũ không có `od` từ slide tương tác bị bỏ qua
+//! (deck.js cũ vẫn gửi `nav` khi gặp phím mũi tên, game không muốn thế).
+//! Báo thêm về app: `{"kind":"goto","slide"}`, `{"kind":"slide-state","file","key","value"}`,
+//! `{"kind":"slide-event","file","name","data"}`. App gửi trạng thái từ màn kia qua `slide_state(...)`.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{Document, HtmlElement, HtmlIFrameElement, KeyboardEvent, MessageEvent, MouseEvent, Window};
@@ -95,6 +103,33 @@ struct Frame {
     frozen: bool,
     steps: u32,
     gen: u32,
+    /// kiểu tương tác slide báo: none | zones | full
+    mode: Mode,
+}
+
+/// Kiểu tương tác của một slide (od.js).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Mode {
+    #[default]
+    None,
+    Zones,
+    Full,
+}
+
+impl Mode {
+    pub fn parse(s: &str) -> Mode {
+        match s { "zones" => Mode::Zones, "full" => Mode::Full, _ => Mode::None }
+    }
+}
+
+/// Slide có được nhận chuột/phím ở kiểu trình bày này không (ô "tiếp theo", trang chủ thì không).
+pub fn live(mode: Mode, look: &str, final_state: bool) -> bool {
+    mode != Mode::None && !final_state && matches!(look, "presenter" | "audience")
+}
+
+/// Tin từ slide: tin không có dấu `od` (deck.js cũ) bị bỏ khi slide đang tương tác.
+pub fn accept_untagged(mode: Mode, kind: &str) -> bool {
+    mode == Mode::None || !matches!(kind, "nav" | "key" | "click")
 }
 
 #[derive(Default)]
@@ -114,6 +149,8 @@ struct Stage {
     swap_timer: Option<i32>,
     done_timer: Option<i32>,
     in_transition: bool,
+    /// trạng thái od.state theo file slide, giữ suốt buổi trình chiếu
+    states: HashMap<String, js_sys::Object>,
 }
 
 thread_local! { static ST: RefCell<Stage> = RefCell::new(Stage::default()); }
@@ -211,9 +248,18 @@ impl Stage {
     fn load(&mut self, i: usize, file: &str) {
         let f = &mut self.frames[i];
         f.file = Some(file.to_string());
-        f.ready = false; f.frozen = false; f.steps = 0; f.gen += 1;
+        f.ready = false; f.frozen = false; f.steps = 0; f.gen += 1; f.mode = Mode::None;
         let url = format!("deck://localhost/{}{}", encode_path(file), if self.o.final_state { "?final" } else { "" });
         nav(&self.el(i), &url);
+    }
+
+    /// Bật/tắt nhận chuột cho khung đang hiện theo kiểu tương tác của slide.
+    fn apply_live(&self) {
+        let on = live(self.frames[self.front].mode, &self.o.look, self.o.final_state);
+        for i in 0..2 {
+            if let Some(f) = &self.frames[i].el { let _ = f.class_list().toggle_with_force("live", on && i == self.front); }
+        }
+        if let Some(c) = doc().get_element_by_id("cover") { let _ = c.class_list().toggle_with_force("pass", on); }
     }
 
     fn play_front(&self) {
@@ -347,6 +393,13 @@ fn swap() {
         let wait = ms.max(if t == "none" { 0 } else { 500 }) + 40;
         st.done_timer = Some(timeout(wait, finish_transition));
         st.front = nu_i;
+        post_to(&old, &deck_msg("leave", None));
+        // phím đang ở trong khung cũ (vừa bấm vào slide tương tác) thì lấy lại cho sân khấu
+        if doc().active_element().is_some_and(|a| a.tag_name().eq_ignore_ascii_case("iframe")) {
+            if let Some(a) = doc().active_element().and_then(|a| a.dyn_into::<HtmlElement>().ok()) { let _ = a.blur(); }
+            let _ = win().focus();
+        }
+        st.apply_live();
         st.step = if st.o.final_state { 9999 } else { 0 };
         post(&format!(r#"{{"kind":"steps","n":{}}}"#, st.frames[nu_i].steps));
         st.play_front();
@@ -459,7 +512,53 @@ fn on_message(e: MessageEvent) {
     let Some(i) = which else { return };
     let d = e.data();
     let kind = js_get(&d, "deck").as_string().unwrap_or_default();
+    let tagged = js_get(&d, "od").is_truthy();
+    let (mode, front, file) = ST.with(|st| { let st = st.borrow(); (st.frames[i].mode, st.front == i && st.pending.is_none(), st.frames[i].file.clone()) });
+    if !tagged && !accept_untagged(mode, &kind) { return }
     match kind.as_str() {
+        "mode" if tagged => {
+            let m = Mode::parse(&js_get(&d, "mode").as_string().unwrap_or_default());
+            ST.with(|st| {
+                let mut st = st.borrow_mut();
+                st.frames[i].mode = m;
+                if st.front == i { st.apply_live() }
+                // trạng thái đã có (từ màn kia hoặc lần chiếu trước) → gửi cho slide vừa mở
+                if let Some(o) = file.as_ref().and_then(|f| st.states.get(f)) {
+                    let msg = js_sys::Object::new();
+                    js_set(&msg, "deck", "state-init".into());
+                    js_set(&msg, "state", o.clone().into());
+                    post_to(&st.el(i), &msg.into());
+                }
+            });
+        }
+        "goto" if tagged && front => {
+            let n = js_get(&d, "slide").as_f64().unwrap_or(0.0);
+            if n >= 1.0 { post(&format!(r#"{{"kind":"goto","slide":{}}}"#, n as u64)) }
+        }
+        "click" if tagged && front => {
+            let b = js_get(&d, "button").as_f64().unwrap_or(0.0) as i16;
+            if crate::overlay::click_allowed(if crate::overlay::drawing() { "on" } else { "" }, b) {
+                post(&format!(r#"{{"kind":"click","button":{b}}}"#))
+            }
+        }
+        "state" if tagged => {
+            let (Some(f), Some(k)) = (file, js_get(&d, "key").as_string()) else { return };
+            let v = js_get(&d, "value");
+            ST.with(|st| {
+                let mut st = st.borrow_mut();
+                let o = st.states.entry(f.clone()).or_insert_with(js_sys::Object::new);
+                js_set(o, &k, v.clone());
+            });
+            let json = js_sys::JSON::stringify(&v).ok().and_then(|s| s.as_string()).unwrap_or_else(|| "null".into());
+            let value: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);
+            post(&serde_json::json!({ "kind": "slide-state", "file": f, "key": k, "value": value }).to_string());
+        }
+        "event" if tagged && front => {
+            let name = js_get(&d, "name").as_string().unwrap_or_default();
+            let json = js_sys::JSON::stringify(&js_get(&d, "data")).ok().and_then(|s| s.as_string()).unwrap_or_else(|| "null".into());
+            let data: serde_json::Value = serde_json::from_str(&json).unwrap_or(serde_json::Value::Null);
+            post(&serde_json::json!({ "kind": "slide-event", "file": file, "name": name, "data": data }).to_string());
+        }
         "ready" => {
             let n = js_get(&d, "steps").as_f64().unwrap_or(0.0).max(0.0) as u32;
             let (front_now, gen) = ST.with(|st| {
@@ -478,10 +577,28 @@ fn on_message(e: MessageEvent) {
         }
         "key" => {
             let k = js_get(&d, "key").as_string().unwrap_or_default();
-            post(&crate::key_message(&k, false));
+            let mods = tagged && js_get(&d, "mods").is_truthy();
+            post(&crate::key_message(&k, mods));
         }
         _ => {}
     }
+}
+
+/// Trạng thái od.state từ màn khác (người trình bày ↔ màn chiếu): nhớ lại và gửi cho khung đang mở slide đó.
+#[wasm_bindgen]
+pub fn slide_state(file: &str, key: &str, value_json: &str) {
+    let v = js_sys::JSON::parse(value_json).unwrap_or(JsValue::NULL);
+    ST.with(|st| {
+        let mut st = st.borrow_mut();
+        let o = st.states.entry(file.to_string()).or_insert_with(js_sys::Object::new);
+        js_set(o, key, v.clone());
+        let msg = js_sys::Object::new();
+        js_set(&msg, "deck", "state".into());
+        js_set(&msg, "key", key.into());
+        js_set(&msg, "value", v);
+        let msg: JsValue = msg.into();
+        for i in 0..2 { if st.frames[i].file.as_deref() == Some(file) { post_to(&st.el(i), &msg) } }
+    });
 }
 
 /// Lớp phủ trên slide: `kind` = black | white | end | "" (bỏ), kèm dòng chữ.
@@ -592,6 +709,18 @@ mod tests {
         assert_eq!(transition_ms("none", 2.0, true, 0.35), 0);
         for k in ["slide", "zoom", "push", "wipe", "iris"] { assert!(moves(k).is_some()) }
         assert!(moves("fade").is_none());
+    }
+
+    #[test]
+    fn interactive_modes() {
+        assert_eq!(Mode::parse("zones"), Mode::Zones);
+        assert_eq!(Mode::parse("full"), Mode::Full);
+        assert_eq!(Mode::parse("lạ"), Mode::None);
+        assert!(live(Mode::Zones, "audience", false) && live(Mode::Full, "presenter", false));
+        assert!(!live(Mode::Zones, "next", true) && !live(Mode::Full, "home", false) && !live(Mode::None, "audience", false));
+        assert!(!live(Mode::Full, "presenter", true));
+        assert!(accept_untagged(Mode::None, "nav") && accept_untagged(Mode::Full, "ready"));
+        assert!(!accept_untagged(Mode::Full, "nav") && !accept_untagged(Mode::Zones, "key"));
     }
 
     #[test]

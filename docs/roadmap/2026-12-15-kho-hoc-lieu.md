@@ -153,6 +153,8 @@ Dựng một trang thử có đủ KaTeX + mhchem, JSXGraph (đồ thị có tha
 
 Kết luận: bỏ 3Dmol, phân tử dựng bằng three.js. Kích thước bản rút gọn: KaTeX 270 KB + font woff2 300 KB + mhchem 34 KB; three.js gộp sẵn OrbitControls 770 KB; JSXGraph 1 MB; SmilesDrawer 200 KB. Chưa thử trên máy thật có GPU và máy chiếu.
 
-## 11. Trình chiếu tương tác (yêu cầu mới, đang chờ chọn hướng)
+## 11. Trình chiếu tương tác (nền móng đã làm, xem `docs/superpowers/specs/2026-12-15-slide-tuong-tac-design.md`)
 
 Hiện trạng: `crates/app/assets/stage.html` có lớp phủ trong suốt `#cover` (z-index 5) đè lên iframe slide; mọi cú bấm vào nó thành "slide sau" (`crates/bridge/src/stage.rs`, `boot`), phím bị bắt ở pha capture. Vì vậy slide không nhận được chuột: không kéo được thanh trượt, không xoay được hình 3D, không bấm được nút trong slide. Cửa sổ người trình bày và cửa sổ khán giả là hai webview riêng, nên tương tác ở cửa sổ này không tự hiện ở cửa sổ kia.
+
+Đã chọn hướng C: bộ API `od.js` chỉ trao đổi bằng postMessage, slide khai kiểu `none` / `zones` / `full`, trạng thái đồng bộ giữa hai màn, sự kiện gửi về app. Component của kho học liệu xây trên `od.js`.

@@ -12,6 +12,7 @@ mod monitors;
 mod prefs;
 mod remotectl;
 mod sharectl;
+mod slidectl;
 mod cloudctl;
 mod ui;
 mod web;

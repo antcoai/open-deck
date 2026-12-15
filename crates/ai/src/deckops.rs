@@ -379,6 +379,10 @@ impl DeckOps for FileDeck {
         touch(abs);
         self.backup(abs);
         std::fs::write(abs, text).map_err(|e| e.to_string())?;
+        // slide tương tác nhúng od.js → bộ phải có bản od.js mới
+        if abs.extension().is_some_and(|e| e == "html") {
+            deck::od::ensure_for(&self.need()?.root, text).map_err(|e| e.to_string())?;
+        }
         // slide dùng hiệu ứng của gói thêm mà deck.css chưa có gói → nối gói vào
         if abs.extension().is_some_and(|e| e == "html") && deck::fx::uses(text) {
             let css = self.need()?.root.join("assets/deck.css");

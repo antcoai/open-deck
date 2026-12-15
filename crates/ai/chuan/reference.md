@@ -41,3 +41,12 @@ map store qr search route phone shield chart check users gov clipboard tag db la
 
 ## Mẫu bố cục: chọn slide gần nhất rồi copy
 Khuôn mẫu (`template/slides/`): `01-bia` bìa tối · `02-noi-dung` mục lục 4 phần · `03-ba-y-chinh` 3 thẻ icon · `04-so-lieu` 4 số lớn + bảng tiến độ tối · `05-cam-on` cảm ơn + liên hệ.
+
+## Slide tương tác (`assets/od.js`)
+Khi trình chiếu, slide dùng được như trang web: nút, ô nhập, thanh kéo, hình 3D, mini game. App tự chép `od.js` vào bộ khi slide nhúng nó.
+- Nhúng: `<script src="../assets/od.js"></script>`, đặt sau `deck.js`.
+- Kiểu tương tác: `<meta name="od-interactive" content="zones">`. Bấm vào phần tương tác thì slide xử lý, bấm chỗ trống thì sang slide. Đây là mặc định khi slide có nút hay ô nhập. Phần tự vẽ (canvas, svg) muốn nhận chuột thì gắn `data-od-tt`.
+- `content="full"` dùng cho game: slide nhận hết chuột và phím, chỉ PageDown, PageUp và Esc còn điều khiển trình chiếu. Game xong thì gọi `od.next()`.
+- `od.state.set(k, v)` / `od.on('state', (k, v, fromOther) => …)`: trạng thái dùng chung giữa màn người trình bày và màn chiếu. Luôn vẽ lại theo `state`.
+- `od.on('enter' | 'leave' | 'step', f)`, `od.next()`, `od.prev()`, `od.goto(n)`, `od.send(name, data)` (gửi kết quả cho app; chỉ gửi khi chính người dùng thao tác).
+- `od.final` là true khi chụp ảnh tĩnh hoặc xuất PDF: hiện luôn trạng thái cuối, không chờ thao tác.

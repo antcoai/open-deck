@@ -268,6 +268,10 @@ impl Editor {
         self.touch(abs);
         self.backup(abs)?;
         std::fs::write(abs, text)?;
+        // slide tương tác nhúng od.js → bộ phải có bản od.js mới
+        if abs.extension().is_some_and(|e| e == "html") {
+            deck::od::ensure_for(&self.deck.root, text)?;
+        }
         // slide dùng hiệu ứng của gói thêm mà deck.css chưa có gói → nối gói vào
         if abs.extension().is_some_and(|e| e == "html") && deck::fx::uses(text) {
             let css = self.deck.root.join("assets/deck.css");
