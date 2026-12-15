@@ -32,7 +32,7 @@ Xuất PDF/PPTX dùng Chrome chạy ẩn để chụp slide (crate `capture`/`ex
 2. **Khai báo bằng HTML:** component viết bằng HTML có `data-*`, ví dụ:
    - `<div class="hoc-tex" data-tex="\int_0^1 x^2dx">`
    - `<div class="hoc-graph" data-fn="sin(x)" data-x="-5,5">`
-   - `<div class="hoc-mol" data-smiles="CCO">`
+   - `<div class="hoc-mol" data-mol="ethanol">`
 
    Runtime chung `assets/hoc.js` nhìn thấy class nào thì nạp thư viện tương ứng (lazy). Nhờ vậy AI chỉ viết HTML và dữ liệu, không phải viết JS dài, nên ít lỗi hơn.
 3. **Báo sẵn sàng:** mỗi component phát tín hiệu khi đã vẽ xong. `hoc.js` đặt `window.__hocReady` (hoặc báo qua `window.__od` của bridge). Bước chụp và xuất chờ tín hiệu này. Mô phỏng chạy liên tục thì có một "khung tĩnh" để chụp.
@@ -47,7 +47,7 @@ Xuất PDF/PPTX dùng Chrome chạy ẩn để chụp slide (crate `capture`/`ex
 | KaTeX + mhchem | Công thức toán, lý; phương trình hoá `\ce{}` | MIT | Nhẹ, nhanh, render đồng bộ, dễ chụp |
 | JSXGraph | Đồ thị hàm số, hình học phẳng dựng hình kéo được | MIT/LGPL | Đủ cho toán phổ thông |
 | three.js | Hình khối 3D, mặt cong, quỹ đạo, mạng tinh thể | MIT | Cần thử WebGL trên WebKitGTK |
-| 3Dmol.js | Phân tử 3D (bóng–que), protein | BSD-3 | Dữ liệu phân tử đóng gói sẵn, không tải từ PubChem lúc chạy |
+| ~~3Dmol.js~~ → three.js | Phân tử 3D (bóng–que) | MIT | 3Dmol lỗi trong WebKitGTK (xem mục 10); tự dựng bóng–que bằng three.js từ dữ liệu xyz/SDF đóng gói sẵn |
 | SmilesDrawer | Công thức cấu tạo 2D từ SMILES | MIT | Hoá hữu cơ |
 | Matter.js | Mô phỏng cơ học 2D (va chạm, rơi, mặt phẳng nghiêng) | MIT | Dùng khi canvas tự viết không đủ |
 | abcjs | Khuông nhạc, nốt nhạc, phát âm thanh | MIT | Môn Âm nhạc |
@@ -136,3 +136,23 @@ crates/ai/chuan/hoc/
 2. Thứ tự ưu tiên giữa giai đoạn 1–4: làm Toán trước, hay một lát mỏng mọi môn trước để thử với giáo viên?
 3. Giai đoạn 6 (3D bằng AI trả phí) có nằm trong phạm vi không?
 4. Kho chỉ đóng trong app, hay đưa lên máy chủ đám mây nhóm để giáo viên chia sẻ component tự làm?
+
+## 10. Kết quả thử giai đoạn 0 (2026-12-15)
+
+Dựng một trang thử có đủ KaTeX + mhchem, JSXGraph (đồ thị có thanh kéo), three.js (khối chóp xoay bằng chuột), 3Dmol và SmilesDrawer, chạy offline với thư viện chép tại chỗ.
+
+| | Chrome chạy ẩn (đường xuất PDF/PPTX) | WebKitGTK 4.1 (webview trình chiếu, Xvfb không GPU) |
+|---|---|---|
+| WebGL | WebGL 2.0 | WebGL 2.0 |
+| KaTeX + mhchem | đúng | đúng |
+| JSXGraph | đúng | đúng |
+| three.js | đúng | đúng |
+| 3Dmol | đúng | **lỗi** `error creating viewer: TypeError: null is not an object` |
+| SmilesDrawer | đúng | đúng |
+| Phân tử bóng–que tự dựng bằng three.js (~40 dòng) | — | đúng |
+
+Kết luận: bỏ 3Dmol, phân tử dựng bằng three.js. Kích thước bản rút gọn: KaTeX 270 KB + font woff2 300 KB + mhchem 34 KB; three.js gộp sẵn OrbitControls 770 KB; JSXGraph 1 MB; SmilesDrawer 200 KB. Chưa thử trên máy thật có GPU và máy chiếu.
+
+## 11. Trình chiếu tương tác (yêu cầu mới, đang chờ chọn hướng)
+
+Hiện trạng: `crates/app/assets/stage.html` có lớp phủ trong suốt `#cover` (z-index 5) đè lên iframe slide; mọi cú bấm vào nó thành "slide sau" (`crates/bridge/src/stage.rs`, `boot`), phím bị bắt ở pha capture. Vì vậy slide không nhận được chuột: không kéo được thanh trượt, không xoay được hình 3D, không bấm được nút trong slide. Cửa sổ người trình bày và cửa sổ khán giả là hai webview riêng, nên tương tác ở cửa sổ này không tự hiện ở cửa sổ kia.
