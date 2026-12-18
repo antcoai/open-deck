@@ -462,6 +462,12 @@ impl Tools {
         if slides.is_empty() {
             return Err("Không có slide nào để thêm.".into());
         }
+        // ấn phẩm có số trang cố định (banner 1 trang…): không thêm trang mặc định
+        if let Some(f) = deck::format::resolve(d.format.as_deref(), d.size) {
+            if let Some(max) = f.max_pages().filter(|m| d.slides.len() + slides.len() > *m) {
+                return Err(format!("Khổ {} chỉ có tối đa {max} trang (bộ đang có {}). Không thêm trang: viết đè trang có sẵn bằng write_slide.", f.name, d.slides.len()));
+            }
+        }
         let after = a.get("after").and_then(Value::as_f64).unwrap_or(0.0);
         let pos = after.min(d.slides.len() as f64).max(0.0) as usize;
         let dir = posix_dirname(&d.slides[0].file);

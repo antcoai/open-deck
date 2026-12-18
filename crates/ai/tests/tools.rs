@@ -381,3 +381,48 @@ fn create_deck_biet_moi_kho() {
     let want: Vec<String> = deck::format::FORMATS.iter().map(|f| f.id.to_string()).collect();
     assert_eq!(ids, want, "tools.json phải liệt kê đủ khổ trong deck::format");
 }
+
+/// Bộ theo khổ `id` (ấn phẩm, trang web) mở sẵn cho công cụ.
+fn setup_format(id: &str) -> X {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = ai::prompt::new_deck_dir_in(tmp.path(), "Bộ khổ", deck::format::find(id).unwrap()).unwrap();
+    let ops = Arc::new(FileDeck::new());
+    ops.open_dir(&dir).unwrap();
+    let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
+    let tools = Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() };
+    X { _tmp: tmp, dir, env, ops, tools }
+}
+
+#[tokio::test]
+async fn banner_khong_them_trang_mac_dinh() {
+    let x = setup_format("fb-cover");
+    assert_eq!(x.deck().slides.len(), 1);
+    // banner chỉ một trang: thêm trang bị chặn, báo AI viết đè trang có sẵn
+    let e = x.call("add_slides", json!({ "slides": [{ "name": "a", "title": "A", "html": page("A", "") }, { "name": "b", "title": "B", "html": page("B", "") }] })).await.unwrap_err();
+    assert!(e.contains("tối đa 1 trang") && e.contains("write_slide"), "{e}");
+    assert_eq!(x.deck().slides.len(), 1);
+    // viết đè trang có sẵn thì được
+    x.call("read_slide", json!({ "slide": 1 })).await.unwrap();
+    x.call("write_slide", json!({ "slide": 1, "html": page("<h1>Bìa mới</h1>", "") })).await.unwrap();
+    // danh thiếp: 2 trang là đủ
+    let c = setup_format("name-card");
+    assert!(c.call("add_slides", json!({ "slides": [{ "name": "c", "title": "C", "html": page("C", "") }] })).await.is_err());
+    // bộ slide và bài đăng nhiều ảnh vẫn thêm được
+    let p = setup_format("post-square");
+    p.call("add_slides", json!({ "after": 2, "slides": [{ "name": "c", "title": "C", "html": page("C", "") }] })).await.unwrap();
+    assert_eq!(p.deck().slides.len(), 3);
+}
+
+#[tokio::test]
+async fn trang_web_viet_muc_khong_can_stage() {
+    let x = setup_format("web-page");
+    let muc = r#"<!doctype html><html lang="vi"><head><meta charset="utf-8"><link rel="stylesheet" href="../assets/web.css"><script src="../assets/config.js"></script><script src="../assets/deck.js"></script></head><body class="web" data-id="bang-gia"><section class="block"><div class="wrap"><h2>Bảng giá</h2></div></section></body></html>"#;
+    x.call("add_slides", json!({ "after": 5, "slides": [{ "name": "bang-gia", "title": "Bảng giá", "html": muc }] })).await.unwrap();
+    assert_eq!(x.deck().slides.len(), 6);
+    x.call("read_slide", json!({ "slide": 2 })).await.unwrap();
+    x.call("write_slide", json!({ "slide": 2, "html": muc.replace("bang-gia", "gioi-thieu") })).await.unwrap();
+    x.call("read_slide", json!({ "slide": 3 })).await.unwrap();
+    // mục trang web vẫn phải nạp web.css
+    let e = x.call("write_slide", json!({ "slide": 3, "html": muc.replace("../assets/web.css", "x.css") })).await.unwrap_err();
+    assert!(e.contains("web.css"), "{e}");
+}

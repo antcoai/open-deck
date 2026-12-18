@@ -145,6 +145,9 @@ pub fn scan(html: &str) -> Scan {
 }
 
 /// Lỗi nếu bản mới có thứ bị cấm; trả về các cảnh báo. root/rel để kiểm file tồn tại.
+/// `<body class="… web …">` của mục trang web.
+static WEB_BODY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"(?is)<body\b[^>]*\bclass\s*=\s*["'][^"']*\bweb\b"#).unwrap());
+
 pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<String>, String> {
     static OWN_JS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|/)assets/[\w./-]+\.js$").unwrap());
     // od.js (slide tương tác) do app chép vào bộ khi ghi slide: được nạp dù bộ chưa có
@@ -171,7 +174,15 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
         return Err(format!("Không được thêm vào slide: {}. Chỉ dùng HTML/CSS tĩnh, hiệu ứng data-a, icon data-i, file có sẵn trong assets/.", head(&list, 300)));
     }
     let mut warn = Vec::new();
-    if root.join("assets").join("deck.css").exists() {
+    // mục trang web (body.web, bộ có assets/web.css): co giãn, không có khung .stage
+    let web = root.join("assets").join("web.css").exists() && WEB_BODY.is_match(html);
+    if web {
+        for f in ["assets/web.css", "assets/config.js", "assets/deck.js"] {
+            if !html.contains(f) {
+                return Err(format!("Mục trang web phải nạp ../{f}."));
+            }
+        }
+    } else if root.join("assets").join("deck.css").exists() {
         if !now.stage {
             return Err("Slide thiếu <section class=\"stage\"> (khung theo khổ của bộ).".into());
         }

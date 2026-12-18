@@ -70,6 +70,17 @@ impl Format {
     pub fn is_slides(&self) -> bool {
         self.layout == Layout::Slides
     }
+    /// Số trang tối đa của ấn phẩm (banner, poster, giấy khen: 1; danh thiếp, tờ gấp, tờ rơi: 2);
+    /// `None` = bao nhiêu cũng được (bài trình chiếu, tài liệu, bài đăng nhiều ảnh, trang web).
+    pub fn max_pages(&self) -> Option<usize> {
+        match self.layout {
+            Layout::Banner | Layout::Certificate => Some(1),
+            Layout::Poster if self.id == "flyer-a5" => Some(2),
+            Layout::Poster => Some(1),
+            Layout::Card | Layout::Trifold => Some(2),
+            Layout::Slides | Layout::Document | Layout::Post | Layout::Web => None,
+        }
+    }
     /// Trang web co giãn (mỗi trang là một mục, chiều cao theo nội dung).
     pub fn is_web(&self) -> bool {
         self.layout == Layout::Web
@@ -149,6 +160,23 @@ mod tests {
         assert!(FORMATS.iter().all(|f| f.w >= 600 && f.h >= 600 && f.w <= 4000 && f.h <= 4000));
         assert_eq!(default().w, 1920);
         assert!(Group::ALL.iter().all(|g| FORMATS.iter().any(|f| f.group == *g)));
+    }
+
+    #[test]
+    fn so_trang_toi_da() {
+        let m = |id: &str| find(id).unwrap().max_pages();
+        assert_eq!(m("fb-cover"), Some(1));
+        assert_eq!(m("web-banner"), Some(1));
+        assert_eq!(m("yt-thumb"), Some(1));
+        assert_eq!(m("poster-a3"), Some(1));
+        assert_eq!(m("certificate"), Some(1));
+        assert_eq!(m("flyer-a5"), Some(2));
+        assert_eq!(m("name-card"), Some(2));
+        assert_eq!(m("brochure-3"), Some(2));
+        assert_eq!(m("slide-16-9"), None);
+        assert_eq!(m("a4-doc"), None);
+        assert_eq!(m("post-square"), None);
+        assert_eq!(m("web-page"), None);
     }
 
     #[test]
