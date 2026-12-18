@@ -54,6 +54,10 @@ impl Deck {
     pub fn is_slides(&self) -> bool {
         self.format().is_none_or(|f| f.is_slides())
     }
+    /// Bộ là trang web co giãn (khổ `web-page`).
+    pub fn is_web(&self) -> bool {
+        self.format().is_some_and(|f| f.is_web())
+    }
 }
 
 /// Kết quả đọc assets/config.js (file trong `slides` chưa có tiền tố "slides/").
