@@ -162,6 +162,24 @@ fn pdf_structure() {
 }
 
 #[test]
+fn pdf_in_an_dung_co_that_co_le_xen() {
+    let d = tmp("pdfprint");
+    let pages = vec![fake_shot("Poster")];
+    let b = pdf_print(&pages, (1754, 2480), (297.0, 420.0), "Poster");
+    let doc = lopdf::Document::load_mem(&b).unwrap();
+    let pg = doc.get_object(doc.get_pages()[&1]).unwrap().as_dict().unwrap().clone();
+    let r = |k: &[u8]| pg.get(k).unwrap().as_array().unwrap().iter().map(|x| x.as_float().unwrap() as f64).collect::<Vec<f64>>();
+    let mm = |pt: f64| pt * 25.4 / 72.0;
+    let (t, bl, m) = (r(b"TrimBox"), r(b"BleedBox"), r(b"MediaBox"));
+    assert!((mm(t[2] - t[0]) - 297.0).abs() < 0.01 && (mm(t[3] - t[1]) - 420.0).abs() < 0.01, "{t:?}");
+    assert!((mm(t[0] - bl[0]) - 3.0).abs() < 0.01, "lề xén 3 mm: {bl:?}");
+    assert!((mm(m[2]) - (297.0 + 20.0)).abs() < 0.01, "giấy = xén + 2×(3+7) mm: {m:?}");
+    let text = check_pdf(&b, 1, &d);
+    assert!(text.contains("Poster"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn pptx_structure() {
     let d = tmp("pptx");
     let dk = mini_deck(&d.join("deck"));

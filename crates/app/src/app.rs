@@ -66,7 +66,7 @@ pub struct ExportPanel {
 #[derive(Clone, PartialEq)]
 pub enum XState { Running, Failed, Done(PathBuf) }
 
-pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML", export::Kind::Images => "ảnh PNG" } }
+pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML", export::Kind::Images => "ảnh PNG", export::Kind::PdfPrint => "PDF in ấn" } }
 
 /// Hướng dẫn cho người mới.
 /// Thao tác cửa sổ từ header tự vẽ.

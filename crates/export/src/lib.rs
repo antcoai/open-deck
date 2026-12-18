@@ -9,7 +9,7 @@ mod zip;
 
 pub use capture::{Cancel, Capturer, SlideShot};
 pub use html::{html, html_public, strip_notes, used};
-pub use pdf::pdf;
+pub use pdf::{pdf, pdf_print, BLEED_MM};
 pub use pptx::{pptx, PptxSlide};
 pub use zip::{default_zip_path, export_zip};
 
@@ -21,6 +21,8 @@ pub enum Kind {
     Pdf,
     Pptx,
     Html,
+    /// PDF cho nhà in: đúng cỡ thật, lề xén 3 mm, dấu cắt (khổ in ấn)
+    PdfPrint,
     /// ảnh PNG nét cao: một trang → .png, nhiều trang → .zip các ảnh
     Images,
 }
@@ -28,7 +30,7 @@ pub enum Kind {
 impl Kind {
     pub fn ext(self) -> &'static str {
         match self {
-            Kind::Pdf => "pdf",
+            Kind::Pdf | Kind::PdfPrint => "pdf",
             Kind::Pptx => "pptx",
             Kind::Html => "html",
             Kind::Images => "png",
@@ -48,6 +50,7 @@ impl std::str::FromStr for Kind {
             "pptx" => Ok(Kind::Pptx),
             "html" => Ok(Kind::Html),
             "png" | "images" => Ok(Kind::Images),
+            "pdf-print" => Ok(Kind::PdfPrint),
             _ => Err(ExportError::BadKind(s.to_string())),
         }
     }
@@ -147,13 +150,16 @@ pub async fn export_deck(kind: Kind, deck: &Deck, out: &Path, capturer: Option<&
                     std::fs::write(&tmp, images_zip(deck, &pngs)?)?;
                 }
             }
-            Kind::Pdf | Kind::Pptx => {
+            Kind::Pdf | Kind::Pptx | Kind::PdfPrint => {
                 let cap = capturer.ok_or(ExportError::NoChrome)?;
                 let pages = cap.capture_export(deck, kind == Kind::Pptx, cancel, progress).await?;
                 if cancel.is_cancelled() {
                     return Err(ExportError::Stopped);
                 }
-                let bytes = if kind == Kind::Pdf {
+                let bytes = if kind == Kind::PdfPrint {
+                    let mm = deck.format().and_then(|f| f.mm).unwrap_or((deck.size.0 as f64 * 25.4 / 150.0, deck.size.1 as f64 * 25.4 / 150.0));
+                    pdf::pdf_print(&pages, deck.size, mm, &deck.title)
+                } else if kind == Kind::Pdf {
                     pdf::pdf(&pages, deck.size, &deck.title)
                 } else {
                     let slides: Vec<PptxSlide> = pages.iter().zip(&deck.slides).map(|(p, s)| PptxSlide { jpeg: &p.jpeg, boxes: &p.text.boxes, notes: &s.notes }).collect();

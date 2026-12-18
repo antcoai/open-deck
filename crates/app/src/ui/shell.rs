@@ -165,6 +165,9 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             let slides = a.deck.as_ref().is_none_or(|d| d.is_slides());
             let mut c = column![];
             if !slides { c = c.push(png()) }
+            if a.deck.as_ref().and_then(|d| d.format()).is_some_and(|f| f.mm.is_some()) {
+                c = c.push(item(None, "PDF in ấn", Some("Đúng cỡ thật, lề xén 3 mm, dấu cắt"), Msg::Export(export::Kind::PdfPrint)));
+            }
             c = c.push(item(None, "PDF", Some(if slides { "In, gửi đi" } else { "In ấn, đúng khổ" }), Msg::Export(export::Kind::Pdf)))
                 .push(item(None, "PowerPoint", Some(".pptx, sửa được chữ"), Msg::Export(export::Kind::Pptx)));
             if slides { c = c.push(png()) }

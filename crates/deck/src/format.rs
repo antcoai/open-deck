@@ -56,6 +56,8 @@ pub struct Format {
     pub note: &'static str,
     /// gợi ý bố cục cho AI
     pub hint: &'static str,
+    /// cỡ thật khi in (mm), None với khổ chỉ để xem trên màn hình
+    pub mm: Option<(f64, f64)>,
 }
 
 impl Format {
@@ -78,7 +80,12 @@ impl Format {
 }
 
 const fn f(id: &'static str, name: &'static str, group: Group, w: u32, h: u32, layout: Layout, note: &'static str, hint: &'static str) -> Format {
-    Format { id, name, group, w, h, layout, note, hint }
+    Format { id, name, group, w, h, layout, note, hint, mm: None }
+}
+
+/// Khổ in: kèm cỡ thật (mm).
+const fn p(id: &'static str, name: &'static str, w: u32, h: u32, layout: Layout, mm: (f64, f64), note: &'static str, hint: &'static str) -> Format {
+    Format { id, name, group: Group::Print, w, h, layout, note, hint, mm: Some(mm) }
 }
 
 use Group::*;
@@ -87,13 +94,13 @@ use Layout as L;
 /// Mọi khổ, khổ đầu tiên là mặc định.
 pub const FORMATS: &[Format] = &[
     f("slide-16-9", "Bài trình chiếu", Present, 1920, 1080, L::Slides, "16:9", "Mỗi slide một thông điệp, có ghi chú người nói."),
-    f("a4-doc", "Tài liệu A4", Print, 1240, 1754, L::Document, "A4 dọc 210×297mm", "Mỗi trang là một trang in: bìa, rồi các trang nội dung đọc từ trên xuống. Lề 110px, chữ thân 26–30px, tiêu đề 64–90px. Được dài chữ hơn slide (tối đa ~220 từ mỗi trang), chia mục rõ, có thể có bảng, số liệu, ảnh. Không có ghi chú người nói."),
-    f("brochure-3", "Tờ gấp 3", Print, 1754, 1240, L::Trifold, "A4 ngang, gấp 3 cột", "Đúng 2 trang: trang 1 là mặt ngoài (cột trái: tờ gấp vào trong, cột giữa: mặt sau có liên hệ/bản đồ, cột phải: BÌA), trang 2 là mặt trong (3 cột nội dung). Mỗi cột rộng 585px, lề trong cột 60px; không đặt chữ đè lên đường gấp ở x=585 và x=1170."),
-    f("poster-a3", "Poster", Print, 1754, 2480, L::Poster, "A3 dọc 297×420mm", "Một trang. Tiêu đề rất lớn (150–220px) ở phần trên, một hình/khối màu lớn, 3–5 ý ngắn, phần dưới cùng là thời gian, địa điểm, liên hệ. Lề 130px. Nhìn từ xa vẫn đọc được."),
-    f("flyer-a5", "Tờ rơi A5", Print, 874, 1240, L::Poster, "A5 dọc 148×210mm", "Một hoặc hai trang (mặt trước, mặt sau). Lề 70px, tiêu đề 80–110px, chữ thân ≥ 22px, nhiều nhất 6 ý."),
-    f("standee", "Standee", Print, 900, 2400, L::Poster, "60×160cm", "Một trang rất dọc: logo và tiêu đề ở 1/3 trên (ngang tầm mắt), hình lớn ở giữa, liên hệ ở dưới. Chữ thân ≥ 34px. Lề 80px."),
-    f("certificate", "Giấy khen", Print, 1754, 1240, L::Certificate, "A4 ngang", "Một trang trang trọng: viền trang trí, quốc hiệu/tên đơn vị ở trên, chữ GIẤY KHEN lớn, tên người nhận nổi bật, lý do, ngày tháng và chỗ ký ở dưới."),
-    f("name-card", "Danh thiếp", Print, 1050, 600, L::Card, "90×54mm", "Hai trang: mặt trước (tên, chức danh, liên hệ), mặt sau (logo, khẩu hiệu). Lề 60px, chữ ≥ 22px, rất ít chữ."),
+    p("a4-doc", "Tài liệu A4", 1240, 1754, L::Document, (210.0, 297.0), "A4 dọc 210×297mm", "Mỗi trang là một trang in: bìa, rồi các trang nội dung đọc từ trên xuống. Lề 110px, chữ thân 26–30px, tiêu đề 64–90px. Được dài chữ hơn slide (tối đa ~220 từ mỗi trang), chia mục rõ, có thể có bảng, số liệu, ảnh. Không có ghi chú người nói."),
+    p("brochure-3", "Tờ gấp 3", 1754, 1240, L::Trifold, (297.0, 210.0), "A4 ngang, gấp 3 cột", "Đúng 2 trang: trang 1 là mặt ngoài (cột trái: tờ gấp vào trong, cột giữa: mặt sau có liên hệ/bản đồ, cột phải: BÌA), trang 2 là mặt trong (3 cột nội dung). Mỗi cột rộng 585px, lề trong cột 60px; không đặt chữ đè lên đường gấp ở x=585 và x=1170."),
+    p("poster-a3", "Poster", 1754, 2480, L::Poster, (297.0, 420.0), "A3 dọc 297×420mm", "Một trang. Tiêu đề rất lớn (150–220px) ở phần trên, một hình/khối màu lớn, 3–5 ý ngắn, phần dưới cùng là thời gian, địa điểm, liên hệ. Lề 130px. Nhìn từ xa vẫn đọc được."),
+    p("flyer-a5", "Tờ rơi A5", 874, 1240, L::Poster, (148.0, 210.0), "A5 dọc 148×210mm", "Một hoặc hai trang (mặt trước, mặt sau). Lề 70px, tiêu đề 80–110px, chữ thân ≥ 22px, nhiều nhất 6 ý."),
+    p("standee", "Standee", 900, 2400, L::Poster, (600.0, 1600.0), "60×160cm", "Một trang rất dọc: logo và tiêu đề ở 1/3 trên (ngang tầm mắt), hình lớn ở giữa, liên hệ ở dưới. Chữ thân ≥ 34px. Lề 80px."),
+    p("certificate", "Giấy khen", 1754, 1240, L::Certificate, (297.0, 210.0), "A4 ngang", "Một trang trang trọng: viền trang trí, quốc hiệu/tên đơn vị ở trên, chữ GIẤY KHEN lớn, tên người nhận nổi bật, lý do, ngày tháng và chỗ ký ở dưới."),
+    p("name-card", "Danh thiếp", 1050, 630, L::Card, (90.0, 54.0), "90×54mm", "Hai trang: mặt trước (tên, chức danh, liên hệ), mặt sau (logo, khẩu hiệu). Lề 60px, chữ ≥ 22px, rất ít chữ."),
     f("post-square", "Bài đăng vuông", Social, 1080, 1080, L::Post, "1:1", "Mỗi trang là một ảnh đăng mạng xã hội (nhiều trang = bài nhiều ảnh trượt ngang). Một thông điệp lớn 90–140px, tối đa 25 từ, có điểm nhấn màu, lời kêu gọi ở dưới. Lề 80px."),
     f("post-portrait", "Bài đăng dọc 4:5", Social, 1080, 1350, L::Post, "4:5", "Như bài đăng vuông nhưng cao hơn: tiêu đề phần trên, hình/số liệu ở giữa, lời kêu gọi ở dưới. Lề 80px."),
     f("story", "Story / Reels", Social, 1080, 1920, L::Post, "9:16", "Ảnh dọc toàn màn hình điện thoại. Chừa trống 220px trên và 300px dưới (thanh của app che). Chữ lớn 80–130px, tối đa 20 từ mỗi trang."),
@@ -146,5 +153,11 @@ mod tests {
         assert!(of_size(1000, 999).is_none());
         assert_eq!(find("story").unwrap().orientation(), "dọc");
         assert_eq!(find("post-square").unwrap().unit(), 10.8);
+        // khổ in có cỡ mm, tỉ lệ khớp khung px (lệch < 1%)
+        for f in FORMATS.iter().filter(|f| f.group == Group::Print) {
+            let (a, b) = f.mm.unwrap();
+            assert!(((a / b) / (f.w as f64 / f.h as f64) - 1.0).abs() < 0.01, "{}", f.id);
+        }
+        assert!(find("story").unwrap().mm.is_none());
     }
 }
