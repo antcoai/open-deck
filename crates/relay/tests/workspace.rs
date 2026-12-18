@@ -160,14 +160,14 @@ async fn workspace_flow() {
 
     // tạo link chia sẻ bằng tài khoản workspace (không cần token quản trị)
     let html = b"<!doctype html><html><head><title>x</title></head><body><nav></nav></body></html>".to_vec();
-    let sh = remote::relay::publish_share(&base, &a.token, "Từ workspace", html.clone(), &json!({"download": true})).await.unwrap();
+    let sh = remote::relay::publish_share(&base, &a.token, "Từ workspace", html.clone(), "deck", &json!({"download": true})).await.unwrap();
     assert!(sh.download);
     let lst: Value = http.get(format!("{base}/api/shares")).bearer_auth(&a.token).send().await.unwrap().json().await.unwrap();
     assert_eq!(lst.as_array().unwrap().len(), 1, "chỉ thấy link của mình");
     let lst: Value = http.get(format!("{base}/api/shares")).bearer_auth(&c.token).send().await.unwrap().json().await.unwrap();
     assert!(lst.as_array().unwrap().is_empty());
     assert_eq!(http.delete(format!("{base}/api/shares/{}", sh.id)).bearer_auth(&c.token).send().await.unwrap().status(), 401, "người khác không gỡ được");
-    assert!(remote::relay::publish_share(&base, "token-bia", "x", html, &json!({})).await.is_err());
+    assert!(remote::relay::publish_share(&base, "token-bia", "x", html, "deck", &json!({})).await.is_err());
 
     // khởi động lại: vẫn còn tài khoản, phiên, bộ slide, bình luận
     let base2 = start(dir.path()).await;
