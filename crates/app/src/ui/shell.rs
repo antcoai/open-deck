@@ -171,6 +171,9 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             c = c.push(item(None, "PDF", Some(if slides { "In, gửi đi" } else { "In ấn, đúng khổ" }), Msg::Export(export::Kind::Pdf)))
                 .push(item(None, "PowerPoint", Some(".pptx, sửa được chữ"), Msg::Export(export::Kind::Pptx)));
             if slides { c = c.push(png()) }
+            // ảnh động/video ngắn: hợp với bài đăng, story, banner (có hiệu ứng chuyển động)
+            c = c.push(item(None, "Video MP4", Some(if slides { "Hiệu ứng từng slide, không lời" } else { "Story, Reels, bài đăng động" }), Msg::Export(export::Kind::Mp4)))
+                .push(item(None, "Ảnh động GIF", Some("Lặp mãi, gửi qua chat"), Msg::Export(export::Kind::Gif)));
             (395.0, c.push(item(None, "Một file HTML", Some("Mở bằng trình duyệt"), Msg::Export(export::Kind::Html))))
         }
         Menu::Add => {

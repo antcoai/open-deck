@@ -351,6 +351,34 @@ impl Capturer {
         self.capture_slides(deck, &all, &opts, cancel, on).await
     }
 
+    /// Ghi chuyển động của một trang thành các khung PNG (`fps` hình/giây, rộng `width` px).
+    /// Cách làm: chạy lại hiệu ứng (`replay()` của deck.js), dừng mọi hiệu ứng CSS rồi tua tới từng
+    /// thời điểm và chụp, nên kết quả đều đặn dù máy chậm. `secs` = None: tự tính theo hiệu ứng dài
+    /// nhất + 1,5 giây đứng yên (2–10 giây).
+    pub async fn record_frames(&self, deck: &Deck, idx: usize, fps: u32, width: u32, secs: Option<f64>, cancel: &Cancel, on: &(dyn Fn(usize, usize) + Send + Sync)) -> Result<Vec<Vec<u8>>> {
+        let slide = deck.slides.get(idx).ok_or(CaptureError::BadIndex(idx))?;
+        let srv = DeckServer::start(&deck.root).await?;
+        let st = self.stage(&srv, deck.size).await?;
+        let r = async {
+            st.open(&srv, &slide.file, false).await?;
+            let end = st.eval(RECORD_JS).await?.as_f64().unwrap_or(0.0);
+            let secs = secs.unwrap_or_else(|| (end / 1000.0 + 1.5).clamp(2.0, 10.0));
+            let n = ((secs * fps as f64).round() as usize).max(1);
+            let scale = width as f64 / deck.size.0 as f64;
+            let mut out = Vec::with_capacity(n);
+            for i in 0..n {
+                cancel.check()?;
+                st.eval(&format!("__odSeek({})", i as f64 * 1000.0 / fps as f64)).await?;
+                out.push(st.screenshot(deck.size.0, deck.size.1, scale, ImageFormat::Png).await?);
+                on(i + 1, n);
+            }
+            Ok(out)
+        }
+        .await;
+        st.close().await;
+        r
+    }
+
     /// Đọc chữ trên slide (trạng thái cuối): dòng chữ và ô chữ, theo px của slide.
     pub async fn extract_text_boxes(&self, deck: &Deck, idx: usize) -> Result<SlideText> {
         let slide = deck.slides.get(idx).ok_or(CaptureError::BadIndex(idx))?;
@@ -425,6 +453,28 @@ impl Drop for Capturer {
         }
     }
 }
+
+/// Chuẩn bị ghi: đợi phông/ảnh, chạy lại hiệu ứng, dừng hết; `__odSeek(ms)` tua mọi hiệu ứng tới `ms`
+/// tính từ lúc bắt đầu. Trả về thời điểm kết thúc của hiệu ứng dài nhất (ms, bỏ qua hiệu ứng lặp mãi).
+const RECORD_JS: &str = r#"(async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  await Promise.race([Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => {}))]), sleep(5000)]);
+  await sleep(200);
+  if (typeof window.replay === 'function') window.replay();
+  await frame();
+  const list = document.getAnimations().map(a => { a.pause(); return [a, a.currentTime || 0]; });
+  window.__odSeek = async ms => {
+    for (const [a, base] of list) { try { a.currentTime = base + ms; } catch (e) {} }
+    // hiệu ứng mới sinh ra sau đó (đổi lớp lúc chạy) cũng dừng ở cùng thời điểm
+    for (const a of document.getAnimations()) if (!list.some(x => x[0] === a)) { a.pause(); list.push([a, (a.currentTime || 0) - ms]); }
+    await frame();
+  };
+  let end = 0;
+  for (const [a] of list) { const t = a.effect && a.effect.getComputedTiming().endTime; if (Number.isFinite(t)) end = Math.max(end, t); }
+  await window.__odSeek(0);
+  return end;
+})()"#;
 
 struct Stage {
     page: Page,

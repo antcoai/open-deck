@@ -417,3 +417,29 @@ async fn images_from_chrome() {
     cap.close().await;
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "cần Chrome và ffmpeg"]
+async fn video_va_gif_tu_chrome() {
+    let d = tmp("motion");
+    let mut dk = mini_deck(&d.join("deck"));
+    // hiệu ứng CSS 1 giây để có chuyển động thật
+    std::fs::write(d.join("deck/slides/b.html"), "<!doctype html><style>@keyframes m{from{transform:translateX(0)}to{transform:translateX(500px)}}div{width:100px;height:100px;background:#e33;animation:m 1s linear both}</style><body style='margin:0;background:#fff'><div></div></body>").unwrap();
+    dk.slides.remove(0);
+    let cap = chrome(&d).await;
+    for k in [Kind::Mp4, Kind::Gif] {
+        let out = d.join(file_name(&dk, k));
+        export_deck(k, &dk, &out, Some(&cap), &Cancel::new(), &no_progress()).await.unwrap();
+        let b = std::fs::read(&out).unwrap();
+        assert!(b.len() > 1000, "{k:?} quá nhỏ");
+        if k == Kind::Gif { assert!(b.starts_with(b"GIF89a")) } else { assert_eq!(&b[4..8], b"ftyp") }
+        assert!(!PathBuf::from(format!("{}.dang-xuat.khung", out.display())).exists());
+    }
+    // khung hình đầu và giữa khác nhau (có chuyển động), đúng số khung theo thời lượng tự tính (1 + 1,5 giây → 2,5 giây)
+    let f = cap.record_frames(&dk, 0, 10, 400, None, &Cancel::new(), &|_, _| {}).await.unwrap();
+    assert_eq!(f.len(), 25);
+    assert_ne!(f[0], f[5]);
+    assert_eq!(f[20], f[24]);
+    cap.close().await;
+    let _ = std::fs::remove_dir_all(d);
+}
