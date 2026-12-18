@@ -17,7 +17,7 @@
    "properties": {
     "mau": {
      "type": "string",
-     "description": "id slide mẫu dựng sẵn (vd: bieu-do-cot), bỏ trống để đọc chuẩn"
+     "description": "id slide mẫu dựng sẵn (vd: bieu-do-cot), id trang mẫu của khổ đang làm, hoặc hoạ tiết \"hoa-tiet:tên\" (vd hoa-tiet:trong-dong) để lấy mã SVG; bỏ trống để đọc chuẩn"
     }
    },
    "required": [],

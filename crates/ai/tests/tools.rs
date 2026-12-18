@@ -438,6 +438,9 @@ async fn mau_bang_ron_qua_bo_kiem() {
         let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() }, _tmp: tmp, dir, env, ops };
         let sk = x.call("get_standard", json!({})).await.unwrap();
         assert!(sk.starts_with("# Kỹ năng: ") && sk.contains("Luật Quảng cáo"), "{}", f.id);
+        assert!(sk.contains("`hoa-tiet:trong-dong`"));
+        let svg = x.call("get_standard", json!({ "mau": "hoa-tiet:canh-mai" })).await.unwrap();
+        assert!(svg.starts_with("<svg") && svg.ends_with("</svg>"));
         for m in ai::khuon::variants(f) {
             let html = x.call("get_standard", json!({ "mau": m.id })).await.unwrap();
             assert!(html.contains("data-fit=") && !html.contains("{{"), "{} {}", f.id, m.id);

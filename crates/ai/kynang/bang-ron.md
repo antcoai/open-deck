@@ -39,7 +39,9 @@
    3. Nhiệm kỳ hoặc chủ đề.
    4. "Địa danh, ngày … tháng … năm …", chữ nghiêng.
    - Theo NĐ 145/2013 Điều 22: Đảng kỳ ở bên trái, Quốc kỳ ở bên phải, tính khi nhìn từ dưới lên.
-8. **Phông sự kiện** (`phong-su-kien`): logo ở góc trên trái, tên sự kiện ở nửa trái, ngày và địa điểm bên dưới. Dải logo nhà tài trợ đặt dưới cùng, vẫn phải nằm trên y 1000.
+   - Phông đại hội Đảng bộ theo Công văn 9743-CV/BTGTW: trên cùng chính giữa là khẩu hiệu "ĐẢNG CỘNG SẢN VIỆT NAM QUANG VINH MUÔN NĂM!". Ảnh C. Mác ở bên trái, V.I. Lênin ở bên phải (ô chèn ảnh). Bên dưới là phông chính 4 dòng. Văn bản không quy định màu hay phông chữ.
+8. **Tết** (`mung-xuan`, `phuon-tet`, `phong-tet`): cành đào/mai, đèn lồng, mây, pháo hoa, dê vàng. "Chúc mừng năm mới", "Xuân Đinh Mùi 2027", "Gặp mặt đầu xuân".
+9. **Phông sự kiện** (`phong-su-kien`): logo ở góc trên trái, tên sự kiện ở nửa trái, ngày và địa điểm bên dưới. Dải logo nhà tài trợ đặt dưới cùng, vẫn phải nằm trên y 1000.
 
 ## Chữ
 - **Phông chữ**:
@@ -69,7 +71,16 @@
 - **Tuyên truyền dân sinh** (an toàn giao thông, phòng cháy, môi trường, bầu cử): nền xanh dương và chữ trắng, hoặc nền trắng và chữ đỏ.
 - **Thương mại** (khai trương, khuyến mãi): vàng và đỏ, hoặc màu thương hiệu. Nền và chữ phải tương phản mạnh, vì băng rôn được nhìn từ xa và ngoài nắng.
 - Mỗi băng rôn tối đa 2 màu chữ. Không dùng chữ mảnh, chữ viết tay hay chữ có bóng mờ.
-- **Hình có sẵn trong mẫu** (SVG, tô bằng `color:`): ngôi sao năm cánh, cờ Tổ quốc, mặt trống đồng cách điệu, hoa sen cách điệu. Muốn dùng thì chép từ mẫu.
+- **Chữ vàng nhũ** (lớp `.nhu` trong mẫu): chữ đổ chuyển màu dọc `#FFF6C2 → #FFD84A → #D99A06 → #FFE680`, cắt theo chữ (`background-clip:text`), đổ bóng đỏ thẫm `#5A0A0A` lệch xuống. Dùng cho dòng chính trên nền đỏ. Dòng phụ để trắng hoặc vàng nhạt `#FFE680`.
+- **Nền đỏ có chiều sâu**: tâm đỏ cờ sáng hơn, mép đỏ thẫm (`radial-gradient` từ `#E3261C` ra `#8E0B10`), không dùng đỏ phẳng cho phông lớn.
+- **Hoạ tiết dựng sẵn** (lấy bằng `get_standard` với `mau = "hoa-tiet:tên"`, xem danh sách cuối kỹ năng): mặt trống đồng, đường diềm trống đồng, hồi văn, sóng nước, tia sáng, mây, sen, cờ bay, sao khối, cành mai, cành đào, đèn lồng, pháo hoa, dải lụa, dê vàng 2027. Cách phối:
+  - **Trang trọng** (khẩu hiệu, đại hội): tia sáng hoặc trống đồng mờ 10–16% sau chữ. Đường diềm (trống đồng, hồi văn) chạy sát mép trên và dưới. Dải lụa ở chân phông.
+  - **Tết**: bố cục lệch, cành đào/mai và đèn lồng ở một góc, chữ ở phía còn lại, mây mờ ở nền, pháo hoa nhỏ. Tết Đinh Mùi (con dê): mùng 1 là thứ Bảy 6/2/2027.
+  - **Thương mại**: nền vàng cam, tia sáng trắng, pháo hoa. Khối giá hoặc ưu đãi màu đỏ là thứ nổi nhất.
+  - Mỗi trang dùng tối đa 3 loại hoạ tiết. Hoạ tiết không bao giờ đè lên chữ ở độ đậm cao.
+- **Trống đồng** vẽ theo mặt trống Ngọc Lũ I: sao 14 cánh, giữa các cánh là chữ V lồng (lông công cách điệu), vành người hoá trang, vành hai đàn hươu (mỗi đàn 10 con), vành 18 chim Lạc bay ngược chiều kim đồng hồ xen chim đậu, các vành chấm, vòng tròn tiếp tuyến, răng cưa. Hoạ tiết trống đồng là di sản, nhưng ảnh chụp hay bản vẽ của người khác có bản quyền, nên chỉ dùng bản vẽ lại trong bộ này.
+- **Cờ Tổ quốc** đúng hình học (Hướng dẫn 3420/HD-BVHTTDL): rộng bằng 2/3 dài, tâm sao ở giao hai đường chéo, bán kính sao bằng 1/5 chiều dài cờ, một cánh hướng thẳng lên.
+- **Không vẽ bản đồ Việt Nam.** Bản đồ thiếu Hoàng Sa, Trường Sa là thể hiện sai chủ quyền, bị xử phạt theo NĐ 18/2020. Nếu người dùng cần bản đồ thì để ô chèn ảnh bản đồ chuẩn.
 - **Đảng kỳ, búa liềm, Quốc huy, biểu trưng của Đoàn, Hội**:
   - Không tự vẽ. Phải dùng đúng mẫu chuẩn (với Đảng kỳ và búa liềm là QĐ 99-QĐ/TW năm 2023).
   - Trong mẫu chỉ để ô "chèn ảnh chuẩn". Nói rõ cho người dùng biết cần chèn ảnh chuẩn vào đó.
@@ -121,6 +132,11 @@
 - [ ] Xuất "PDF in ấn" (đúng cỡ thật) để gửi nhà in.
 
 ## Nguồn
+- https://luatvietnam.vn/hanh-chinh/cong-van-9743-cv-btgtw-cua-ban-tuyen-giao-trung-uong-ve-viec-trang-tri-khanh-tiet-dai-hoi-dang-bo-cac-cap-nhiem-ky-2025-2030-395574-d6.html (CV 9743-CV/BTGTW: trang trí khánh tiết đại hội Đảng bộ)
+- https://luatvietnam.vn/van-hoa/huong-dan-3420-hd-bvhttdl-221558-d6.html (cờ Tổ quốc: 2:3, bán kính sao 1/5 chiều dài)
+- https://mytour.vn/vi/blog/bai-viet/trong-dong-ngoc-lu-i.html, https://baotanglichsu.vn/en/Articles/1004/73732/national-treasures-the-hoang-ha-drum.html (các vành mặt trống Ngọc Lũ, Hoàng Hạ)
+- https://www.dienmayxanh.com/kinh-nghiem-hay/background-tet-dep-nhat-mau-do-vang-ruc-ro-1587909 (phông Tết: bố cục lệch, mai/đào và đèn lồng một góc)
+- https://vtcnews.vn/tet-nguyen-dan-2027-la-ngay-nao-duong-lich-ar1053523.html (Tết Đinh Mùi: mùng 1 là 6/2/2027)
 - https://luatvietnam.vn/thuong-mai/van-ban-hop-nhat-88-vbhn-vpqh-nam-2025-do-van-phong-quoc-hoi-ban-hanh-hop-nhat-luat-quang-cao-409764-d5.html (Luật Quảng cáo hợp nhất 2025: Điều 18 chữ nước ngoài ≤ 3/4, đặt dưới; Điều 27 không chăng ngang đường, ghi tên và địa chỉ, lô-gô ≤ 20% bên phải hoặc dưới cùng, treo ≤ 15 ngày)
 - https://hethongphapluat.com/nghi-dinh-342-2025-nd-cp-huong-dan-luat-quang-cao/chuong-5 (NĐ 342/2025 thay NĐ 181/2013 từ 15/02/2026)
 - https://kinhtexaydung.gov.vn/wp-content/uploads/2023/02/QCVN-17-2_636806378019108875.pdf (QCVN 17:2018/BXD không còn quy định băng rôn)

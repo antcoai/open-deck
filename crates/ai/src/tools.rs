@@ -249,6 +249,7 @@ impl Tools {
                 let fmt = self.ops.deck().and_then(|d| deck::format::resolve(d.format.as_deref(), d.size)).filter(|f| !f.is_slides());
                 match (g("mau").and_then(Value::as_str).filter(|s| !s.is_empty()), fmt) {
                     (Some(id), Some(f)) if crate::khuon::variant_html(f, id).is_some() => Ok(text(crate::khuon::variant_html(f, id).unwrap())),
+                    (Some(id), _) if crate::khuon::hoa_tiet(id).is_some() => Ok(text(crate::khuon::hoa_tiet(id).unwrap().to_string())),
                     (Some(id), _) => crate::mau::find(id).map(|m| text(crate::mau::html(&m))).ok_or_else(|| format!("Không có trang mẫu \"{id}\"")),
                     (None, Some(f)) => Ok(text(crate::khuon::skill_text(f).unwrap_or_else(standard))),
                     (None, None) => Ok(text(standard())),
