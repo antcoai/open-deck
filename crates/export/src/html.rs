@@ -191,23 +191,7 @@ nav button{{width:34px;height:34px;border:0;border-radius:9px;background:none;co
     w.flush()
 }
 
-/// Mã của một mục trang web: `data-id` trên `<body>`, thiếu thì lấy tên file bỏ số đầu
-/// (`slides/02-gioi-thieu.html` → `gioi-thieu`, `09.html` → `muc-09`). Cùng quy tắc với `ai::khuon::section_id`.
-pub fn section_id(file: &str, html: &str) -> String {
-    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<body\b[^>]*\bdata-id\s*=\s*["']([a-z0-9][a-z0-9-]{0,63})["']"#).unwrap());
-    if let Some(c) = RE.captures(html) { return c[1].to_string() }
-    let slug = |s: &str| {
-        let mut o = String::new();
-        for c in s.to_lowercase().chars() {
-            if c.is_ascii_alphanumeric() { o.push(c) } else if !o.ends_with('-') { o.push('-') }
-        }
-        o.trim_matches('-').to_string()
-    };
-    let stem = file.rsplit('/').next().unwrap_or(file);
-    let stem = stem.rsplit_once('.').map(|(a, _)| a).unwrap_or(stem);
-    let id = slug(stem.trim_start_matches(|c: char| c.is_ascii_digit()));
-    if id.is_empty() { format!("muc-{}", slug(stem)) } else { id }
-}
+pub use deck::web::section_id;
 
 /// Ghi trang web (khổ `web-page`) thành một file HTML: các mục xếp chồng từ trên xuống, co giãn theo màn hình.
 /// `public`: bỏ ghi chú (để đăng lên mạng).
@@ -225,7 +209,6 @@ html,body{{margin:0;background:#fff}}#pg iframe{{display:block;width:100%;height
     )?;
     let mut map = serde_json::Map::new();
     let b64 = base64::engine::general_purpose::STANDARD;
-    let mut ids = Vec::new();
     for (i, p) in files.iter().enumerate() {
         if cancel() {
             return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "Đã dừng"));
@@ -235,15 +218,7 @@ html,body{{margin:0;background:#fff}}#pg iframe{{display:block;width:100%;height
         let body = read(&deck.root.join(p), public)?;
         writeln!(w, "<script type=\"text/plain\" id=\"f{i}\">{}</script>", b64.encode(body))?;
     }
-    for s in &deck.slides {
-        let html = std::fs::read_to_string(deck.root.join(&s.file)).unwrap_or_default();
-        let mut id = section_id(&s.file, &html);
-        // mã trùng: thêm -2, -3…
-        let base = id.clone();
-        let mut k = 1;
-        while ids.iter().any(|(x, _, _): &(String, String, String)| *x == id) { k += 1; id = format!("{base}-{k}") }
-        ids.push((id, s.file.clone(), if s.title.is_empty() { deck.title.clone() } else { s.title.clone() }));
-    }
+    let ids = deck::web::sections(deck);
     let data = serde_json::json!({
         "title": deck.title,
         "sections": ids.iter().map(|(id, file, title)| serde_json::json!({ "id": id, "file": file, "title": title })).collect::<Vec<_>>(),

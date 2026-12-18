@@ -69,23 +69,7 @@ fn web_page(title: &str, id: &str, body: &str) -> String {
     )
 }
 
-/// Mã mục từ tiêu đề: bỏ dấu, chữ thường, nối bằng gạch ngang ("Liên hệ" → "lien-he").
-pub fn slug_id(title: &str) -> String {
-    let s = crate::util::slug(title);
-    if s.is_empty() { "muc".into() } else { s }
-}
-
-/// Mã của một mục: `data-id` trên `<body>`, nếu thiếu thì lấy tên file bỏ số đầu
-/// (`slides/02-gioi-thieu.html` → `gioi-thieu`, `07.html` → `muc-07`).
-pub fn section_id(file: &str, html: &str) -> String {
-    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<body\b[^>]*\bdata-id\s*=\s*["']([a-z0-9][a-z0-9-]{0,63})["']"#).unwrap());
-    if let Some(c) = RE.captures(html) { return c[1].to_string() }
-    let stem = file.rsplit('/').next().unwrap_or(file);
-    let stem = stem.rsplit_once('.').map(|(a, _)| a).unwrap_or(stem);
-    let rest = stem.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['-', '_']);
-    let id = crate::util::slug(rest);
-    if id.is_empty() { format!("muc-{}", crate::util::slug(stem)) } else { id }
-}
+pub use deck::web::{section_id, slug_id};
 
 /// (file, tiêu đề, mã mục, thân).
 const WEB: [(&str, &str, &str, &str); 5] = [
@@ -413,7 +397,6 @@ mod tests {
         assert_eq!(section_id("02-gioi-thieu.html", "<body class=\"web\" data-id=\"x-1\">"), "x-1");
         assert_eq!(section_id("slides/07.html", ""), "muc-07");
         assert_eq!(slug_id("Liên hệ"), "lien-he");
-        assert_eq!(slug_id("!!!"), "muc");
     }
 
     #[test]

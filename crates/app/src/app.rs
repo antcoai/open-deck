@@ -438,14 +438,17 @@ impl App {
         }
     }
 
-    /// Tạo lại các khung slide (cỡ khung đổi: xem thử điện thoại / máy tính).
+    /// Cỡ khung đổi (trang web: xem thử điện thoại / máy tính): tạo lại các khung xem, đổi cỡ khung sửa.
     fn rebuild_views(&mut self) -> Task<Msg> {
         let mut t = Vec::new();
-        for s in [Slot::Preview, Slot::Cur, Slot::Next, Slot::Edit] {
+        for s in [Slot::Preview, Slot::Cur, Slot::Next] {
             if self.views.remove(&s).is_some() { t.push(web::with(self.main, s, Msg::Ignore, |v| { let _ = v.set_visible(false); })); web::drop_slot(s); }
         }
-        self.ed.ready = false;
-        self.ed.loaded = None;
+        // khung sửa: đổi cỡ tại chỗ, giữ phần tử đang chọn và thay đổi chưa kịp ghi
+        if self.views.contains_key(&Slot::Edit) {
+            let (w, h) = self.deck_size();
+            t.push(self.edit_js(web::call("edit_cmd", &["resize".into(), serde_json::json!({"w": w, "h": h}).to_string().into()])));
+        }
         t.push(self.sync());
         Task::batch(t)
     }
@@ -1727,16 +1730,19 @@ impl App {
             520 => { mark(&format!("thumbs {}/{}", self.thumbs.iter().filter(|t| t.is_some()).count(), self.thumbs.len())); mark("webdeck"); Task::none() }
             540 => self.update(Msg::WebPhone(true)),
             680 => { mark(&format!("size {:?}", self.deck_size())); mark("webphone"); Task::none() }
-            700 => self.update(Msg::EditOpen),
-            840 => { mark(&format!("edit {} ready={}", self.page == Page::Edit, self.ed.ready)); mark("webedit"); Task::none() }
-            860 => self.update(Msg::WebPhone(false)),
-            1000 => { mark(&format!("edit2 ready={}", self.ed.ready)); mark("webedit2"); Task::none() }
-            1020 => Task::batch([self.update(Msg::Page(Page::Deck)), self.update(Msg::Share(crate::sharectl::Sh::Open))]),
-            1080 => { self.share.download = true; self.update(Msg::Share(crate::sharectl::Sh::Create)) }
-            1180 => { mark(&format!("shareurl {}", self.share.info.as_ref().map(|i| i.url.clone()).unwrap_or_default())); Task::none() }
-            1280 => self.update(Msg::Share(crate::sharectl::Sh::Refresh)),
-            1360 => { mark(&format!("sharekind {} sections={:?}", self.share.info.as_ref().map(|i| i.kind.clone()).unwrap_or_default(), self.share.info.as_ref().map(|i| i.stats.section_ms.clone()))); mark("webshare"); Task::none() }
-            1400 => { mark("done"); web::drop_all(); iced::exit() }
+            700 => self.update(Msg::WebPhone(false)),
+            720 => self.update(Msg::EditOpen),
+            840 => self.update(Msg::EditCmd("addText", serde_json::Value::Null)),
+            880 => { mark(&format!("before undo={}", self.ed.undo)); self.update(Msg::WebPhone(true)) }
+            1000 => { mark(&format!("edit {} ready={} undo={}", self.page == Page::Edit, self.ed.ready, self.ed.undo)); mark("webedit"); Task::none() }
+            1020 => self.update(Msg::WebPhone(false)),
+            1100 => { mark(&format!("edit2 ready={} undo={}", self.ed.ready, self.ed.undo)); mark("webedit2"); Task::none() }
+            1120 => Task::batch([self.update(Msg::EditCmd("undo", serde_json::Value::Null)), self.update(Msg::Page(Page::Deck)), self.update(Msg::Share(crate::sharectl::Sh::Open))]),
+            1180 => { self.share.download = true; self.update(Msg::Share(crate::sharectl::Sh::Create)) }
+            1280 => { mark(&format!("shareurl {}", self.share.info.as_ref().map(|i| i.url.clone()).unwrap_or_default())); Task::none() }
+            1380 => self.update(Msg::Share(crate::sharectl::Sh::Refresh)),
+            1460 => { mark(&format!("sharekind {} sections={:?}", self.share.info.as_ref().map(|i| i.kind.clone()).unwrap_or_default(), self.share.info.as_ref().map(|i| i.stats.section_ms.clone()))); mark("webshare"); Task::none() }
+            1500 => { mark("done"); web::drop_all(); iced::exit() }
             _ => Task::none(),
         }
     }

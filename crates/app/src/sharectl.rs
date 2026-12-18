@@ -119,10 +119,7 @@ impl App {
     /// Mã và tiêu đề các mục của trang web đang mở.
     fn web_sections(&self) -> Vec<(String, String)> {
         let Some(d) = self.deck.as_ref().filter(|d| d.is_web()) else { return vec![] };
-        d.slides.iter().map(|s| {
-            let html = std::fs::read_to_string(d.root.join(&s.file)).unwrap_or_default();
-            (export::section_id(&s.file, &html), s.title.clone())
-        }).collect()
+        deck::web::sections(d).into_iter().map(|(id, _, title)| (id, title)).collect()
     }
 
     pub fn share_update(&mut self, m: Sh) -> Task<Msg> {

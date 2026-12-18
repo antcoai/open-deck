@@ -516,6 +516,16 @@ pub fn edit_cmd(name: &str, arg_json: &str) {
         "addImage" => { if let Some(p) = a["path"].as_str() { inspect::image_picked(p.to_string(), "add".into()) } }
         "insertComponent" => { if let Some(id) = a["id"].as_str() { inspect::insert_comp(id.to_string(), a["x"].as_f64(), a["y"].as_f64()) } }
         "reload" => { let id = st(|s| s.sel.as_ref().and_then(id_of)); reload(id) }
+        // đổi cỡ khung (trang web: xem thử máy tính / điện thoại) mà không tải lại trang sửa
+        "resize" => {
+            let (Some(w), Some(h)) = (a["w"].as_f64().filter(|v| *v > 0.0), a["h"].as_f64().filter(|v| *v > 0.0)) else { return };
+            let (frame, wrap) = st(|s| { s.w = w; s.h = h; (s.frame.clone(), s.wrap.clone()) });
+            for el in [frame.unchecked_ref::<HtmlElement>(), &wrap] {
+                let _ = el.style().set_property("width", &format!("{w}px"));
+                let _ = el.style().set_property("height", &format!("{h}px"));
+            }
+            canvas::fit();
+        }
         "inspector" => {
             let show = a["show"].as_bool().unwrap_or(true);
             let _ = doc().body().unwrap().class_list().toggle_with_force("noinsp", !show);

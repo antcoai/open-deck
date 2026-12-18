@@ -446,4 +446,7 @@ fn section_id_khi_mat_data_id() {
     assert_eq!(export::section_id("slides/02-gioi-thieu.html", "<body class=\"web\">"), "gioi-thieu");
     assert_eq!(export::section_id("slides/02-gioi-thieu.html", "<body class='web' data-id='abc'>"), "abc");
     assert_eq!(export::section_id("slides/09.html", ""), "muc-09");
+    // tên file có dấu, data-id chữ hoa: cùng quy tắc với máy chủ (chữ thường không dấu, số, gạch ngang)
+    assert_eq!(export::section_id("slides/02-giới-thiệu.html", ""), "gioi-thieu");
+    assert_eq!(export::section_id("x.html", "<body data-id=\"GioiThieu\">"), "gioithieu");
 }
