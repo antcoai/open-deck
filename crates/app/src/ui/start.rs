@@ -116,6 +116,7 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
             Group::Print => "Vd: Poster ngày hội đọc sách 21/4 ở thư viện trường, tông cam ấm, có lịch hoạt động và mã QR đăng ký",
             Group::Social => "Vd: Bài đăng giới thiệu món trà sữa mới của quán, giảm 20% tuần này, phong cách trẻ trung",
             Group::Banner => "Vd: Ảnh bìa fanpage cho tiệm hoa, tông hồng pastel, khẩu hiệu “Gửi yêu thương mỗi ngày”",
+            Group::Outdoor => "Vd: Băng rôn chào mừng Đại hội Đoàn xã nhiệm kỳ 2027–2032, nền đỏ chữ vàng, treo ở cổng UBND",
         },
         _ => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng",
     };

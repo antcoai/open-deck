@@ -331,9 +331,13 @@
       "fb-cover",
       "yt-thumb",
       "web-banner",
-      "ad-wide"
+      "ad-wide",
+      "bang-ron",
+      "bang-ron-tay",
+      "phuon-doc",
+      "phong-hoi-truong"
      ],
-     "description": "khổ: slide-16-9 = Bài trình chiếu, a4-doc = Tài liệu A4, brochure-3 = Tờ gấp 3, poster-a3 = Poster, flyer-a5 = Tờ rơi A5, standee = Standee, certificate = Giấy khen, name-card = Danh thiếp, post-square = Bài đăng vuông, post-portrait = Bài đăng dọc 4:5, story = Story / Reels, fb-cover = Ảnh bìa Facebook, yt-thumb = Thumbnail YouTube, web-banner = Banner web, ad-wide = Quảng cáo ngang. Bỏ trống = bài trình chiếu 16:9."
+     "description": "khổ: slide-16-9 = Bài trình chiếu, a4-doc = Tài liệu A4, brochure-3 = Tờ gấp 3, poster-a3 = Poster, flyer-a5 = Tờ rơi A5, standee = Standee, certificate = Giấy khen, name-card = Danh thiếp, post-square = Bài đăng vuông, post-portrait = Bài đăng dọc 4:5, story = Story / Reels, fb-cover = Ảnh bìa Facebook, yt-thumb = Thumbnail YouTube, web-banner = Banner web, ad-wide = Quảng cáo ngang, bang-ron = Băng rôn ngang 1×5 m, bang-ron-tay = Băng rôn cổ vũ 0,6×2,5 m, phuon-doc = Phướn dọc 0,8×2 m, phong-hoi-truong = Phông hội trường 5×3 m. Bỏ trống = bài trình chiếu 16:9."
     }
    },
    "required": [
@@ -743,7 +747,11 @@
       "fb-cover",
       "yt-thumb",
       "web-banner",
-      "ad-wide"
+      "ad-wide",
+      "bang-ron",
+      "bang-ron-tay",
+      "phuon-doc",
+      "phong-hoi-truong"
      ],
      "description": "mã khổ mới"
     }

@@ -9,6 +9,7 @@ pub enum Group {
     Print,
     Social,
     Banner,
+    Outdoor,
 }
 
 impl Group {
@@ -18,9 +19,10 @@ impl Group {
             Group::Print => "In ấn",
             Group::Social => "Mạng xã hội",
             Group::Banner => "Banner, ảnh bìa",
+            Group::Outdoor => "Băng rôn, khẩu hiệu",
         }
     }
-    pub const ALL: [Group; 4] = [Group::Present, Group::Print, Group::Social, Group::Banner];
+    pub const ALL: [Group; 5] = [Group::Present, Group::Print, Group::Social, Group::Banner, Group::Outdoor];
 }
 
 /// Kiểu bố cục trang khởi đầu (khuôn dựng sẵn khi tạo bộ mới).
@@ -42,6 +44,8 @@ pub enum Layout {
     Card,
     /// giấy khen, chứng nhận
     Certificate,
+    /// băng rôn, phướn, phông hội trường: khẩu hiệu đọc từ xa
+    Bangron,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -83,6 +87,11 @@ const fn f(id: &'static str, name: &'static str, group: Group, w: u32, h: u32, l
     Format { id, name, group, w, h, layout, note, hint, mm: None }
 }
 
+/// Khổ in khổ lớn (băng rôn, phướn, phông): kèm cỡ thật (mm).
+const fn o(id: &'static str, name: &'static str, w: u32, h: u32, mm: (f64, f64), note: &'static str, hint: &'static str) -> Format {
+    Format { id, name, group: Group::Outdoor, w, h, layout: Layout::Bangron, note, hint, mm: Some(mm) }
+}
+
 /// Khổ in: kèm cỡ thật (mm).
 const fn p(id: &'static str, name: &'static str, w: u32, h: u32, layout: Layout, mm: (f64, f64), note: &'static str, hint: &'static str) -> Format {
     Format { id, name, group: Group::Print, w, h, layout, note, hint, mm: Some(mm) }
@@ -108,6 +117,10 @@ pub const FORMATS: &[Format] = &[
     f("yt-thumb", "Thumbnail YouTube", Banner, 1280, 720, L::Banner, "16:9", "Một ảnh: 2–4 chữ cực lớn (110–180px, đậm 800–900, có viền/bóng), mặt người biểu cảm, màu tương phản mạnh. Góc dưới phải (x 1060–1280, y 630–720) bị nhãn thời lượng che."),
     f("web-banner", "Banner web", Banner, 1920, 600, L::Banner, "1920×600", "Một dải ngang: tiêu đề + một dòng mô tả + nút ở nửa trái, hình ở nửa phải. Chữ và nút trong x 360–1560, y 60–540 (màn hẹp cắt hai bên)."),
     f("ad-wide", "Quảng cáo ngang", Banner, 1200, 628, L::Banner, "1.91:1", "Ảnh quảng cáo/chia sẻ liên kết: tiêu đề ≤ 8 từ, chủ thể ở giữa (có nơi cắt vuông còn x 286–914), chữ chiếm dưới 1/4 ảnh."),
+    o("bang-ron", "Băng rôn ngang", 3000, 600, (5000.0, 1000.0), "1×5 m", "Một dải treo ngang (6 px = 1 cm). Một câu khẩu hiệu IN HOA, 1–2 dòng, mỗi dòng ≤ 8 tiếng, chữ nén đậm (Roboto Condensed) cỡ lớn nhất vừa khung (data-fit), chữ hoa cao ≥ 90px (15 cm, đọc được ở 20 m). Chừa 30px (5 cm) quanh mép để may viền, đóng khoen; chữ trong x 90–2910, y 60–540."),
+    o("bang-ron-tay", "Băng rôn cổ vũ", 2500, 600, (2500.0, 600.0), "0,6×2,5 m", "Băng rôn cầm tay (cổ vũ, đón đoàn, lễ cưới, tốt nghiệp): 2–6 tiếng thật to, chữ cao 260–360px. Hai đầu bị tay cầm che, chữ trong x 175–2325, y 60–540."),
+    o("phuon-doc", "Phướn dọc", 720, 1800, (800.0, 2000.0), "0,8×2 m", "Phướn treo cột đèn/cổng (9 px = 1 cm): hai đầu may túi luồn cây, để trống 126px trên và dưới. Biểu tượng (cờ, sao, hoa sen, logo) ở phần trên, khẩu hiệu ngắn chữ to xếp dọc từng cụm 1–3 tiếng, rộng tối đa x 45–675."),
+    o("phong-hoi-truong", "Phông hội trường", 2500, 1500, (5000.0, 3000.0), "5×3 m", "Phông (backdrop) sân khấu, hội nghị, đại hội (5 px = 1 cm): tên đơn vị → tên hội nghị (lớn nhất, IN HOA) → nhiệm kỳ/chủ đề → địa danh, ngày. Chữ trong y 90–1000: 1/3 dưới bị bục, bàn chủ tọa và người đứng che."),
 ];
 
 /// Khổ theo mã.
@@ -154,7 +167,7 @@ mod tests {
         assert_eq!(find("story").unwrap().orientation(), "dọc");
         assert_eq!(find("post-square").unwrap().unit(), 10.8);
         // khổ in có cỡ mm, tỉ lệ khớp khung px (lệch < 1%)
-        for f in FORMATS.iter().filter(|f| f.group == Group::Print) {
+        for f in FORMATS.iter().filter(|f| matches!(f.group, Group::Print | Group::Outdoor)) {
             let (a, b) = f.mm.unwrap();
             assert!(((a / b) / (f.w as f64 / f.h as f64) - 1.0).abs() < 0.01, "{}", f.id);
         }

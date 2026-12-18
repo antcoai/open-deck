@@ -45,6 +45,7 @@ pub fn skill_id(l: Layout) -> Option<&'static str> {
         Layout::Banner => "banner",
         Layout::Card => "danh-thiep",
         Layout::Certificate => "giay-khen",
+        Layout::Bangron => "bang-ron",
     })
 }
 
@@ -57,6 +58,7 @@ pub fn guide(l: Layout) -> Option<&'static str> {
         "bai-dang" => include_str!("../kynang/bai-dang.md"),
         "banner" => include_str!("../kynang/banner.md"),
         "danh-thiep" => include_str!("../kynang/danh-thiep.md"),
+        "bang-ron" => include_str!("../kynang/bang-ron.md"),
         _ => include_str!("../kynang/giay-khen.md"),
     })
 }
@@ -73,15 +75,34 @@ pub fn safe(f: &Format) -> (f64, f64, f64, f64) {
         "ad-wide" => (7.0, 6.0, 7.0, 6.0),
         "standee" => (3.0, 5.0, 16.0, 5.0),        // 225–375px dưới chui vào hộp chân đế
         "flyer-a5" => (5.0, 6.0, 5.0, 6.0),
+        "bang-ron" => (10.0, 3.0, 10.0, 3.0),      // 5 cm may viền, khoen ô-dê quanh mép (1 m × 5 m)
+        "bang-ron-tay" => (10.0, 7.0, 10.0, 7.0),  // hai đầu bị tay cầm che
+        "phuon-doc" => (7.0, 6.0, 7.0, 6.0),       // túi luồn cây ở hai đầu
+        "phong-hoi-truong" => (6.0, 5.0, 33.0, 5.0), // 1/3 dưới bị bục, bàn chủ tọa che
         _ => (5.0, 5.0, 5.0, 5.0),
     }
 }
 
-/// Đổi ký hiệu `@N@`, `$T`… theo khổ.
+/// Hình trang trí dùng chung (SVG vẽ lại, không chép ảnh có bản quyền), chèn bằng `{{tên}}` trong mẫu.
+/// Màu theo `currentColor` để tô bằng `color:`. Cờ Đảng, Quốc huy, búa liềm không vẽ ở đây:
+/// phải dùng đúng mẫu chuẩn (QĐ 99-QĐ/TW), để ô chèn ảnh.
+pub const ASSETS: &[(&str, &str)] = &[
+    // ngôi sao năm cánh
+    ("{{sao}}", r#"<svg viewBox="0 0 100 95" aria-hidden="true"><polygon fill="currentColor" points="50,0 61.8,35.3 99,35.3 68.9,57.1 80.4,92.6 50,70.7 19.6,92.6 31.1,57.1 1,35.3 38.2,35.3"/></svg>"#),
+    // cờ Tổ quốc: nền đỏ, sao vàng năm cánh ở giữa, rộng = 2/3 dài (Hiến pháp 2013, Điều 13)
+    ("{{co}}", r##"<svg viewBox="0 0 30 20" aria-hidden="true"><rect width="30" height="20" fill="#da251d"/><polygon fill="#ffff00" points="15,4 16.76,9.03 22.13,9.03 17.79,12.18 19.45,17.27 15,14.12 10.55,17.27 12.21,12.18 7.87,9.03 13.24,9.03"/></svg>"##),
+    // mặt trống đồng cách điệu: sao 14 cánh giữa, các vành tròn, vành răng
+    ("{{trong}}", r#"<svg viewBox="-100 -100 200 200" aria-hidden="true" fill="none" stroke="currentColor"><polygon fill="currentColor" stroke="none" points="0,-30 4.2,-11.7 13,-27 9.7,-7.8 23.5,-18.7 12.2,-2.8 29.2,-6.7 12.2,2.8 29.2,6.7 9.7,7.8 23.5,18.7 4.2,11.7 13,27 0,12.5 -13,27 -4.2,11.7 -23.5,18.7 -9.7,7.8 -29.2,6.7 -12.2,2.8 -29.2,-6.7 -12.2,-2.8 -23.5,-18.7 -9.7,-7.8 -13,-27 -4.2,-11.7"/><circle r="36" stroke-width="2"/><circle r="44" stroke-width="1"/><circle r="52" stroke-width="5" stroke-dasharray="3 5"/><circle r="60" stroke-width="1"/><circle r="70" stroke-width="2"/><circle r="78" stroke-width="7" stroke-dasharray="2 4"/><circle r="88" stroke-width="1"/><circle r="96" stroke-width="3"/></svg>"#),
+    // hoa sen cách điệu
+    ("{{sen}}", r#"<svg viewBox="0 0 120 80" aria-hidden="true" fill="currentColor"><path d="M60 6c10 12 14 26 12 42-3 10-7 16-12 20-5-4-9-10-12-20-2-16 2-30 12-42z"/><path d="M28 22c14 4 24 14 28 30 1 8 0 14-2 18-10-2-19-8-24-18-5-11-5-21-2-30z" opacity=".85"/><path d="M92 22c3 9 3 19-2 30-5 10-14 16-24 18-2-4-3-10-2-18 4-16 14-26 28-30z" opacity=".85"/><path d="M4 42c14-2 28 4 38 16l8 12c-14 2-28-2-38-10C8 56 5 50 4 42z" opacity=".7"/><path d="M116 42c-1 8-4 14-8 18-10 8-24 12-38 10l8-12c10-12 24-18 38-16z" opacity=".7"/></svg>"#),
+];
+
+/// Đổi ký hiệu `@N@`, `$T`, `{{sao}}`… theo khổ.
 pub fn fill(src: &str, f: &Format) -> String {
     static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"@(\d+(?:\.\d+)?)@").unwrap());
     let u = f.unit();
     let s = RE.replace_all(src, |c: &regex::Captures| format!("{}px", (c[1].parse::<f64>().unwrap_or(0.0) * u).round() as i64));
+    let s = ASSETS.iter().fold(s.into_owned(), |a, (k, v)| a.replace(k, v));
     let (t, r, b, l) = safe(f);
     s.replace("$T", &format!("{t}%")).replace("$R", &format!("{r}%")).replace("$B", &format!("{b}%")).replace("$L", &format!("{l}%"))
 }
@@ -105,6 +126,7 @@ pub fn variants(f: &Format) -> Vec<&'static Mau> {
         Layout::Banner => BANNER,
         Layout::Card => CARD,
         Layout::Certificate => CERT,
+        Layout::Bangron => BANGRON,
     };
     all.iter().filter(|m| m.only.is_empty() || m.only.contains(&f.id)).collect()
 }
@@ -591,6 +613,156 @@ const CERT: &[Mau] = &[
   <div class="qd">Số: …/GCN-…</div>
   <div class="sg"><i>[Địa danh], ngày … tháng … năm …</i><b>[CHỨC VỤ NGƯỜI KÝ]</b><b class="nm">Họ và Tên</b></div>
 "#, false),
+];
+
+// ───── băng rôn, phướn, phông hội trường (theo kynang/bang-ron.md; chữ nén Roboto Condensed, data-fit tự co chữ) ─────
+
+const BR_CSS: &str = r#"
+  .stage{background:#da251d;color:#ffff00;font-family:'Roboto Condensed',var(--font)}
+  .fr{position:absolute;left:@3@;right:@3@;top:@3@;bottom:@3@;border:@0.8@ solid #ffd200;outline:@0.3@ solid #ffd200;outline-offset:@1.2@}
+  .box{position:absolute;top:$T;bottom:$B;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:@2@;text-align:center}
+  .t{display:block;width:100%;font-weight:800;line-height:1.15;text-transform:uppercase;letter-spacing:.01em}
+  .k{font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#fff}
+  .star{position:absolute;top:$T;bottom:$B;display:flex;align-items:center;color:#ffff00}
+  .star svg{width:100%;height:auto;display:block}
+"#;
+
+const BANGRON: &[Mau] = &[
+    only(m("khau-hieu", "Khẩu hiệu nền đỏ", "khẩu hiệu tuyên truyền, mừng Đảng mừng Xuân, ngày lễ: nền đỏ chữ vàng, sao hai đầu, 1–2 dòng", "", BR_CSS, r#"
+  <div class="fr"></div>
+  <div class="star" style="left:calc($L + @4@);width:@56@" data-a="pop">{{sao}}</div>
+  <div class="star" style="right:calc($R + @4@);width:@56@" data-a="pop">{{sao}}</div>
+  <div class="box" style="left:calc($L + @68@);right:calc($R + @68@)">
+    <h1 class="t" data-fit="230" data-a="up">Đảng Cộng sản Việt Nam<br>quang vinh muôn năm!</h1>
+  </div>
+"#, true), &["bang-ron"]),
+    only(m("chao-mung", "Chào mừng sự kiện", "băng rôn chào mừng đại hội, hội nghị, lễ kỷ niệm, khai giảng: dòng “Nhiệt liệt chào mừng” + tên sự kiện", "", BR_CSS, r#"
+  <div class="fr"></div>
+  <div class="trong" style="position:absolute;left:calc($L - @20@);top:50%;width:@120@;transform:translateY(-50%);color:rgba(255,210,0,.16)">{{trong}}</div>
+  <div class="trong" style="position:absolute;right:calc($R - @20@);top:50%;width:@120@;transform:translateY(-50%);color:rgba(255,210,0,.16)">{{trong}}</div>
+  <div class="box" style="left:calc($L + @30@);right:calc($R + @30@)">
+    <div class="k" style="font-size:@11@;color:#fff" data-a="up">Nhiệt liệt chào mừng</div>
+    <h1 class="t" data-fit="160" data-a="up" style="--d:1">Đại hội đại biểu Đoàn TNCS Hồ Chí Minh xã …<br>lần thứ …, nhiệm kỳ 2027 – 2032</h1>
+  </div>
+"#, true), &["bang-ron"]),
+    only(m("khai-truong", "Khai trương, khuyến mãi", "cửa hàng khai trương, giảm giá: chữ KHAI TRƯƠNG, ưu đãi lớn, tên tiệm, hotline", "", r#"
+  .stage{background:#ffd60a;color:#c1121f;font-family:'Roboto Condensed',var(--font)}
+  .l{position:absolute;left:$L;top:$T;bottom:$B;width:30%;background:#c1121f;color:#ffd60a;border-radius:@4@;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:@1@;text-align:center}
+  .l b{font-size:@20@;line-height:1;font-weight:900;text-transform:uppercase}
+  .l span{font-size:@8@;font-weight:700;color:#fff}
+  .c{position:absolute;left:calc($L + 32%);width:33%;top:$T;bottom:$B;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:@2@;text-align:center}
+  .c small{font-size:@9@;font-weight:800;text-transform:uppercase;color:#1d3557}
+  .c .t{display:block;width:100%;font-weight:900;line-height:1.15;text-transform:uppercase}
+  .r{position:absolute;right:$R;width:28%;top:$T;bottom:$B;display:flex;flex-direction:column;justify-content:center;gap:@2@;color:#1d3557}
+  .r b{font-size:@10@;line-height:1.05;font-weight:900;text-transform:uppercase;color:#c1121f}
+  .r span{font-size:@7@;font-weight:700}
+"#, r#"
+  <div class="l" data-a="pop"><b>Khai<br>trương</b><span>Ngày 01/01/2027</span></div>
+  <div class="c"><small data-a="up">Ưu đãi 3 ngày đầu</small><h1 class="t" data-fit="300" data-a="stamp" style="--d:1">Giảm 30%</h1></div>
+  <div class="r" data-a="up" style="--d:2"><b data-cfg="org">Tên cửa hàng</b><span data-cfg="contact">Hotline 09xx xxx xxx</span><span data-cfg="place">Số nhà, đường, xã/phường</span></div>
+"#, false), &["bang-ron"]),
+    only(m("tuyen-truyen", "Tuyên truyền, nhắc nhở", "an toàn giao thông, phòng cháy, vệ sinh môi trường, bầu cử: nền xanh, biểu tượng tròn, một lời nhắc", "", r#"
+  .stage{background:#0b4ea2;color:#fff;font-family:'Roboto Condensed',var(--font)}
+  .ic{position:absolute;left:$L;top:0;bottom:0;margin:auto 0;width:@64@;height:@64@;border-radius:50%;background:#ffd60a;color:#0b4ea2;display:grid;place-items:center}
+  .ic svg{width:58%;height:58%}
+  .box{position:absolute;left:calc($L + @74@);right:$R;top:$T;bottom:$B;display:flex;flex-direction:column;justify-content:center;gap:@2@}
+  .k{font-size:@9@;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#ffd60a}
+  .t{display:block;width:100%;font-weight:800;line-height:1.15;text-transform:uppercase}
+"#, r#"
+  <div class="ic" data-a="pop"><i data-i="check"></i></div>
+  <div class="box">
+    <div class="k" data-a="up" data-cfg="org">Tên đơn vị</div>
+    <h1 class="t" data-fit="230" data-a="up" style="--d:1">Đã uống rượu bia<br>thì không lái xe!</h1>
+  </div>
+"#, false), &["bang-ron"]),
+    only(m("co-vu", "Cổ vũ", "băng rôn cầm tay cổ vũ đội, thần tượng, đón đoàn: 2–6 tiếng thật to, màu nổi", "", r#"
+  .stage{background:linear-gradient(100deg,#da251d 0%,#ff6b00 100%);color:#fff;font-family:'Roboto Condensed',var(--font)}
+  .box{position:absolute;left:$L;right:$R;top:$T;bottom:$B;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:@3@}
+  .k{font-size:@9@;font-weight:800;text-transform:uppercase;letter-spacing:.08em;color:#ffff00}
+  .t{display:block;width:100%;font-weight:900;line-height:1.15;text-transform:uppercase;-webkit-text-stroke:@0.8@ #7a0b00;paint-order:stroke fill}
+  .star{position:absolute;top:0;bottom:0;width:@22@;display:flex;align-items:center;color:#ffff00}
+  .star svg{width:100%;height:auto;display:block}
+"#, r#"
+  <div class="star" style="left:@4@">{{sao}}</div><div class="star" style="right:@4@">{{sao}}</div>
+  <div class="box">
+    <div class="k" data-a="up">Việt Nam vô địch</div>
+    <h1 class="t" data-fit="330" data-a="stamp" style="--d:1">Cố lên!</h1>
+  </div>
+"#, true), &["bang-ron-tay"]),
+    only(m("chuc-mung", "Chúc mừng", "đón người thân ở sân bay, tốt nghiệp, lễ cưới, sinh nhật: lời chúc + tên người", "", r#"
+  .stage{background:#fff7ec;color:#b5179e;font-family:'Roboto Condensed',var(--font)}
+  .fr{position:absolute;inset:@3@;border:@1@ dashed #f4a261;border-radius:@6@}
+  .box{position:absolute;left:$L;right:$R;top:$T;bottom:$B;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:@3@}
+  .k{font-size:@10@;font-weight:700;color:#e76f51;text-transform:uppercase;letter-spacing:.05em}
+  .t{display:block;width:100%;font-weight:900;line-height:1.15;text-transform:uppercase}
+"#, r#"
+  <div class="fr"></div>
+  <div class="box">
+    <div class="k" data-a="up">Chúc mừng tốt nghiệp</div>
+    <h1 class="t" data-fit="250" data-a="up" style="--d:1">Nguyễn Văn A</h1>
+  </div>
+"#, false), &["bang-ron-tay"]),
+    only(m("phuon-co", "Phướn cờ đỏ sao vàng", "phướn treo cột đèn dịp lễ, Tết, đại hội: sao vàng trên, khẩu hiệu ngắn xếp dọc, năm ở dưới", "", BR_CSS, r#"
+  <div class="fr" style="top:$T;bottom:$B"></div>
+  <div class="star" style="left:0;right:0;margin:0 auto;top:calc($T + @8@);bottom:auto;width:@60@" data-a="pop">{{sao}}</div>
+  <div class="box" style="left:calc($L + @5@);right:calc($R + @5@);top:calc($T + @80@);bottom:calc($B + @42@)">
+    <h1 class="t" data-fit="150" data-a="up" style="--d:1">Mừng<br>Đảng<br>mừng<br>Xuân</h1>
+  </div>
+  <div style="position:absolute;left:0;right:0;margin:0 auto;bottom:calc($B + @10@);width:@46@;color:#ffd200" data-a="up">{{sen}}</div>
+"#, true), &["phuon-doc"]),
+    only(m("phuon-su-kien", "Phướn sự kiện", "phướn trường học, doanh nghiệp, lễ hội: logo, tên sự kiện, ngày, màu thương hiệu", " dark", r#"
+  .stage.dark{background:linear-gradient(180deg,var(--navy),var(--teal) 70%,var(--teal-2));font-family:'Roboto Condensed',var(--font)}
+  .logo{position:absolute;left:50%;top:calc($T + @6@);width:@40@;height:@40@;transform:translateX(-50%);border-radius:50%;background:#fff;color:var(--muted);display:grid;place-items:center;font-size:@4@}
+  .box{position:absolute;left:$L;right:$R;top:calc($T + @56@);bottom:calc($B + @40@);display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:@4@}
+  .t{display:block;width:100%;font-weight:900;line-height:1.15;text-transform:uppercase;color:#fff}
+  .d{position:absolute;left:$L;right:$R;bottom:$B;height:@30@;display:grid;place-items:center;background:var(--mint);color:var(--navy);font-size:@8@;font-weight:800;border-radius:@3@}
+"#, r#"
+  <div class="logo" data-cfg="org">Logo</div>
+  <div class="box"><h1 class="t" data-fit="130" data-a="up">Ngày<br>hội<br>đọc<br>sách</h1></div>
+  <div class="d" data-a="up" style="--d:2" data-cfg="date">21.4.2027</div>
+"#, false), &["phuon-doc"]),
+    only(m("phong-dai-hoi", "Phông đại hội, hội nghị", "phông sân khấu đại hội, hội nghị của cơ quan, đoàn thể: 4 dòng căn giữa, chữ vàng nền đỏ; Đảng kỳ trái, Quốc kỳ phải (nhìn từ dưới lên, NĐ 145/2013)", "", BR_CSS, r#"
+  <style>
+  .stage{background:radial-gradient(ellipse at 50% 35%,#e8342a,#b3120c 75%)}
+  .bg{position:absolute;left:50%;top:-@20@;width:@110@;transform:translateX(-50%);color:rgba(255,210,0,.12)}
+  .logo{position:absolute;left:50%;top:$T;width:@11@;height:@11@;transform:translateX(-50%);border:@0.3@ dashed rgba(255,255,255,.6);border-radius:50%;display:grid;place-items:center;color:#fff;font-size:@1.6@;text-align:center}
+  .base{position:absolute;left:0;right:0;bottom:0;height:$B;background:linear-gradient(transparent,rgba(80,0,0,.35));display:flex;justify-content:center;align-items:flex-start;gap:@10@;padding-top:@4@;color:rgba(255,210,0,.5)}
+  .base span{width:@16@}
+  .flag{position:absolute;top:$T;width:@21@;height:@14@;border:@0.3@ dashed rgba(255,255,255,.6);display:grid;place-items:center;color:#fff;font-size:@1.6@;text-align:center}
+  .flag svg{width:100%;height:100%;display:block}
+  </style>
+  <div class="bg">{{trong}}</div>
+  <div class="flag" style="left:$L">Đảng kỳ<br>(chèn ảnh chuẩn)</div>
+  <div class="flag" style="right:$R;border:0">{{co}}</div>
+  <div class="logo">Biểu trưng<br>(ảnh chuẩn)</div>
+  <div class="box" style="left:$L;right:$R;top:calc($T + @14@)">
+    <div class="k" style="font-size:@3.6@" data-a="up" data-cfg="org">Đảng bộ xã …</div>
+    <h1 class="t" data-fit="150" data-a="up" style="--d:1">Đại hội đại biểu<br>lần thứ …</h1>
+    <div class="k" style="font-size:@4.6@;color:#ffff00;--d:2" data-a="up">Nhiệm kỳ 2027 – 2032</div>
+    <div style="font-size:@2.8@;font-style:italic;color:#fff;margin-top:@1.4@;--d:3" data-a="up">…, ngày … tháng … năm 2027</div>
+  </div>
+  <div class="base"><span>{{sen}}</span><span>{{sen}}</span><span>{{sen}}</span></div>
+"#, true), &["phong-hoi-truong"]),
+    only(m("phong-su-kien", "Phông sự kiện", "hội thảo, lễ ra mắt, tất niên của doanh nghiệp: logo, tên sự kiện, ngày giờ, dải logo nhà tài trợ (≤ 20% diện tích)", " dark", r#"
+  .stage.dark{background:linear-gradient(120deg,var(--navy) 30%,var(--teal) 100%);font-family:'Roboto Condensed',var(--font)}
+  .ring{position:absolute;right:-@30@;top:-@40@;width:@110@;height:@110@;border-radius:50%;border:@0.6@ solid rgba(127,220,193,.25);box-shadow:inset 0 0 0 @8@ rgba(127,220,193,.06)}
+  .logo{position:absolute;left:$L;top:$T;font-size:@3.4@;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--mint-2)}
+  .box{position:absolute;left:$L;right:28%;top:calc($T + @10@);bottom:calc($B + @10@);display:flex;flex-direction:column;justify-content:center;gap:@2.4@}
+  .k{font-size:@3.4@;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--mint)}
+  .t{display:block;width:100%;font-weight:900;line-height:1.15;text-transform:uppercase;color:#fff}
+  .s{font-size:@3.6@;color:rgba(255,255,255,.85)}
+  .sp{position:absolute;left:$L;right:$R;bottom:$B;height:@9@;display:flex;align-items:center;gap:@3@;border-top:@0.15@ solid rgba(255,255,255,.25);padding-top:@1.4@;font-size:@1.8@;color:rgba(255,255,255,.6)}
+  .sp i{flex:1;height:@5@;border-radius:@0.8@;background:rgba(255,255,255,.1)}
+"#, r#"
+  <div class="ring"></div>
+  <div class="logo" data-cfg="org">Tên doanh nghiệp</div>
+  <div class="box">
+    <div class="k" data-a="up">Hội thảo</div>
+    <h1 class="t" data-fit="170" data-a="up" style="--d:1">Tên sự kiện<br>viết ở đây</h1>
+    <p class="s" data-a="up" style="--d:2"><span data-cfg="date">Thứ Bảy, 16/01/2027</span> · <span data-cfg="place">Địa điểm</span></p>
+  </div>
+  <div class="sp"><span>Đồng hành</span><i></i><i></i><i></i><i></i></div>
+"#, false), &["phong-hoi-truong"]),
 ];
 
 #[cfg(test)]

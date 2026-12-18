@@ -424,3 +424,25 @@ async fn ky_nang_rieng_theo_kho() {
     assert!(x.call("get_standard", json!({ "mau": "bon-chi-so" })).await.is_ok());
     assert!(x.call("get_deck", json!({})).await.unwrap().contains("Story / Reels"));
 }
+
+#[tokio::test]
+async fn mau_bang_ron_qua_bo_kiem() {
+    // mọi trang mẫu băng rôn, phướn, phông qua được bộ kiểm khi trợ lý thêm vào bộ
+    for f in deck::format::FORMATS.iter().filter(|f| f.layout == deck::format::Layout::Bangron) {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = ai::prompt::new_deck_dir_in(tmp.path(), f.name, f).unwrap();
+        assert!(dir.join("assets/fonts/rc-1.woff2").is_file());
+        let ops = Arc::new(FileDeck::new());
+        ops.open_dir(&dir).unwrap();
+        let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
+        let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() }, _tmp: tmp, dir, env, ops };
+        let sk = x.call("get_standard", json!({})).await.unwrap();
+        assert!(sk.starts_with("# Kỹ năng: ") && sk.contains("Luật Quảng cáo"), "{}", f.id);
+        for m in ai::khuon::variants(f) {
+            let html = x.call("get_standard", json!({ "mau": m.id })).await.unwrap();
+            assert!(html.contains("data-fit=") && !html.contains("{{"), "{} {}", f.id, m.id);
+            let r = x.call("add_slides", json!({ "after": 0, "slides": [{ "name": m.id, "title": m.title, "html": html }] })).await;
+            assert!(r.is_ok(), "{} {}: {r:?}", f.id, m.id);
+        }
+    }
+}

@@ -4,6 +4,7 @@
    - Chèn icon (<i data-i="map"></i>), điền cấu hình (data-cfg)
    - Tự thêm chân trang + số trang theo SLIDES
    - Kích hoạt hiệu ứng, đếm số (data-count), parallax (data-par)
+   - Chữ tự co cho vừa khung (data-fit="cỡ lớn nhất px"), dùng cho khẩu hiệu băng rôn
    - Điều hướng phím khi mở slide riêng lẻ
    ========================================================= */
 (function () {
@@ -100,6 +101,24 @@
     fit();
   }
 
+  // Chữ tự co: <h1 data-fit="230"> = cỡ lớn nhất 230px, thu nhỏ (tới 25%) cho tới khi mỗi dòng
+  // không tràn bề ngang của nó và khối cha không tràn chiều cao. Xuống dòng bằng <br>, không tự ngắt.
+  function fitText() {
+    document.querySelectorAll('[data-fit]').forEach(el => {
+      const max = parseFloat(el.dataset.fit) || parseFloat(getComputedStyle(el).fontSize);
+      const box = el.parentElement;
+      el.style.whiteSpace = 'nowrap';
+      const ok = px => {
+        el.style.fontSize = px + 'px';
+        return el.scrollWidth <= el.clientWidth + 1 && (!box || box.scrollHeight <= box.clientHeight + 1);
+      };
+      if (ok(max)) return;
+      let lo = max * 0.25, hi = max;
+      for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; }
+      el.style.fontSize = Math.floor(lo) + 'px';
+    });
+  }
+
   function fit() {
     const st = document.querySelector('.stage'); if (!st) return;
     const s = Math.min(innerWidth / SZ[0], innerHeight / SZ[1]);
@@ -174,6 +193,9 @@
     build();
     const ready = document.fonts ? document.fonts.ready : Promise.resolve();
     // Trong khung trình chiếu: chờ index.html ra lệnh "play" khi slide hiện ra.
-    ready.then(() => { if (!inFrame) setTimeout(play, 80); else parent.postMessage({ deck: 'ready', file: here }, '*'); });
+    fitText();
+    // phông tải theo unicode-range nên có thể về sau fonts.ready: đo lại khi phông nào tải xong
+    if (document.fonts) document.fonts.addEventListener('loadingdone', fitText);
+    ready.then(() => { fitText(); if (!inFrame) setTimeout(play, 80); else parent.postMessage({ deck: 'ready', file: here }, '*'); });
   });
 })();

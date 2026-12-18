@@ -290,6 +290,10 @@ fn names() {
     assert_eq!(file_name(&dk, Kind::Images), "bo-slide.png");
     assert_eq!(export::image_scale((1080, 1920)), 2.0);
     assert!((export::image_scale((900, 2400)) - 4096.0 / 2400.0).abs() < 1e-9);
+    // băng rôn 0,8×5 m (3750×600): ~50 ppi ở cỡ thật = 9843 px
+    let s = export::scale_for((3750, 600), Some((5000.0, 800.0)));
+    assert!((3750.0 * s - 5000.0 / 25.4 * 50.0).abs() < 1.0, "{s}");
+    assert_eq!(export::scale_for((1754, 2480), Some((297.0, 420.0))), export::image_scale((1754, 2480)));
     assert_eq!(default_zip_path(Path::new("/a/b/demo"), None), PathBuf::from("/a/b/demo.zip"));
     assert_eq!(default_zip_path(Path::new("/c/x"), Some(Path::new("/a/Bai.ZIP"))), PathBuf::from("/a/Bai-da-sua.zip"));
     assert_eq!(default_zip_path(Path::new("/c/x"), Some(Path::new("/a/b.hpdeck"))), PathBuf::from("/a/b-da-sua.zip"));

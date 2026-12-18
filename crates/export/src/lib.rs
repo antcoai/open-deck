@@ -108,10 +108,21 @@ pub fn image_scale(size: (u32, u32)) -> f64 {
     2f64.min(4096.0 / size.0.max(size.1).max(1) as f64)
 }
 
+/// Hệ số phóng theo khổ: khổ in từ 1 m trở lên (băng rôn, phông) lấy ~50 ppi ở cỡ thật
+/// (bạt xem từ xa cần 50–100 ppi), cạnh dài tối đa 10000 px; khổ khác như `image_scale`.
+pub fn scale_for(size: (u32, u32), mm: Option<(f64, f64)>) -> f64 {
+    let base = image_scale(size);
+    let long = size.0.max(size.1).max(1) as f64;
+    match mm {
+        Some((a, b)) if a.max(b) >= 1000.0 => base.max((a.max(b) / 25.4 * 50.0).min(10000.0) / long),
+        _ => base,
+    }
+}
+
 /// Chụp mọi trang thành PNG nét cao (trạng thái cuối), đúng thứ tự.
 async fn images(cap: &Capturer, deck: &Deck, cancel: &Cancel, progress: &(dyn Fn(usize, usize) + Send + Sync)) -> Result<Vec<Vec<u8>>, ExportError> {
     let total = deck.slides.len();
-    let opts = capture::CaptureOpts { width: None, scale: image_scale(deck.size), final_state: true, format: capture::ImageFormat::Png, wait_ms: 300, settle: true };
+    let opts = capture::CaptureOpts { width: None, scale: scale_for(deck.size, deck.format().and_then(|f| f.mm)), final_state: true, format: capture::ImageFormat::Png, wait_ms: 300, settle: true };
     let out: std::sync::Mutex<Vec<Option<Result<Vec<u8>, capture::CaptureError>>>> = std::sync::Mutex::new((0..total).map(|_| None).collect());
     let done = std::sync::atomic::AtomicUsize::new(0);
     let all: Vec<usize> = (0..total).collect();
