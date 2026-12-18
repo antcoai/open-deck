@@ -331,9 +331,10 @@
       "fb-cover",
       "yt-thumb",
       "web-banner",
-      "ad-wide"
+      "ad-wide",
+      "web-page"
      ],
-     "description": "khổ: slide-16-9 = Bài trình chiếu, a4-doc = Tài liệu A4, brochure-3 = Tờ gấp 3, poster-a3 = Poster, flyer-a5 = Tờ rơi A5, standee = Standee, certificate = Giấy khen, name-card = Danh thiếp, post-square = Bài đăng vuông, post-portrait = Bài đăng dọc 4:5, story = Story / Reels, fb-cover = Ảnh bìa Facebook, yt-thumb = Thumbnail YouTube, web-banner = Banner web, ad-wide = Quảng cáo ngang. Bỏ trống = bài trình chiếu 16:9."
+     "description": "khổ: slide-16-9 = Bài trình chiếu, a4-doc = Tài liệu A4, brochure-3 = Tờ gấp 3, poster-a3 = Poster, flyer-a5 = Tờ rơi A5, standee = Standee, certificate = Giấy khen, name-card = Danh thiếp, post-square = Bài đăng vuông, post-portrait = Bài đăng dọc 4:5, story = Story / Reels, fb-cover = Ảnh bìa Facebook, yt-thumb = Thumbnail YouTube, web-banner = Banner web, ad-wide = Quảng cáo ngang, web-page = Trang web (cuộn dọc, co giãn, gửi qua link). Bỏ trống = bài trình chiếu 16:9."
     }
    },
    "required": [

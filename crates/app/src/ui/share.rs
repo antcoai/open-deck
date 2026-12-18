@@ -51,21 +51,31 @@ fn server_box(a: &App) -> Element<'_, Msg> {
 fn stats<'a>(a: &'a App, i: &'a remote::relay::ShareInfo) -> Element<'a, Msg> {
     let st = &i.stats;
     let num = |n: String, l: &'a str| column![text(n).size(22).font(BOLD).color(INK), text(l).size(12).color(MUTED)].spacing(0).width(Length::Fill);
-    let total: u64 = st.slide_ms.iter().sum();
+    let web = i.kind == "web";
+    let total: u64 = if web { st.section_ms.values().sum() } else { st.slide_ms.iter().sum() };
     let mut c = column![
         row![label("THỐNG KÊ"), Space::new().width(Length::Fill),
             button(text("Làm mới").size(12.5).color(rgb(0x1d4ed8))).padding([2, 4]).style(|_, _| button::Style::default()).on_press(Msg::Share(Sh::Refresh))].align_y(Alignment::Center),
         row![num(st.opens.to_string(), "lượt mở"), num(st.visitors.to_string(), "người xem"), num(dur(total), "tổng thời gian xem")].spacing(10),
     ].spacing(10);
-    let titles: Vec<String> = a.deck.as_ref().map(|d| d.slides.iter().map(|s| s.title.clone()).collect()).unwrap_or_default();
-    let max = st.slide_ms.iter().copied().max().unwrap_or(0).max(1);
+    // các dòng (tên, mili giây): trang web theo mục của bản hiện tại, mục đã xoá gộp một dòng
+    let lines: Vec<(String, u64)> = if web {
+        let mut v: Vec<(String, u64)> = a.share.sections.iter().enumerate()
+            .map(|(k, (id, t))| (format!("{}. {}", k + 1, if t.is_empty() { id.as_str() } else { t.as_str() }), st.section_ms.get(id).copied().unwrap_or(0))).collect();
+        let gone: u64 = st.section_ms.iter().filter(|(id, _)| !a.share.sections.iter().any(|(x, _)| x == *id)).map(|(_, m)| *m).sum();
+        if gone > 0 { v.push(("Mục đã xoá".into(), gone)) }
+        v
+    } else {
+        let titles: Vec<String> = a.deck.as_ref().map(|d| d.slides.iter().map(|s| s.title.clone()).collect()).unwrap_or_default();
+        st.slide_ms.iter().enumerate().map(|(k, ms)| (format!("{}. {}", k + 1, titles.get(k).filter(|t| !t.is_empty()).cloned().unwrap_or_else(|| format!("Slide {}", k + 1))), *ms)).collect()
+    };
+    let max = lines.iter().map(|l| l.1).max().unwrap_or(0).max(1);
     if total > 0 {
         let mut bars = Column::new().spacing(5);
-        for (k, ms) in st.slide_ms.iter().enumerate().filter(|(_, m)| **m > 0) {
-            let name = titles.get(k).filter(|t| !t.is_empty()).cloned().unwrap_or_else(|| format!("Slide {}", k + 1));
+        for (name, ms) in lines.iter().filter(|(_, m)| *m > 0) {
             let w = (*ms as f32 / max as f32).max(0.02);
             bars = bars.push(row![
-                text(format!("{}. {name}", k + 1)).size(12.5).color(INK).width(Length::FillPortion(5)),
+                text(name.clone()).size(12.5).color(INK).width(Length::FillPortion(5)),
                 container(row![
                     container(Space::new()).width(Length::FillPortion((w * 1000.0) as u16)).height(8).style(panel(rgb(0x2563eb), 4.0, None)),
                     Space::new().width(Length::FillPortion(((1.0 - w) * 1000.0).max(1.0) as u16)),
@@ -142,10 +152,16 @@ fn fresh(a: &App) -> Element<'_, Msg> {
     let s = &a.share;
     let busy = s.busy.is_some();
     let n = a.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0);
+    let web = a.deck.as_ref().is_some_and(|d| d.is_web());
+    let (head, desc, dl) = if web {
+        ("Tạo link xem trang web", format!("Người có link mở được trang web ({n} mục) trên trình duyệt, trang tự co giãn theo điện thoại hay máy tính. Chỉ bạn sửa được: sửa xong bấm Cập nhật nội dung, link giữ nguyên."), "Cho người xem tải trang web")
+    } else {
+        ("Tạo link xem bộ slide", format!("Người có link xem được {n} slide trên trình duyệt (máy tính hay điện thoại), không cần cài gì. Ghi chú diễn giả không được gửi đi."), "Cho người xem tải bộ slide")
+    };
     card(column![
-        text("Tạo link xem bộ slide").size(15).font(SEMI).color(INK),
-        text(format!("Người có link xem được {n} slide trên trình duyệt (máy tính hay điện thoại), không cần cài gì. Ghi chú diễn giả không được gửi đi.")).size(13).color(MUTED),
-        checkbox(s.download).label("Cho người xem tải bộ slide").on_toggle(|v| Msg::Share(Sh::Download(v))).size(16).text_size(13.5),
+        text(head).size(15).font(SEMI).color(INK),
+        text(desc).size(13).color(MUTED),
+        checkbox(s.download).label(dl).on_toggle(|v| Msg::Share(Sh::Download(v))).size(16).text_size(13.5),
         row![text("Hạn dùng").size(13.5).color(INK).width(90), pick_list(Ttl::ALL, Some(s.ttl()), |t| Msg::Share(Sh::Ttl(t))).text_size(13.5).padding([6, 10])].spacing(8).align_y(Alignment::Center),
         row![text("Mật khẩu").size(13.5).color(INK).width(90),
             text_input("Không bắt buộc", &s.pass).secure(true).on_input(|v| Msg::Share(Sh::Pass(v))).padding([7, 10]).size(13.5).width(Length::Fill).style(input)].spacing(8).align_y(Alignment::Center),
@@ -157,7 +173,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let s = &a.share;
     if !s.open { return None }
     let has_ref = a.share_ref().is_some();
-    let mut top_sub = "Gửi link để người khác xem lại bộ slide, kể cả khi app đã tắt.".to_string();
+    let what = if a.deck.as_ref().is_some_and(|d| d.is_web()) { "trang web" } else { "bộ slide" };
+    let mut top_sub = format!("Gửi link để người khác xem {what}, kể cả khi app đã tắt.");
     if let Some(busy) = s.busy { top_sub = busy.to_string() }
     let top = row![
         column![text("Chia sẻ").size(21).font(BOLD).color(INK), text(top_sub).size(13.5).color(MUTED)].spacing(4).width(Length::Fill),

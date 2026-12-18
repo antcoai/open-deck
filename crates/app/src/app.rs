@@ -133,6 +133,8 @@ pub struct App {
     pub idx: usize,
     pub thumbs: Vec<Option<image::Handle>>,
     pub showing: Option<Showing>,
+    /// trang web: xem thử khung điện thoại (390×844) thay cho máy tính
+    pub web_phone: bool,
     pub ppop: Option<PPop>,
     pub timer_custom: String,
     pub error: Option<String>,
@@ -223,6 +225,10 @@ pub enum Msg {
     VideoSaveTo(PathBuf, Option<PathBuf>),
     VideoRemove(PathBuf),
     Soon(&'static str),
+    /// trang web: xem thử trên điện thoại (true) / máy tính (false)
+    WebPhone(bool),
+    /// trang web: mở bản ghép đầy đủ trong trình duyệt
+    WebOpen,
     Toast(String),
     // bộ slide
     Select(usize),
@@ -384,7 +390,7 @@ impl App {
         let side = !prefs.bool("noSide");
         let mut app = App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
-            deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
+            deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format: deck::format::default(), notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
@@ -424,7 +430,25 @@ impl App {
 
     pub fn ratio(&self) -> f32 { self.deck.as_ref().map(|d| d.size.0 as f32 / d.size.1.max(1) as f32).unwrap_or(16.0 / 9.0) }
 
-    pub fn deck_size(&self) -> (u32, u32) { self.deck.as_ref().map(|d| d.size).unwrap_or((1920, 1080)) }
+    pub fn deck_size(&self) -> (u32, u32) {
+        match &self.deck {
+            Some(d) if self.web_phone && d.is_web() => deck::format::WEB_PHONE,
+            Some(d) => d.size,
+            None => (1920, 1080),
+        }
+    }
+
+    /// Tạo lại các khung slide (cỡ khung đổi: xem thử điện thoại / máy tính).
+    fn rebuild_views(&mut self) -> Task<Msg> {
+        let mut t = Vec::new();
+        for s in [Slot::Preview, Slot::Cur, Slot::Next, Slot::Edit] {
+            if self.views.remove(&s).is_some() { t.push(web::with(self.main, s, Msg::Ignore, |v| { let _ = v.set_visible(false); })); web::drop_slot(s); }
+        }
+        self.ed.ready = false;
+        self.ed.loaded = None;
+        t.push(self.sync());
+        Task::batch(t)
+    }
 
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
@@ -537,7 +561,8 @@ impl App {
                 let title = if d.title.is_empty() { p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default() } else { d.title.clone() };
                 self.prefs.push_recent(RecentItem { path: p.clone(), title, count: d.slides.len() });
                 self.save_prefs();
-                let size_changed = self.deck.as_ref().map(|o| o.size != d.size).unwrap_or(false);
+                let size_changed = self.deck.as_ref().map(|o| o.size != d.size).unwrap_or(false) || self.web_phone;
+                self.web_phone = false;
                 let d = Arc::new(d);
                 *self.current.write().unwrap() = Some(d.clone());
                 self.thumbs = vec![None; d.slides.len()];
@@ -1221,6 +1246,21 @@ impl App {
             Msg::VideoOpen(p) | Msg::VideoReveal(p) => { if let Err(e) = open::that_detached(&p) { self.toast(format!("Không mở được: {e}")) } Task::none() }
             Msg::DrawColor(c) => { if let Some(s) = self.showing.as_mut() { s.show.draw_color = c } self.sync() }
             Msg::Toast(t) => { self.toast(t); Task::none() }
+            Msg::WebPhone(on) => { if on == self.web_phone { return Task::none() } self.web_phone = on; self.rebuild_views() }
+            Msg::WebOpen => {
+                let Some(d) = self.deck.clone() else { return Task::none() };
+                let out = self.dirs.cache.join("xem-trang").join(format!("{}.html", std::process::id()));
+                Task::perform(async move {
+                    tokio::task::spawn_blocking(move || -> Result<std::path::PathBuf, String> {
+                        if let Some(p) = out.parent() { std::fs::create_dir_all(p).map_err(|e| e.to_string())? }
+                        export::web_html(&d, &out, &|| false, false).map_err(|e| e.to_string())?;
+                        Ok(out)
+                    }).await.map_err(|e| e.to_string())?
+                }, |r| match r {
+                    Ok(p) => { let _ = open::that_detached(&p); Msg::Ignore }
+                    Err(e) => Msg::Toast(format!("Không mở được trang: {e}")),
+                })
+            }
             Msg::Soon(what) => { self.menu = None; self.toast(format!("{what}: đang chuyển sang bản Rust, sắp có.")); self.sync() }
             Msg::Select(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);

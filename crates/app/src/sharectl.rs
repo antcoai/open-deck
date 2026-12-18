@@ -63,6 +63,8 @@ pub struct ShareUi {
     pub server: String,
     pub token: String,
     pub advanced: bool,
+    /// trang web: (mã mục, tiêu đề) của bản đang mở, để hiện thống kê theo mục
+    pub sections: Vec<(String, String)>,
 }
 
 impl ShareUi {
@@ -91,7 +93,8 @@ impl App {
         Some(async move {
             tokio::task::spawn_blocking(move || {
                 if let Some(p) = out.parent() { std::fs::create_dir_all(p).map_err(|e| e.to_string())? }
-                export::html_public(&d, &out, &|| false).map_err(|e| format!("Không tạo được file: {e}"))?;
+                let r = if d.is_web() { export::web_html(&d, &out, &|| false, true) } else { export::html_public(&d, &out, &|| false) };
+                r.map_err(|e| format!("Không tạo được file: {e}"))?;
                 let b = std::fs::read(&out).map_err(|e| e.to_string());
                 let _ = std::fs::remove_file(&out);
                 b
@@ -108,6 +111,18 @@ impl App {
     fn share_patch(&mut self, label: &'static str, ok: &'static str, v: Value) -> Task<Msg> {
         let Some(r) = self.share_ref() else { return Task::none() };
         self.share_call(label, ok, async move { remote::relay::patch_share(&r.server, &r.id, &r.key, &v).await })
+    }
+
+    /// "web" với trang web, "deck" với bộ slide.
+    fn share_kind(&self) -> &'static str { if self.deck.as_ref().is_some_and(|d| d.is_web()) { "web" } else { "deck" } }
+
+    /// Mã và tiêu đề các mục của trang web đang mở.
+    fn web_sections(&self) -> Vec<(String, String)> {
+        let Some(d) = self.deck.as_ref().filter(|d| d.is_web()) else { return vec![] };
+        d.slides.iter().map(|s| {
+            let html = std::fs::read_to_string(d.root.join(&s.file)).unwrap_or_default();
+            (export::section_id(&s.file, &html), s.title.clone())
+        }).collect()
     }
 
     pub fn share_update(&mut self, m: Sh) -> Task<Msg> {
@@ -141,17 +156,19 @@ impl App {
                 if !self.share.pass.trim().is_empty() { set.insert("password".into(), json!(self.share.pass.trim())); }
                 self.share.pass.clear();
                 let set = Value::Object(set);
+                let kind = self.share_kind();
                 self.share_call("Đang đăng…", "Đã tạo link chia sẻ", async move {
                     let b = html.await?;
-                    remote::relay::publish_share(&server, &tok, &title, b, &set).await
+                    remote::relay::publish_share(&server, &tok, &title, b, kind, &set).await
                 })
             }
             Sh::Republish => {
                 let (Some(r), Some(html)) = (self.share_ref(), self.public_html()) else { return Task::none() };
                 let title = self.deck.as_ref().map(|d| d.title.clone()).unwrap_or_default();
+                let kind = self.share_kind();
                 self.share_call("Đang cập nhật…", "Đã cập nhật nội dung, link giữ nguyên", async move {
                     let b = html.await?;
-                    let s = remote::relay::update_share(&r.server, &r.id, &r.key, b).await?;
+                    let s = remote::relay::update_share(&r.server, &r.id, &r.key, b, kind).await?;
                     if s.title != title { return remote::relay::patch_share(&r.server, &r.id, &r.key, &json!({"title": title})).await }
                     Ok(s)
                 })
@@ -211,6 +228,7 @@ impl App {
             }
             Sh::Done(r, ok) => {
                 self.share.busy = None;
+                self.share.sections = self.web_sections();
                 match r {
                     Ok(info) => {
                         // lần đầu: nhớ khoá sửa cho bộ slide này

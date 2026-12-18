@@ -59,8 +59,7 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     let right = row![undo, redo, Space::new().width(6),
         button(row![icon(ic::CLOUD, 15.0, INK), text(cloud_label(a)).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
             button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
-        button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)),
-    ].spacing(4).align_y(Alignment::Center);
+    ].spacing(4).align_y(Alignment::Center).push(web_toggle(a)).push(play_btn(a));
     column![
         drag_bar(container(stack![
             container(text(title).size(14).color(MUTED)).center_x(Length::Fill).center_y(HEADER - 1.0),
@@ -91,8 +90,8 @@ pub fn header(a: &App) -> Element<'_, Msg> {
         row![
             button(row![icon(ic::CLOUD, 15.0, INK), text(cloud_label(a)).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
             button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
-            button(row![icon(ic::BPLAY, 15.0, INK), text("Trình chiếu").size(14)].spacing(6).align_y(Alignment::Center))
-                .padding([4, 12]).style(outline).on_press(Msg::Start(a.idx)),
+            web_toggle(a),
+            play_btn(a),
         ].spacing(8).into()
     } else { Space::new().into() };
     column![
@@ -100,6 +99,21 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(BG))),
         container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
     ].into()
+}
+
+/// Nút "Trình chiếu"; với trang web là "Xem trang" (mở bản ghép đầy đủ trong trình duyệt).
+fn play_btn(a: &App) -> Element<'_, Msg> {
+    let web = a.deck.as_ref().is_some_and(|d| d.is_web());
+    let (label, m) = if web { ("Xem trang", Msg::WebOpen) } else { ("Trình chiếu", Msg::Start(a.idx)) };
+    button(row![icon(ic::BPLAY, 15.0, INK), text(label).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(m).into()
+}
+
+/// Trang web: chọn khung xem thử Máy tính / Điện thoại (bộ khác: không hiện gì).
+fn web_toggle(a: &App) -> Element<'_, Msg> {
+    if !a.deck.as_ref().is_some_and(|d| d.is_web()) { return Space::new().into() }
+    let seg = |t: &'static str, on: bool, m: Msg| button(text(t).size(13.5).color(if on { INK } else { MUTED })).padding([4, 10]).style(if on { rail_on } else { flat }).on_press(m);
+    container(row![seg("Máy tính", !a.web_phone, Msg::WebPhone(false)), seg("Điện thoại", a.web_phone, Msg::WebPhone(true))].spacing(2))
+        .padding(2).style(panel(BG, 8.0, Some(LINE))).into()
 }
 
 /// Nhãn nút Đám mây: phiên bản và số người đang mở cùng.
