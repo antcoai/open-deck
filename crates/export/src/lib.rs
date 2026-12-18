@@ -8,7 +8,7 @@ mod pptx;
 mod zip;
 
 pub use capture::{Cancel, Capturer, SlideShot};
-pub use html::{html, html_public, strip_notes, used};
+pub use html::{html, html_public, section_id, strip_notes, used, web_html};
 pub use pdf::pdf;
 pub use pptx::{pptx, PptxSlide};
 pub use zip::{default_zip_path, export_zip};
@@ -132,7 +132,8 @@ pub async fn export_deck(kind: Kind, deck: &Deck, out: &Path, capturer: Option<&
         match kind {
             Kind::Html => {
                 let c = cancel.clone();
-                html::html(deck, &tmp, &move || c.is_cancelled()).map_err(|e| if e.kind() == std::io::ErrorKind::Interrupted { ExportError::Stopped } else { e.into() })?;
+                let stop = move || c.is_cancelled();
+                if deck.is_web() { html::web_html(deck, &tmp, &stop, false) } else { html::html(deck, &tmp, &stop) }.map_err(|e| if e.kind() == std::io::ErrorKind::Interrupted { ExportError::Stopped } else { e.into() })?;
                 progress(deck.slides.len(), deck.slides.len());
             }
             Kind::Images => {

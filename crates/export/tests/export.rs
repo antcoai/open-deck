@@ -399,3 +399,51 @@ async fn images_from_chrome() {
     cap.close().await;
     let _ = std::fs::remove_dir_all(d);
 }
+
+/// Bộ trang web nhỏ: 3 mục, một mục mất data-id.
+fn web_deck(dir: &Path) -> deck::Deck {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir.join("slides")).unwrap();
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::write(dir.join("deck.json"), r#"{"title":"Trang thử","size":[1440,900],"format":"web-page","slides":[{"file":"slides/01-dau-trang.html","title":"Đầu trang","notes":"BÍ MẬT GHI CHÚ"},{"file":"slides/02-gioi-thieu.html","title":"Giới thiệu"},{"file":"slides/03-lien-he.html","title":"Liên hệ"}]}"#).unwrap();
+    std::fs::write(dir.join("assets/web.css"), "body{margin:0}").unwrap();
+    std::fs::write(dir.join("slides/01-dau-trang.html"), r##"<!doctype html><html><head><link rel="stylesheet" href="../assets/web.css"></head><body class="web" data-id="dau-trang"><a href="#lien-he">Liên hệ</a><aside class="notes">BÍ MẬT</aside></body></html>"##).unwrap();
+    std::fs::write(dir.join("slides/02-gioi-thieu.html"), r#"<!doctype html><html><head><link rel="stylesheet" href="../assets/web.css"></head><body class="web"><h2>Giới thiệu</h2></body></html>"#).unwrap();
+    std::fs::write(dir.join("slides/03-lien-he.html"), r#"<!doctype html><html><head></head><body class="web" data-id="lien-he"><p>0900</p></body></html>"#).unwrap();
+    deck::load(dir).unwrap()
+}
+
+#[tokio::test]
+async fn web_html_co_du_muc() {
+    let d = tmp("web");
+    let dk = web_deck(&d);
+    assert!(dk.is_web());
+    let out = d.join("trang.html");
+    export::web_html(&dk, &out, &|| false, true).unwrap();
+    let h = std::fs::read_to_string(&out).unwrap();
+    assert!(h.contains(r#"name="viewport""#) && h.contains(r#"property="og:title" content="Trang thử""#));
+    assert!(!h.contains("<nav>"), "trang web không có thanh chuyển slide");
+    let data_at = h.rfind("})({").unwrap() + 3;
+    let json_end = h.rfind(")</script></body></html>").unwrap();
+    let v: serde_json::Value = serde_json::from_str(&h[data_at..json_end]).unwrap();
+    let ids: Vec<&str> = v["sections"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["dau-trang", "gioi-thieu", "lien-he"]);
+    // ghi chú không đi theo (cả trong mục lẫn deck.json)
+    let blob = regex::Regex::new(r#"<script type="text/plain" id="f(\d+)">([A-Za-z0-9+/=]*)</script>"#).unwrap();
+    for c in blob.captures_iter(&h) {
+        let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &c[2]).unwrap();
+        assert!(!String::from_utf8_lossy(&b).contains("BÍ MẬT"));
+    }
+    assert!(!h.contains("BÍ MẬT"));
+    // Kind::Html với bộ trang web cũng ra trang web
+    let out2 = d.join(file_name(&dk, Kind::Html));
+    export_deck(Kind::Html, &dk, &out2, None, &Cancel::new(), &|_, _| {}).await.unwrap();
+    assert!(std::fs::read_to_string(&out2).unwrap().contains(r#""sections":"#));
+}
+
+#[test]
+fn section_id_khi_mat_data_id() {
+    assert_eq!(export::section_id("slides/02-gioi-thieu.html", "<body class=\"web\">"), "gioi-thieu");
+    assert_eq!(export::section_id("slides/02-gioi-thieu.html", "<body class='web' data-id='abc'>"), "abc");
+    assert_eq!(export::section_id("slides/09.html", ""), "muc-09");
+}
