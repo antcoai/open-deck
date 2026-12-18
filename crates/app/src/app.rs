@@ -143,6 +143,8 @@ pub struct App {
     pub ai_files: Vec<PathBuf>,
     /// kiểu tạo ở ô Tạo slide: clone ảnh / clone web / lấy phong cách / slide từ web (None = bình thường)
     pub clone_mode: Option<crate::clonemode::CloneMode>,
+    /// bảng chọn khổ trong khung chat trang chủ đang mở
+    pub format_open: bool,
     /// khổ của bộ sẽ tạo ở trang chủ (deck::format)
     pub format: &'static deck::format::Format,
     pub notes_size: f32,
@@ -216,6 +218,8 @@ pub enum Msg {
     CloneMode(Option<crate::clonemode::CloneMode>),
     /// chọn khổ ở trang chủ (mã trong deck::format)
     Format(&'static str),
+    /// mở/đóng bảng chọn khổ trong khung chat
+    FormatMenu(bool),
     /// tạo bộ trống theo khổ (trang khởi đầu, không qua AI)
     NewBlank(&'static str),
     AiGo,
@@ -391,7 +395,7 @@ impl App {
         let mut app = App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
-            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format: deck::format::default(), notes_size,
+            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
@@ -1193,7 +1197,8 @@ impl App {
             }, Msg::AiAttached),
             Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
-            Msg::Format(id) => { if let Some(f) = deck::format::find(id) { self.format = f } self.ai.home_err = None; Task::none() }
+            Msg::Format(id) => { if let Some(f) = deck::format::find(id) { self.format = f } self.format_open = false; self.ai.home_err = None; Task::none() }
+            Msg::FormatMenu(on) => { self.format_open = on; Task::none() }
             Msg::NewBlank(id) => {
                 let Some(f) = deck::format::find(id) else { return Task::none() };
                 match ai::prompt::new_deck_dir_in(&self.dirs.decks, f.name, f) {
@@ -1755,9 +1760,10 @@ impl App {
         // mốc in ra trước, bước kế tiếp chạy sau ~40 nhịp để kịp chụp màn hình
         match n {
             // trang chủ chụp kèm hàng kiểu tạo, đang chọn "Clone trang web"
-            90 => { self.clone_mode = Some(crate::clonemode::CloneMode::Web); self.ai_text = text_editor::Content::with_text("https://www.rust-lang.org lấy 2 màn đầu"); Task::none() }
+            // kèm bảng chọn khổ đang mở trong khung chat
+            90 => { self.clone_mode = Some(crate::clonemode::CloneMode::Web); self.ai_text = text_editor::Content::with_text("https://www.rust-lang.org lấy 2 màn đầu"); self.format_open = true; Task::none() }
             120 => { mark("home"); Task::none() }
-            158 => { self.clone_mode = None; self.ai_text = text_editor::Content::new(); Task::none() }
+            158 => { self.clone_mode = None; self.ai_text = text_editor::Content::new(); self.format_open = false; Task::none() }
             160 => self.update(Msg::Page(Page::Videos)),
             200 => { mark("videos"); Task::none() }
             240 => { let p = std::env::var("OPENDECK_SELFTEST").unwrap_or_default(); self.update(Msg::Open(p.into())) }

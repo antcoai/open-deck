@@ -84,27 +84,30 @@ fn format_shape(f: &deck::format::Format, max: f32, on: bool) -> Element<'static
     container(Space::new().width(sw).height(sh)).style(panel(if on { rgb(0xdbe6fd) } else { rgb(0xf1f3f5) }, 3.0, Some(c))).into()
 }
 
-/// Hàng chọn khổ (kiểu "Tạo thiết kế"): trình chiếu, in ấn, mạng xã hội, banner.
-fn formats(a: &App) -> Element<'_, Msg> {
+/// Nút chọn khổ nhỏ trên thanh khung chat: hình thu nhỏ, tên khổ, mũi tên.
+fn format_chip(a: &App) -> Element<'_, Msg> {
+    let f = a.format;
+    let r = row![container(format_shape(f, 16.0, false)).center(18), text(f.name).size(14).font(SEMI).color(INK), icon(ic::CHEV, 14.0, ICO)].spacing(6).align_y(Alignment::Center);
+    button(r).padding([6, 10]).style(flat).on_press(Msg::FormatMenu(!a.format_open)).into()
+}
+
+/// Bảng chọn khổ gọn, mở ngay trong khung chat: mỗi nhóm một hàng nút viên.
+fn format_panel(a: &App) -> Element<'_, Msg> {
     use deck::format::{Group, FORMATS};
-    let mut out = column![].spacing(8);
+    let mut out = column![].spacing(6);
     for g in Group::ALL {
-        let mut tiles = row![].spacing(8);
+        let mut pills = row![].spacing(6);
         for f in FORMATS.iter().filter(|f| f.group == g) {
             let on = a.format.id == f.id;
-            let body = column![
-                container(format_shape(f, 34.0, on)).center_x(Length::Fill).center_y(38),
-                text(f.name).size(12.5).font(if on { SEMI } else { MEDIUM }).color(INK).center().width(Length::Fill),
-                text(f.note).size(11).color(MUTED2).center().width(Length::Fill),
-            ].spacing(3);
-            tiles = tiles.push(button(body).width(104).height(100).padding([8, 6]).style(format_tile(on)).on_press(Msg::Format(f.id)));
+            let r = row![container(format_shape(f, 14.0, on)).center(16), text(f.name).size(13).font(if on { SEMI } else { MEDIUM }).color(INK)].spacing(6).align_y(Alignment::Center);
+            pills = pills.push(button(r).padding([4, 10]).style(format_tile(on)).on_press(Msg::Format(f.id)));
         }
         out = out.push(row![
-            container(text(g.name()).size(12.5).font(SEMI).color(MUTED)).width(96).padding([10, 0]),
-            tiles.wrap().vertical_spacing(8),
-        ].spacing(8));
+            container(text(g.name()).size(12).font(SEMI).color(MUTED2)).width(92).padding([5, 0]),
+            pills.wrap().vertical_spacing(6),
+        ].spacing(6));
     }
-    out.into()
+    container(out).padding([8, 8]).into()
 }
 
 fn ai_box(a: &App) -> Element<'_, Msg> {
@@ -138,10 +141,16 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
     if !a.gm.selected {
         bar = bar.push(button(row![icon(ic::AICLIP, 16.0, ICO), text("Đính kèm").size(14).color(ICO)].spacing(7).align_y(Alignment::Center)).padding([8, 12]).style(flat_muted).on_press(Msg::AiAttach));
     }
-    let bar = bar.push(picker).push(Space::new().width(Length::Fill)).push(go);
+    let mut bar = bar.push(picker);
+    if !a.gm.selected { bar = bar.push(format_chip(a)) }
+    let bar = bar.push(Space::new().width(Length::Fill)).push(go);
     let mut col = column![editor];
     if !a.ai_files.is_empty() && !a.gm.selected { col = col.push(container(files).padding([0, 8])); }
-    let boxed: Element<Msg> = container(col.push(bar).spacing(6)).padding(8).style(card()).into();
+    let mut col = col.push(bar);
+    if a.format_open && !a.gm.selected {
+        col = col.push(container(Space::new()).height(1).width(Length::Fill).style(fill(LINE))).push(format_panel(a));
+    }
+    let boxed: Element<Msg> = container(col.spacing(6)).padding(8).style(card()).into();
     let mut out = column![].spacing(14);
     if a.gm.selected { out = out.push(boxed) } else {
         // hàng chọn kiểu tạo: bấm lần nữa để bỏ chọn
@@ -214,7 +223,6 @@ fn slides(a: &App) -> Element<'_, Msg> {
     }
     let head = if a.gm.selected || a.format.is_slides() { "Bạn muốn trình bày về điều gì?".to_string() } else { format!("{} về điều gì?", a.format.name) };
     col = col.push(container(text(head).size(28).font(SEMI).color(INK)).center_x(Length::Fill)).push(Space::new().height(20));
-    if !a.gm.selected { col = col.push(formats(a)).push(Space::new().height(16)) }
     col = col.push(ai_box(a));
     col = col.push(container(row![
         icon(ic::BOPEN, 18.0, ICO),
