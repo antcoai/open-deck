@@ -117,6 +117,15 @@ pub fn chip(_t: &Theme, s: button::Status) -> button::Style {
         text_color: INK, border: Border { color: LINE2, width: 1.0, radius: 999.0.into() }, ..Default::default()
     }
 }
+/// Ô chọn khổ ở trang chủ: viền xanh, nền xanh nhạt khi chọn.
+pub fn format_tile(sel: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_, s| button::Style {
+        background: Some(Background::Color(if sel { BLUE_SOFT } else if hovered(s) { HOV } else { Color::WHITE })),
+        text_color: INK,
+        border: Border { color: if sel { BLUE } else { LINE2 }, width: if sel { 1.5 } else { 1.0 }, radius: 12.0.into() },
+        ..Default::default()
+    }
+}
 /// Nút nhỏ có viền trên nền trắng ("Tải về", "Chỉnh sửa").
 pub fn small(_t: &Theme, s: button::Status) -> button::Style {
     button::Style {

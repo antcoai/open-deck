@@ -87,7 +87,6 @@ use Layout as L;
 /// Mọi khổ, khổ đầu tiên là mặc định.
 pub const FORMATS: &[Format] = &[
     f("slide-16-9", "Bài trình chiếu", Present, 1920, 1080, L::Slides, "16:9", "Mỗi slide một thông điệp, có ghi chú người nói."),
-    f("slide-4-3", "Trình chiếu 4:3", Present, 1440, 1080, L::Slides, "4:3", "Như bài trình chiếu 16:9 nhưng khung hẹp hơn: lề 110px, tối đa 2 cột."),
     f("a4-doc", "Tài liệu A4", Print, 1240, 1754, L::Document, "A4 dọc 210×297mm", "Mỗi trang là một trang in: bìa, rồi các trang nội dung đọc từ trên xuống. Lề 110px, chữ thân 26–30px, tiêu đề 64–90px. Được dài chữ hơn slide (tối đa ~220 từ mỗi trang), chia mục rõ, có thể có bảng, số liệu, ảnh. Không có ghi chú người nói."),
     f("brochure-3", "Tờ gấp 3", Print, 1754, 1240, L::Trifold, "A4 ngang, gấp 3 cột", "Đúng 2 trang: trang 1 là mặt ngoài (cột trái: tờ gấp vào trong, cột giữa: mặt sau có liên hệ/bản đồ, cột phải: BÌA), trang 2 là mặt trong (3 cột nội dung). Mỗi cột rộng 585px, lề trong cột 60px; không đặt chữ đè lên đường gấp ở x=585 và x=1170."),
     f("poster-a3", "Poster", Print, 1754, 2480, L::Poster, "A3 dọc 297×420mm", "Một trang. Tiêu đề rất lớn (150–220px) ở phần trên, một hình/khối màu lớn, 3–5 ý ngắn, phần dưới cùng là thời gian, địa điểm, liên hệ. Lề 130px. Nhìn từ xa vẫn đọc được."),

@@ -158,11 +158,18 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
             item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::Open)),
         ]),
-        Menu::Export => (395.0, column![
-            item(None, "PDF", Some("In, gửi đi"), Msg::Export(export::Kind::Pdf)),
-            item(None, "PowerPoint", Some(".pptx, sửa được chữ"), Msg::Export(export::Kind::Pptx)),
-            item(None, "Một file HTML", Some("Mở bằng trình duyệt"), Msg::Export(export::Kind::Html)),
-        ]),
+        Menu::Export => {
+            // ấn phẩm (poster, bài đăng, banner…): ảnh PNG lên đầu
+            let pages = a.deck.as_ref().map(|d| d.slides.len()).unwrap_or(1);
+            let png = || item(None, "Ảnh PNG", Some(if pages > 1 { "Mỗi trang một ảnh, gói .zip" } else { "Nét cao, để đăng hoặc in" }), Msg::Export(export::Kind::Images));
+            let slides = a.deck.as_ref().is_none_or(|d| d.is_slides());
+            let mut c = column![];
+            if !slides { c = c.push(png()) }
+            c = c.push(item(None, "PDF", Some(if slides { "In, gửi đi" } else { "In ấn, đúng khổ" }), Msg::Export(export::Kind::Pdf)))
+                .push(item(None, "PowerPoint", Some(".pptx, sửa được chữ"), Msg::Export(export::Kind::Pptx)));
+            if slides { c = c.push(png()) }
+            (395.0, c.push(item(None, "Một file HTML", Some("Mở bằng trình duyệt"), Msg::Export(export::Kind::Html))))
+        }
         Menu::Add => {
             let mut c = column![container(text("Mở bộ slide có sẵn").size(12).font(SEMI).color(MUTED2)).padding([6, 10])];
             for d in a.library.iter().filter(|d| !d.missing && Some(&d.path) != a.deck_path.as_ref()).take(8) {

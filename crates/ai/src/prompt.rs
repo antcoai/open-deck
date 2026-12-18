@@ -115,9 +115,9 @@ mod tests {
         assert_eq!(deck::load(&b3).unwrap().format().unwrap().id, "brochure-3");
         let v = crate::deckops::load_view(&b3).unwrap();
         assert_eq!((v.size, v.format.as_deref()), ((1754, 1240), Some("brochure-3")));
-        // 4:3 vẫn là bộ trình chiếu 5 slide
-        let s43 = new_deck_dir_in(d.path(), "Bốn ba", deck::format::find("slide-4-3").unwrap()).unwrap();
-        assert_eq!(deck::load(&s43).unwrap().slides.len(), 5);
+        // trình chiếu vẫn là khuôn 5 slide, không ghi khổ
+        let s169 = new_deck_dir_in(d.path(), "Trình chiếu", deck::format::default()).unwrap();
+        assert_eq!(deck::load(&s169).unwrap().slides.len(), 5);
         assert_eq!(a, d.path().join("bo-thu"));
         assert_eq!(b, d.path().join("bo-thu-2"));
         assert_eq!(c, d.path().join("bo-slide"));

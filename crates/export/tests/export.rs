@@ -266,6 +266,12 @@ fn names() {
     assert_eq!(file_name(&dk, Kind::Pdf), "Bộ thử- -xuất-.pdf");
     dk.title = "  ".into();
     assert_eq!(file_name(&dk, Kind::Pptx), "bo-slide.pptx");
+    // ảnh: nhiều trang gói .zip, một trang là .png
+    assert_eq!(file_name(&dk, Kind::Images), "bo-slide.zip");
+    dk.slides.truncate(1);
+    assert_eq!(file_name(&dk, Kind::Images), "bo-slide.png");
+    assert_eq!(export::image_scale((1080, 1920)), 2.0);
+    assert!((export::image_scale((900, 2400)) - 4096.0 / 2400.0).abs() < 1e-9);
     assert_eq!(default_zip_path(Path::new("/a/b/demo"), None), PathBuf::from("/a/b/demo.zip"));
     assert_eq!(default_zip_path(Path::new("/c/x"), Some(Path::new("/a/Bai.ZIP"))), PathBuf::from("/a/Bai-da-sua.zip"));
     assert_eq!(default_zip_path(Path::new("/c/x"), Some(Path::new("/a/b.hpdeck"))), PathBuf::from("/a/b-da-sua.zip"));
@@ -366,5 +372,30 @@ fn html_public_has_no_notes() {
     assert!(decode(&a).contains("BÍ MẬT"));
     let pub_ = decode(&b);
     assert!(!pub_.contains("BÍ MẬT") && pub_.contains("Chào"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "cần Chrome"]
+async fn images_from_chrome() {
+    let d = tmp("images");
+    let mut dk = mini_deck(&d.join("deck"));
+    let cap = chrome(&d).await;
+    // nhiều trang → .zip có từng ảnh PNG đúng cỡ (gấp 2)
+    let out = d.join(file_name(&dk, Kind::Images));
+    export_deck(Kind::Images, &dk, &out, Some(&cap), &Cancel::new(), &no_progress()).await.unwrap();
+    let files = unzip(&std::fs::read(&out).unwrap());
+    assert_eq!(files.len(), 2);
+    assert!(files[0].0.starts_with("01-") && files[0].0.ends_with(".png"), "{}", files[0].0);
+    let png = &files[0].1;
+    assert_eq!(&png[1..4], b"PNG");
+    let (w, h) = (u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap()));
+    assert_eq!((w, h), (1600, 900));
+    // một trang → .png
+    dk.slides.truncate(1);
+    let one = d.join(file_name(&dk, Kind::Images));
+    export_deck(Kind::Images, &dk, &one, Some(&cap), &Cancel::new(), &no_progress()).await.unwrap();
+    assert_eq!(&std::fs::read(&one).unwrap()[1..4], b"PNG");
+    cap.close().await;
     let _ = std::fs::remove_dir_all(d);
 }

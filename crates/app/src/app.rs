@@ -66,7 +66,7 @@ pub struct ExportPanel {
 #[derive(Clone, PartialEq)]
 pub enum XState { Running, Failed, Done(PathBuf) }
 
-pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML" } }
+pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML", export::Kind::Images => "ảnh PNG" } }
 
 /// Hướng dẫn cho người mới.
 /// Thao tác cửa sổ từ header tự vẽ.
@@ -141,6 +141,8 @@ pub struct App {
     pub ai_files: Vec<PathBuf>,
     /// kiểu tạo ở ô Tạo slide: clone ảnh / clone web / lấy phong cách / slide từ web (None = bình thường)
     pub clone_mode: Option<crate::clonemode::CloneMode>,
+    /// khổ của bộ sẽ tạo ở trang chủ (deck::format)
+    pub format: &'static deck::format::Format,
     pub notes_size: f32,
     pub export: Option<ExportPanel>,
     pub remote: Remote,
@@ -210,6 +212,10 @@ pub enum Msg {
     AiAttached(Vec<PathBuf>),
     AiUnattach(usize),
     CloneMode(Option<crate::clonemode::CloneMode>),
+    /// chọn khổ ở trang chủ (mã trong deck::format)
+    Format(&'static str),
+    /// tạo bộ trống theo khổ (trang khởi đầu, không qua AI)
+    NewBlank(&'static str),
     AiGo,
     VideoOpen(PathBuf),
     VideoReveal(PathBuf),
@@ -379,7 +385,7 @@ impl App {
         let mut app = App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, ppop: None,
-            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, notes_size,
+            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format: deck::format::default(), notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
@@ -753,6 +759,7 @@ impl App {
         let pending = self.ai.accounts.iter().any(|a| a["status"]["pending"].as_bool().unwrap_or(false));
         if !any && !pending && !self.ai.accounts.is_empty() { return self.update(Msg::Ac(Ac::Open)) }
         let mut args = serde_json::json!({"text": text.trim(), "accountId": self.ai.account, "files": self.ai.files});
+        if fresh { args["format"] = serde_json::json!(self.format.id) }
         if !fresh && self.page == Page::Edit && self.ai.auto {
             args["slide"] = serde_json::json!(self.idx);
             args["pages"] = serde_json::json!([self.idx]);
@@ -1158,6 +1165,14 @@ impl App {
             }, Msg::AiAttached),
             Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
+            Msg::Format(id) => { if let Some(f) = deck::format::find(id) { self.format = f } self.ai.home_err = None; Task::none() }
+            Msg::NewBlank(id) => {
+                let Some(f) = deck::format::find(id) else { return Task::none() };
+                match ai::prompt::new_deck_dir_in(&self.dirs.decks, f.name, f) {
+                    Ok(dir) => self.update(Msg::Open(dir)),
+                    Err(e) => { self.toast(format!("Không tạo được: {e}")); Task::none() }
+                }
+            }
             Msg::CloneMode(m) => { self.clone_mode = if self.clone_mode == m { None } else { m }; self.ai.home_err = None; Task::none() }
             Msg::AiGo if self.gm.selected => self.update(Msg::Gm(Gm::Generate)),
             Msg::AiGo => {
@@ -1234,7 +1249,7 @@ impl App {
                 self.export = Some(ExportPanel { kind: k, text: "Chọn nơi lưu…".into(), part: Some(0.0), state: XState::Running, shown_at: Instant::now() });
                 let name = export::file_name(&d, k);
                 let dir = directories::UserDirs::new().and_then(|u| u.download_dir().map(|p| p.to_path_buf()));
-                let ext = k.ext();
+                let ext = k.ext_for(d.slides.len());
                 Task::batch([self.sync(), Task::perform(async move {
                     let mut f = rfd::AsyncFileDialog::new().set_title("Xuất ra file").set_file_name(name).add_filter(ext.to_uppercase(), &[ext]);
                     if let Some(d) = dir { f = f.set_directory(d) }

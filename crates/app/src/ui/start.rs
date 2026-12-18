@@ -76,9 +76,47 @@ fn ai_picker(a: &App) -> Element<'_, Msg> {
     button(r).padding([6, 10]).style(flat).on_press(Msg::Menu(Some(crate::app::Menu::Ai))).into()
 }
 
+/// Hình chữ nhật thu nhỏ đúng tỉ lệ khổ (cạnh dài `max` px).
+fn format_shape(f: &deck::format::Format, max: f32, on: bool) -> Element<'static, Msg> {
+    let (w, h) = (f.w as f32, f.h as f32);
+    let (sw, sh) = if w >= h { (max, (max * h / w).max(8.0)) } else { ((max * w / h).max(8.0), max) };
+    let c = if on { BLUE } else { rgb(0x9aa3ad) };
+    container(Space::new().width(sw).height(sh)).style(panel(if on { rgb(0xdbe6fd) } else { rgb(0xf1f3f5) }, 3.0, Some(c))).into()
+}
+
+/// Hàng chọn khổ (kiểu "Tạo thiết kế"): trình chiếu, in ấn, mạng xã hội, banner.
+fn formats(a: &App) -> Element<'_, Msg> {
+    use deck::format::{Group, FORMATS};
+    let mut out = column![].spacing(8);
+    for g in Group::ALL {
+        let mut tiles = row![].spacing(8);
+        for f in FORMATS.iter().filter(|f| f.group == g) {
+            let on = a.format.id == f.id;
+            let body = column![
+                container(format_shape(f, 34.0, on)).center_x(Length::Fill).center_y(38),
+                text(f.name).size(12.5).font(if on { SEMI } else { MEDIUM }).color(INK).center().width(Length::Fill),
+                text(f.note).size(11).color(MUTED2).center().width(Length::Fill),
+            ].spacing(3);
+            tiles = tiles.push(button(body).width(104).height(100).padding([8, 6]).style(format_tile(on)).on_press(Msg::Format(f.id)));
+        }
+        out = out.push(row![
+            container(text(g.name()).size(12.5).font(SEMI).color(MUTED)).width(96).padding([10, 0]),
+            tiles.wrap().vertical_spacing(8),
+        ].spacing(8));
+    }
+    out.into()
+}
+
 fn ai_box(a: &App) -> Element<'_, Msg> {
+    use deck::format::Group;
     let ph = match (a.gm.selected, a.clone_mode) {
         (false, Some(m)) => m.placeholder(),
+        (false, None) => match a.format.group {
+            Group::Present => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng",
+            Group::Print => "Vd: Poster ngày hội đọc sách 21/4 ở thư viện trường, tông cam ấm, có lịch hoạt động và mã QR đăng ký",
+            Group::Social => "Vd: Bài đăng giới thiệu món trà sữa mới của quán, giảm 20% tuần này, phong cách trẻ trung",
+            Group::Banner => "Vd: Ảnh bìa fanpage cho tiệm hoa, tông hồng pastel, khẩu hiệu “Gửi yêu thương mỗi ngày”",
+        },
         _ => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng",
     };
     let editor = text_editor(&a.ai_text)
@@ -92,7 +130,8 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
     }
     let picker = ai_picker(a);
     let busy = a.gm.selected && a.gm.busy;
-    let go = button(text(if busy { "Gamma đang tạo…" } else { "Tạo slide" }).size(14).font(SEMI)).padding([8, 18]).style(ink_pill);
+    let go_label = if busy { "Gamma đang tạo…".to_string() } else if a.gm.selected || a.format.is_slides() { "Tạo slide".into() } else { format!("Tạo {}", a.format.name.to_lowercase()) };
+    let go = button(text(go_label).size(14).font(SEMI)).padding([8, 18]).style(ink_pill);
     let go = if busy { go } else { go.on_press(Msg::AiGo) };
     let mut bar = row![].spacing(6).align_y(Alignment::Center);
     if !a.gm.selected {
@@ -172,7 +211,9 @@ fn slides(a: &App) -> Element<'_, Msg> {
     if let Some(e) = &a.error {
         col = col.push(container(text(e.clone()).size(14).color(RED)).padding(12).width(Length::Fill).style(panel(rgb(0xfef3f2), 10.0, Some(rgb(0xfecdca))))).push(Space::new().height(16));
     }
-    col = col.push(container(text("Bạn muốn trình bày về điều gì?").size(28).font(SEMI).color(INK)).center_x(Length::Fill)).push(Space::new().height(24));
+    let head = if a.gm.selected || a.format.is_slides() { "Bạn muốn trình bày về điều gì?".to_string() } else { format!("{} về điều gì?", a.format.name) };
+    col = col.push(container(text(head).size(28).font(SEMI).color(INK)).center_x(Length::Fill)).push(Space::new().height(20));
+    if !a.gm.selected { col = col.push(formats(a)).push(Space::new().height(16)) }
     col = col.push(ai_box(a));
     col = col.push(container(row![
         icon(ic::BOPEN, 18.0, ICO),
@@ -181,6 +222,8 @@ fn slides(a: &App) -> Element<'_, Msg> {
         button(text("chọn từ máy…").size(14).font(MEDIUM).color(BLUE)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::PickFolder),
         text("·").size(14).color(ICO),
         button(text("xem 20 slide mẫu").size(14).font(MEDIUM).color(BLUE)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::Mau(crate::mauctl::Mau::NewDeck)),
+        text("·").size(14).color(ICO),
+        button(text(format!("tạo {} trống", a.format.name.to_lowercase())).size(14).font(MEDIUM).color(BLUE)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::NewBlank(a.format.id)),
     ].spacing(6).align_y(Alignment::Center)).center_x(Length::Fill).padding([24, 16]));
     col = col.push(Space::new().height(16)).push(text("Bộ slide của tôi").size(14).font(SEMI).color(INK)).push(Space::new().height(10));
     if a.library.is_empty() {
@@ -197,7 +240,7 @@ fn slides(a: &App) -> Element<'_, Msg> {
     col = col.push(button(row![text(if a.spec_open { "▾" } else { "▸" }).size(12).color(ICO), text("Chuẩn gói slide").size(14).color(ICO)].spacing(6)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::SpecToggle));
     if a.spec_open {
         col = col.push(column![
-            text("Một thư mục (hoặc file .zip) có deck.json ở gốc. Mỗi slide là một file HTML 1920×1080:").size(14).color(MUTED),
+            text("Một thư mục (hoặc file .zip) có deck.json ở gốc. Mỗi slide là một file HTML, mặc định 1920×1080 (khổ khác: \"size\": [rộng, cao]):").size(14).color(MUTED),
             container(text(SPEC).size(13).font(iced::Font::MONOSPACE).color(INK)).padding(12).width(Length::Fill).style(panel(rgb(0xf6f7f8), 10.0, Some(LINE))),
             text("Có thể viết ghi chú ngay trong slide bằng <aside class=\"notes\">…</aside>. Phần này không hiện trên màn chiếu. Gói kiểu assets/config.js (window.SLIDES) cũng mở được.").size(14).color(MUTED),
             text("Để hiệu ứng chạy đúng lúc slide xuất hiện, slide có thể gửi parent.postMessage({deck:'ready'},'*') khi đã tải xong và lắng nghe {deck:'play'} để bắt đầu hiệu ứng.").size(14).color(MUTED),
