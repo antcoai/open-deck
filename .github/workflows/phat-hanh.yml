@@ -21,7 +21,7 @@ jobs:
           - { os: macos-latest, name: mac-arm64, target: aarch64-apple-darwin }
           - { os: macos-latest, name: mac-x64, target: x86_64-apple-darwin }
           - { os: windows-latest, name: win-x64, target: x86_64-pc-windows-msvc }
-          - { os: ubuntu-24.04, name: linux-x64, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04, name: linux-x64, target: x86_64-unknown-linux-gnu }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     defaults:
@@ -35,7 +35,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { key: '${{ matrix.target }}' }
       - uses: taiki-e/install-action@v2
-        with: { tool: wasm-bindgen@0.2.130 }
+        with: { tool: 'wasm-bindgen-cli@0.2.130,cargo-deb' }
       - name: Thư viện hệ thống (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -91,7 +91,8 @@ jobs:
           | Windows 10/11 | OpenDeck-win-x64.zip (giải nén, mở OpenDeck.exe) |
           | Mac chip M1 trở lên | OpenDeck-mac-arm64.dmg |
           | Mac chip Intel | OpenDeck-mac-x64.dmg |
-          | Linux | OpenDeck-linux-x64.tar.gz |
+          | Linux (Ubuntu, Debian) | opendeck_*.deb |
+          | Linux khác | OpenDeck-linux-x64.tar.gz |
 
           App chưa có chữ ký số nên lần đầu mở máy sẽ cảnh báo.
           - Mac: chuột phải vào OpenDeck → Mở → Mở. Nếu báo "bị hỏng", chạy trong Terminal: \`xattr -cr /Applications/OpenDeck.app\`

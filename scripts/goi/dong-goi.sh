@@ -5,6 +5,8 @@
 # Kèm ffmpeg tĩnh (xuất video/GIF) đặt cạnh file chạy, app tự tìm ở đó.
 set -euo pipefail
 NAME=$1 TARGET=$2 VER=${3#v}
+# chưa gắn tag (đẩy nhánh): dùng số tạm để .deb và Info.plist hợp lệ
+[[ $VER =~ ^[0-9]+\.[0-9] ]] || VER=0.1.0
 cd "$(dirname "$0")/../.."
 BIN=target/$TARGET/release/opendeck
 OUT=dist; rm -rf "$OUT"; mkdir -p "$OUT"
@@ -47,6 +49,10 @@ linux-*)
   cp crates/app/assets/opendeck.png crates/app/assets/opendeck.desktop "$D/"
   tar -C "$OUT" -czf "$OUT/OpenDeck-$NAME.tar.gz" OpenDeck
   rm -rf "$D"
+  # gói .deb cho Ubuntu/Debian (cargo-deb, khai báo ở crates/app/Cargo.toml)
+  if command -v cargo-deb >/dev/null; then
+    cargo deb -p opendeck --no-build --target "$TARGET" --deb-version "$VER" -o "$OUT/"
+  fi
   ;;
 esac
 ls -l "$OUT"
