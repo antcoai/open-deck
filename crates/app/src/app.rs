@@ -26,7 +26,7 @@ pub enum Page { Start, Slides, Videos, Cloud, Deck, Edit, Data }
 
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView }
+pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format }
 
 /// Popup trên thanh của màn người trình bày.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,7 +66,7 @@ pub struct ExportPanel {
 #[derive(Clone, PartialEq)]
 pub enum XState { Running, Failed, Done(PathBuf) }
 
-pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML", export::Kind::Images => "ảnh PNG" } }
+pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf => "PDF", export::Kind::Pptx => "PowerPoint", export::Kind::Html => "file HTML", export::Kind::Images => "ảnh PNG", export::Kind::PdfPrint => "PDF in ấn", export::Kind::Mp4 => "video MP4", export::Kind::Gif => "ảnh động GIF" } }
 
 /// Hướng dẫn cho người mới.
 /// Thao tác cửa sổ từ header tự vẽ.
@@ -222,6 +222,8 @@ pub enum Msg {
     FormatMenu(bool),
     /// tạo bộ trống theo khổ (trang khởi đầu, không qua AI)
     NewBlank(&'static str),
+    /// đổi khổ bộ đang mở (nhờ trợ lý AI dàn lại từng trang)
+    ChangeFormat(&'static str),
     AiGo,
     VideoOpen(PathBuf),
     VideoReveal(PathBuf),
@@ -1199,6 +1201,14 @@ impl App {
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
             Msg::Format(id) => { if let Some(f) = deck::format::find(id) { self.format = f } self.format_open = false; self.ai.home_err = None; Task::none() }
             Msg::FormatMenu(on) => { self.format_open = on; Task::none() }
+            Msg::ChangeFormat(id) => {
+                self.menu = None;
+                let Some(f) = deck::format::find(id) else { return Task::none() };
+                if self.deck.as_ref().and_then(|d| d.format()).map(|x| x.id) == Some(f.id) { self.toast(format!("Bộ này đã là khổ {}", f.name)); return Task::none() }
+                self.ed.right = RightTab::Ai;
+                let t = format!("Đổi cả bộ này sang khổ {} ({}×{}px): đổi khổ rồi dàn lại bố cục từng trang cho hợp khổ mới, giữ nguyên nội dung và màu. Nội dung quá dài cho khổ mới thì rút gọn hoặc tách thêm trang.", f.name, f.w, f.h);
+                self.ai_send(t, false)
+            }
             Msg::NewBlank(id) => {
                 let Some(f) = deck::format::find(id) else { return Task::none() };
                 match ai::prompt::new_deck_dir_in(&self.dirs.decks, f.name, f) {

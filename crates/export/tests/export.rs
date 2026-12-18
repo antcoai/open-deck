@@ -162,6 +162,24 @@ fn pdf_structure() {
 }
 
 #[test]
+fn pdf_in_an_dung_co_that_co_le_xen() {
+    let d = tmp("pdfprint");
+    let pages = vec![fake_shot("Poster")];
+    let b = pdf_print(&pages, (1754, 2480), (297.0, 420.0), "Poster");
+    let doc = lopdf::Document::load_mem(&b).unwrap();
+    let pg = doc.get_object(doc.get_pages()[&1]).unwrap().as_dict().unwrap().clone();
+    let r = |k: &[u8]| pg.get(k).unwrap().as_array().unwrap().iter().map(|x| x.as_float().unwrap() as f64).collect::<Vec<f64>>();
+    let mm = |pt: f64| pt * 25.4 / 72.0;
+    let (t, bl, m) = (r(b"TrimBox"), r(b"BleedBox"), r(b"MediaBox"));
+    assert!((mm(t[2] - t[0]) - 297.0).abs() < 0.01 && (mm(t[3] - t[1]) - 420.0).abs() < 0.01, "{t:?}");
+    assert!((mm(t[0] - bl[0]) - 3.0).abs() < 0.01, "lề xén 3 mm: {bl:?}");
+    assert!((mm(m[2]) - (297.0 + 20.0)).abs() < 0.01, "giấy = xén + 2×(3+7) mm: {m:?}");
+    let text = check_pdf(&b, 1, &d);
+    assert!(text.contains("Poster"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
 fn pptx_structure() {
     let d = tmp("pptx");
     let dk = mini_deck(&d.join("deck"));
@@ -272,6 +290,10 @@ fn names() {
     assert_eq!(file_name(&dk, Kind::Images), "bo-slide.png");
     assert_eq!(export::image_scale((1080, 1920)), 2.0);
     assert!((export::image_scale((900, 2400)) - 4096.0 / 2400.0).abs() < 1e-9);
+    // băng rôn 0,8×5 m (3750×600): ~50 ppi ở cỡ thật = 9843 px
+    let s = export::scale_for((3750, 600), Some((5000.0, 800.0)));
+    assert!((3750.0 * s - 5000.0 / 25.4 * 50.0).abs() < 1.0, "{s}");
+    assert_eq!(export::scale_for((1754, 2480), Some((297.0, 420.0))), export::image_scale((1754, 2480)));
     assert_eq!(default_zip_path(Path::new("/a/b/demo"), None), PathBuf::from("/a/b/demo.zip"));
     assert_eq!(default_zip_path(Path::new("/c/x"), Some(Path::new("/a/Bai.ZIP"))), PathBuf::from("/a/Bai-da-sua.zip"));
     assert_eq!(default_zip_path(Path::new("/c/x"), Some(Path::new("/a/b.hpdeck"))), PathBuf::from("/a/b-da-sua.zip"));
@@ -451,4 +473,37 @@ fn section_id_khi_mat_data_id() {
     // tên file có dấu, data-id chữ hoa: cùng quy tắc với máy chủ (chữ thường không dấu, số, gạch ngang)
     assert_eq!(export::section_id("slides/02-giới-thiệu.html", ""), "gioi-thieu");
     assert_eq!(export::section_id("x.html", "<body data-id=\"GioiThieu\">"), "gioithieu");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "cần Chrome và ffmpeg"]
+async fn video_va_gif_tu_chrome() {
+    let d = tmp("motion");
+    let mut dk = mini_deck(&d.join("deck"));
+    // hiệu ứng CSS 1 giây để có chuyển động thật
+    std::fs::write(d.join("deck/slides/b.html"), "<!doctype html><style>@keyframes m{from{transform:translateX(0)}to{transform:translateX(500px)}}div{width:100px;height:100px;background:#e33;animation:m 1s linear both}</style><body style='margin:0;background:#fff'><div></div></body>").unwrap();
+    dk.slides.remove(0);
+    let cap = chrome(&d).await;
+    for k in [Kind::Mp4, Kind::Gif] {
+        let out = d.join(file_name(&dk, k));
+        export_deck(k, &dk, &out, Some(&cap), &Cancel::new(), &no_progress()).await.unwrap();
+        let b = std::fs::read(&out).unwrap();
+        assert!(b.len() > 1000, "{k:?} quá nhỏ");
+        if k == Kind::Gif { assert!(b.starts_with(b"GIF89a")) } else { assert_eq!(&b[4..8], b"ftyp") }
+        assert!(!PathBuf::from(format!("{}.dang-xuat.khung", out.display())).exists());
+    }
+    // khung hình đầu và giữa khác nhau (có chuyển động), đúng số khung theo thời lượng tự tính (1 + 1,5 giây → 2,5 giây)
+    let f = cap.record_frames(&dk, 0, 10, 400, None, &Cancel::new(), &|_, _| {}).await.unwrap();
+    assert_eq!(f.len(), 25);
+    assert_ne!(f[0], f[5]);
+    assert_eq!(f[20], f[24]);
+    // số tự nhảy chạy theo đồng hồ ảo: giữa chừng khác 0 và khác số cuối, cuối cùng đúng số cuối
+    std::fs::write(d.join("deck/slides/b.html"), "<!doctype html><body style='margin:0;background:#fff;font:120px sans-serif'><span id=n>0</span><script>let run=0;function start(){const me=++run;let t0;document.getElementById('n').textContent=0;const tick=t=>{if(me!==run)return;t0??=t;const p=Math.min(1,(t-t0)/2000);document.getElementById('n').textContent=Math.round(p*100);if(p<1)requestAnimationFrame(tick)};setTimeout(()=>requestAnimationFrame(tick),300)}window.replay=start;start()</script></body>").unwrap();
+    let f = cap.record_frames(&dk, 0, 10, 400, Some(3.0), &Cancel::new(), &|_, _| {}).await.unwrap();
+    assert_eq!(f[0], f[2], "chưa tới 300 ms: vẫn là 0");
+    assert_ne!(f[10], f[2]);
+    assert_ne!(f[10], f[29]);
+    assert_eq!(f[26], f[29], "sau 2,3 giây đã đứng ở số cuối");
+    cap.close().await;
+    let _ = std::fs::remove_dir_all(d);
 }

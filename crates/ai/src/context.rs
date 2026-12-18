@@ -131,7 +131,7 @@ pub fn plain(h: &str) -> String {
 // ───── nhật ký hành động ─────
 
 /// Công cụ làm đổi bộ slide. Lượt giao việc mà không có cái nào chạy thành công = "chỉ nói không làm".
-pub const MUTATING: &[&str] = &["write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_theme", "create_deck", "use_image"];
+pub const MUTATING: &[&str] = &["write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_format", "set_theme", "create_deck", "use_image"];
 
 fn head_of(html: &str) -> String {
     static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)class="[^"]*\b(?:h1|h2|head)\b[^"]*"[^>]*>([\s\S]*?)</(?:h\d|div|p|span)"#).unwrap());
@@ -217,6 +217,7 @@ pub fn action_summary(name: &str, input: &Value) -> (Vec<i64>, String) {
                 (vec![], format!("đổi màu cả bộ: {}", e.join(", ")))
             }
             "create_deck" => (vec![], format!("tạo bộ slide mới “{}”", clipv(g("title"), 60))),
+            "set_format" => (vec![], format!("đổi khổ cả bộ sang {}", g("format").and_then(Value::as_str).and_then(deck::format::find).map(|f| f.name).unwrap_or("khổ khác"))),
             "use_image" => (vec![], format!("đưa ảnh đính kèm {} vào bộ slide", js(g("id")))),
             "update_brief" => {
                 let mut l: Vec<String> = ["goal", "audience", "tone", "style"].iter().filter(|k| truthy(g(k))).map(|k| js(g(k))).collect();

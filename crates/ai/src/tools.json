@@ -17,7 +17,7 @@
    "properties": {
     "mau": {
      "type": "string",
-     "description": "id slide mẫu dựng sẵn (vd: bieu-do-cot), bỏ trống để đọc chuẩn"
+     "description": "id slide mẫu dựng sẵn (vd: bieu-do-cot), id trang mẫu của khổ đang làm, hoặc hoạ tiết \"hoa-tiet:tên\" (vd hoa-tiet:trong-dong) để lấy mã SVG; bỏ trống để đọc chuẩn"
     }
    },
    "required": [],
@@ -332,9 +332,13 @@
       "yt-thumb",
       "web-banner",
       "ad-wide",
+      "bang-ron",
+      "bang-ron-tay",
+      "phuon-doc",
+      "phong-hoi-truong",
       "web-page"
      ],
-     "description": "khổ: slide-16-9 = Bài trình chiếu, a4-doc = Tài liệu A4, brochure-3 = Tờ gấp 3, poster-a3 = Poster, flyer-a5 = Tờ rơi A5, standee = Standee, certificate = Giấy khen, name-card = Danh thiếp, post-square = Bài đăng vuông, post-portrait = Bài đăng dọc 4:5, story = Story / Reels, fb-cover = Ảnh bìa Facebook, yt-thumb = Thumbnail YouTube, web-banner = Banner web, ad-wide = Quảng cáo ngang, web-page = Trang web (cuộn dọc, co giãn, gửi qua link). Bỏ trống = bài trình chiếu 16:9."
+     "description": "khổ: slide-16-9 = Bài trình chiếu, a4-doc = Tài liệu A4, brochure-3 = Tờ gấp 3, poster-a3 = Poster, flyer-a5 = Tờ rơi A5, standee = Standee, certificate = Giấy khen, name-card = Danh thiếp, post-square = Bài đăng vuông, post-portrait = Bài đăng dọc 4:5, story = Story / Reels, fb-cover = Ảnh bìa Facebook, yt-thumb = Thumbnail YouTube, web-banner = Banner web, ad-wide = Quảng cáo ngang, bang-ron = Băng rôn ngang 1×5 m, bang-ron-tay = Băng rôn cổ vũ 0,6×2,5 m, phuon-doc = Phướn dọc 0,8×2 m, phong-hoi-truong = Phông hội trường 5×3 m, web-page = Trang web (cuộn dọc, co giãn, gửi qua link). Bỏ trống = bài trình chiếu 16:9."
     }
    },
    "required": [
@@ -718,6 +722,44 @@
     }
    },
    "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_format",
+  "description": "Đổi khổ CẢ BỘ đang mở (vd bài trình chiếu → bài đăng vuông, poster → tờ rơi A5). Chỉ đổi khung; sau đó phải viết lại từng trang cho hợp khổ mới. Người dùng muốn giữ bản cũ thì create_deck với khổ mới rồi chép nội dung sang.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "type": "string",
+     "enum": [
+      "slide-16-9",
+      "a4-doc",
+      "brochure-3",
+      "poster-a3",
+      "flyer-a5",
+      "standee",
+      "certificate",
+      "name-card",
+      "post-square",
+      "post-portrait",
+      "story",
+      "fb-cover",
+      "yt-thumb",
+      "web-banner",
+      "ad-wide",
+      "bang-ron",
+      "bang-ron-tay",
+      "phuon-doc",
+      "phong-hoi-truong"
+     ],
+     "description": "mã khổ mới"
+    }
+   },
+   "required": [
+    "format"
+   ],
    "additionalProperties": false
   }
  }

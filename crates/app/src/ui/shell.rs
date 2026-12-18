@@ -180,9 +180,15 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             let slides = a.deck.as_ref().is_none_or(|d| d.is_slides());
             let mut c = column![];
             if !slides { c = c.push(png()) }
-            c = c.push(item(None, "PDF", Some(if slides { "In, gửi đi" } else { "In ấn, đúng khổ" }), Msg::Export(export::Kind::Pdf)))
+            if a.deck.as_ref().and_then(|d| d.format()).is_some_and(|f| f.mm.is_some()) {
+                c = c.push(item(None, "PDF in ấn", Some("Đúng cỡ thật, lề xén 3 mm, dấu cắt"), Msg::Export(export::Kind::PdfPrint)));
+            }
+            c = c.push(item(None, "PDF", Some(if slides { "In, gửi đi" } else if a.deck.as_ref().and_then(|d| d.format()).is_some_and(|f| f.mm.is_some()) { "Xem, gửi đi (in thì chọn PDF in ấn)" } else { "Gửi đi, đúng khổ" }), Msg::Export(export::Kind::Pdf)))
                 .push(item(None, "PowerPoint", Some(".pptx, sửa được chữ"), Msg::Export(export::Kind::Pptx)));
             if slides { c = c.push(png()) }
+            // ảnh động/video ngắn: hợp với bài đăng, story, banner (có hiệu ứng chuyển động)
+            c = c.push(item(None, "Video MP4", Some(if slides { "Hiệu ứng từng slide, không lời" } else { "Story, Reels, bài đăng động" }), Msg::Export(export::Kind::Mp4)))
+                .push(item(None, "Ảnh động GIF", Some("Lặp mãi, gửi qua chat"), Msg::Export(export::Kind::Gif)));
             (395.0, c.push(item(None, "Một file HTML", Some("Mở bằng trình duyệt"), Msg::Export(export::Kind::Html))))
         }
         Menu::Add => {
@@ -196,6 +202,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         Menu::Ai => return ai_menu(a),
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
+            item(None, "Đổi khổ…", Some("Trợ lý AI dàn lại từng trang"), Msg::Menu(Some(Menu::Format))),
             sep(),
             item(Some(ic::MHOME), "Về màn chính", None, Msg::Page(Page::Deck)),
         ]),
@@ -203,6 +210,15 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(Some(ic::BUNDO), "Hoàn tác", Some("Ctrl Z"), Msg::EditCmd("undo", serde_json::Value::Null)),
             item(Some(ic::BREDO), "Làm lại", Some("Ctrl Shift Z"), Msg::EditCmd("redo", serde_json::Value::Null)),
         ]),
+        Menu::Format => {
+            let cur = a.deck.as_ref().and_then(|d| d.format()).map(|f| f.id);
+            let mut c = column![container(text("Đổi cả bộ sang khổ").size(12).font(SEMI).color(MUTED2)).padding([6, 10])];
+            for f in deck::format::FORMATS {
+                let sub = if cur == Some(f.id) { "đang dùng" } else { f.note };
+                c = c.push(item(None, f.name, Some(sub), Msg::ChangeFormat(f.id)));
+            }
+            (190.0, c)
+        }
         Menu::EView => (285.0, column![
             item(Some(ic::BPREVIEW), "Xem hiệu ứng", Some("P"), Msg::EditCmd("preview", serde_json::Value::Null)),
             item(Some(ic::BSIDE), "Ẩn/hiện cột slide", None, Msg::ToggleSide),

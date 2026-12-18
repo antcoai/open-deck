@@ -206,7 +206,7 @@ fn cong_cu_giong_het_ban_js() {
         ["get_deck", "get_standard", "read_slide", "write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_theme", "create_deck", "view_slides", "check_deck", "read_attachment", "view_attachment", "update_brief", "search_history", "read_turn", "use_image"]
     );
     // công cụ clone chỉ có ở bản Rust
-    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources"]);
+    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources", "set_format"]);
     assert_eq!(TOOLS[2].input_schema, json!({ "type": "object", "properties": { "slide": { "type": "integer", "description": "số slide, từ 1" } }, "required": ["slide"], "additionalProperties": false }));
 }
 
@@ -409,8 +409,9 @@ async fn banner_khong_them_trang_mac_dinh() {
     assert!(c.call("add_slides", json!({ "slides": [{ "name": "c", "title": "C", "html": page("C", "") }] })).await.is_err());
     // bộ slide và bài đăng nhiều ảnh vẫn thêm được
     let p = setup_format("post-square");
-    p.call("add_slides", json!({ "after": 2, "slides": [{ "name": "c", "title": "C", "html": page("C", "") }] })).await.unwrap();
-    assert_eq!(p.deck().slides.len(), 3);
+    let n = p.deck().slides.len();
+    p.call("add_slides", json!({ "after": n, "slides": [{ "name": "c", "title": "C", "html": page("C", "") }] })).await.unwrap();
+    assert_eq!(p.deck().slides.len(), n + 1);
 }
 
 #[tokio::test]
@@ -425,4 +426,72 @@ async fn trang_web_viet_muc_khong_can_stage() {
     // mục trang web vẫn phải nạp web.css
     let e = x.call("write_slide", json!({ "slide": 3, "html": muc.replace("../assets/web.css", "x.css") })).await.unwrap_err();
     assert!(e.contains("web.css"), "{e}");
+}
+
+#[tokio::test]
+async fn doi_kho_ca_bo_roi_hoan_tac() {
+    let x = setup();
+    let before = x.snap();
+    // bộ khuôn đời cũ: deck.js cố định 1920×1080
+    let css = x.dir.join("assets/deck.css");
+    let c = std::fs::read_to_string(&css).unwrap().replace(".stage{width:var(--sw,1920px);height:var(--sh,1080px);", ".stage{width:1920px;height:1080px;");
+    std::fs::write(&css, c).unwrap();
+    std::fs::write(x.dir.join("assets/deck.js"), "/* cũ */").unwrap();
+    let before_old = x.snap();
+    let t = x.call("set_format", json!({ "format": "post-square" })).await.unwrap();
+    assert!(t.contains("1080×1080"), "{t}");
+    let d = deck::load(&x.dir).unwrap();
+    assert_eq!((d.size, d.format().unwrap().id), ((1080, 1080), "post-square"));
+    assert!(std::fs::read_to_string(x.dir.join("assets/deck.js")).unwrap().contains("DECK.size"));
+    assert!(std::fs::read_to_string(&css).unwrap().contains("var(--sw,1920px)"));
+    assert_eq!(x.deck().title, "Tên bài trình bày");
+    assert!(x.call("set_format", json!({ "format": "khong-co" })).await.is_err());
+    let files = x.turn().lock().unwrap().undo().unwrap();
+    assert!(!files.is_empty());
+    assert_eq!(x.snap(), before_old);
+    drop(before);
+}
+
+#[tokio::test]
+async fn ky_nang_rieng_theo_kho() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = ai::prompt::new_deck_dir_in(tmp.path(), "Story", deck::format::find("story").unwrap()).unwrap();
+    let ops = Arc::new(FileDeck::new());
+    ops.open_dir(&dir).unwrap();
+    let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
+    let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() }, _tmp: tmp, dir, env, ops };
+    let sk = x.call("get_standard", json!({})).await.unwrap();
+    assert!(sk.starts_with("# Kỹ năng: Story / Reels"), "{}", &sk[..80]);
+    assert!(sk.contains("35%") && sk.contains("`so-lieu`"));
+    // mẫu của loại ấn phẩm, đã đổi ra số thật của story
+    let h = x.call("get_standard", json!({ "mau": "so-lieu" })).await.unwrap();
+    assert!(h.contains("top:15%;bottom:36%"), "{h}");
+    // vẫn lấy được slide mẫu trình chiếu theo id
+    assert!(x.call("get_standard", json!({ "mau": "bon-chi-so" })).await.is_ok());
+    assert!(x.call("get_deck", json!({})).await.unwrap().contains("Story / Reels"));
+}
+
+#[tokio::test]
+async fn mau_bang_ron_qua_bo_kiem() {
+    // mọi trang mẫu băng rôn, phướn, phông qua được bộ kiểm khi trợ lý thêm vào bộ
+    for f in deck::format::FORMATS.iter().filter(|f| f.layout == deck::format::Layout::Bangron) {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = ai::prompt::new_deck_dir_in(tmp.path(), f.name, f).unwrap();
+        assert!(dir.join("assets/fonts/rc-1.woff2").is_file());
+        let ops = Arc::new(FileDeck::new());
+        ops.open_dir(&dir).unwrap();
+        let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
+        let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() }, _tmp: tmp, dir, env, ops };
+        let sk = x.call("get_standard", json!({})).await.unwrap();
+        assert!(sk.starts_with("# Kỹ năng: ") && sk.contains("Luật Quảng cáo"), "{}", f.id);
+        assert!(sk.contains("`hoa-tiet:trong-dong`"));
+        let svg = x.call("get_standard", json!({ "mau": "hoa-tiet:canh-mai" })).await.unwrap();
+        assert!(svg.starts_with("<svg") && svg.ends_with("</svg>"));
+        for m in ai::khuon::variants(f) {
+            let html = x.call("get_standard", json!({ "mau": m.id })).await.unwrap();
+            assert!(html.contains("data-fit=") && !html.contains("{{"), "{} {}", f.id, m.id);
+            let r = x.call("add_slides", json!({ "after": 0, "slides": [{ "name": m.id, "title": m.title, "html": html }] })).await;
+            assert!(r.is_ok(), "{} {}: {r:?}", f.id, m.id);
+        }
+    }
 }

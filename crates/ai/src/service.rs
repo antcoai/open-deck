@@ -196,6 +196,7 @@ pub fn label(name: &str, i: &Value) -> String {
         "set_slides_info" => "Viết ghi chú, tiêu đề".into(),
         "set_deck_info" => "Đặt thông tin bài".into(),
         "set_theme" => "Đổi màu cả bộ".into(),
+        "set_format" => format!("Đổi khổ sang {}", i.get("format").and_then(Value::as_str).and_then(deck::format::find).map(|f| f.name).unwrap_or("khổ khác")),
         "create_deck" => format!("Tạo bộ slide {}", if crate::util::truthy(i.get("title")) { format!("“{}”", g("title")) } else { "mới".into() }),
         "view_slides" => format!("Xem lại slide {}", nums("slides")),
         "check_deck" => "Kiểm lỗi cả bộ".into(),

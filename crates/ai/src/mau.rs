@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 include!(concat!(env!("OUT_DIR"), "/mau.rs"));
 
 /// Dấu nhận ra deck.css của khuôn chuẩn (đã có đủ class mà slide mẫu dùng).
-const MARK: &str = "DESIGN SYSTEM dùng chung cho mọi slide";
+pub(crate) const MARK: &str = "DESIGN SYSTEM dùng chung cho mọi slide";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Mau {
@@ -50,7 +50,7 @@ fn template(rel: &str) -> Option<&'static [u8]> {
 fn install_assets(dir: &Path) -> std::io::Result<()> {
     for (rel, bytes) in crate::prompt::TEMPLATE {
         let Some(r) = rel.strip_prefix("assets/") else { continue };
-        if r == "config.js" { continue }
+        if r == "config.js" || r.starts_with("fonts/ns-") { continue }
         let p = dir.join(r);
         if p.exists() { continue }
         std::fs::create_dir_all(p.parent().unwrap())?;
