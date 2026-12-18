@@ -53,6 +53,14 @@ pub fn new_deck_dir(parent: &Path, name: &str) -> std::io::Result<PathBuf> {
 /// khổ không phải trình chiếu thì thay 5 slide mẫu bằng các trang khởi đầu của khổ đó.
 pub fn new_deck_dir_in(parent: &Path, name: &str, f: &deck::format::Format) -> std::io::Result<PathBuf> {
     let dir = new_dir(parent, name)?;
+    // phông có chân Noto Serif (~1 MB) chỉ giữ cho văn bản, giấy khen
+    if !matches!(f.layout, deck::format::Layout::Document | deck::format::Layout::Certificate) {
+        for e in std::fs::read_dir(dir.join("assets/fonts"))?.flatten() {
+            if e.file_name().to_string_lossy().starts_with("ns-") {
+                std::fs::remove_file(e.path())?;
+            }
+        }
+    }
     let cfg_path = dir.join("assets/config.js");
     let cfg = std::fs::read_to_string(&cfg_path)?;
     if f.id == deck::format::default().id {
@@ -118,6 +126,9 @@ mod tests {
         // trình chiếu vẫn là khuôn 5 slide, không ghi khổ
         let s169 = new_deck_dir_in(d.path(), "Trình chiếu", deck::format::default()).unwrap();
         assert_eq!(deck::load(&s169).unwrap().slides.len(), 5);
+        assert!(!s169.join("assets/fonts/ns-1.woff2").exists());
+        let gk = new_deck_dir_in(d.path(), "Giấy khen", deck::format::find("certificate").unwrap()).unwrap();
+        assert!(gk.join("assets/fonts/ns-1.woff2").exists());
         assert_eq!(a, d.path().join("bo-thu"));
         assert_eq!(b, d.path().join("bo-thu-2"));
         assert_eq!(c, d.path().join("bo-slide"));

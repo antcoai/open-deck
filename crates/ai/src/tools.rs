@@ -581,6 +581,16 @@ impl Tools {
                         self.ops.write_file(&js, &String::from_utf8_lossy(b), touch)?;
                     }
                 }
+                // văn bản, giấy khen cần phông có chân Noto Serif
+                if matches!(f.layout, deck::format::Layout::Document | deck::format::Layout::Certificate) {
+                    for (p, b) in crate::prompt::TEMPLATE.iter().filter(|(p, _)| p.starts_with("assets/fonts/ns-")) {
+                        let to = d.root.join(p);
+                        if !to.exists() {
+                            touch(&to);
+                            std::fs::write(&to, b).map_err(|e| e.to_string())?;
+                        }
+                    }
+                }
                 let c = std::fs::read_to_string(&css).unwrap_or_default();
                 if c.contains(".stage{width:1920px;height:1080px;") {
                     self.ops.write_file(&css, &c.replacen(".stage{width:1920px;height:1080px;", ".stage{width:var(--sw,1920px);height:var(--sh,1080px);", 1), touch)?;

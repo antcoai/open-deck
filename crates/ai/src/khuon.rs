@@ -171,7 +171,7 @@ const DOC: &[Mau] = &[
   <div class="yr" data-cfg="date">Tháng 12/2026</div>
 "#, true),
     m("bia-hanh-chinh", "Bìa văn bản hành chính", "báo cáo, kế hoạch, đề án của cơ quan nhà nước (theo Nghị định 30/2020)", "", r#"
-  .stage{background:#fff;font-family:'Noto Serif','Times New Roman',Georgia,serif;color:#000}
+  .stage{background:#fff;font-family:'Noto Serif',Georgia,serif;color:#000}
   .cq{position:absolute;left:177px;top:118px;width:440px;text-align:center;font-size:27px;line-height:1.35}
   .cq b{display:block}
   .cq i{display:block;width:120px;height:2px;background:#000;margin:10px auto 0}
@@ -546,7 +546,7 @@ const CARD: &[Mau] = &[
 // ───── giấy khen, giấy chứng nhận A4 ngang (theo Nghị định 98/2023, kynang/giay-khen.md) ─────
 
 const CERT_CSS: &str = r#"
-  .stage{background:#fff;font-family:'Noto Serif','Times New Roman',Georgia,serif;color:#000}
+  .stage{background:#fff;font-family:'Noto Serif',Georgia,serif;color:#000}
   .f1{position:absolute;inset:40px;border:14px solid #b8862b}
   .f2{position:absolute;inset:70px;border:3px solid #b8862b}
   .logo{position:absolute;left:802px;top:110px;width:150px;height:150px;border-radius:50%;border:3px solid #c8102e;display:grid;place-items:center;color:#c8102e;font-size:20px;font-family:var(--font)}

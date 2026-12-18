@@ -50,7 +50,7 @@ fn template(rel: &str) -> Option<&'static [u8]> {
 fn install_assets(dir: &Path) -> std::io::Result<()> {
     for (rel, bytes) in crate::prompt::TEMPLATE {
         let Some(r) = rel.strip_prefix("assets/") else { continue };
-        if r == "config.js" { continue }
+        if r == "config.js" || r.starts_with("fonts/ns-") { continue }
         let p = dir.join(r);
         if p.exists() { continue }
         std::fs::create_dir_all(p.parent().unwrap())?;
