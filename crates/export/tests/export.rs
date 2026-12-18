@@ -440,6 +440,13 @@ async fn video_va_gif_tu_chrome() {
     assert_eq!(f.len(), 25);
     assert_ne!(f[0], f[5]);
     assert_eq!(f[20], f[24]);
+    // số tự nhảy chạy theo đồng hồ ảo: giữa chừng khác 0 và khác số cuối, cuối cùng đúng số cuối
+    std::fs::write(d.join("deck/slides/b.html"), "<!doctype html><body style='margin:0;background:#fff;font:120px sans-serif'><span id=n>0</span><script>let run=0;function start(){const me=++run;let t0;document.getElementById('n').textContent=0;const tick=t=>{if(me!==run)return;t0??=t;const p=Math.min(1,(t-t0)/2000);document.getElementById('n').textContent=Math.round(p*100);if(p<1)requestAnimationFrame(tick)};setTimeout(()=>requestAnimationFrame(tick),300)}window.replay=start;start()</script></body>").unwrap();
+    let f = cap.record_frames(&dk, 0, 10, 400, Some(3.0), &Cancel::new(), &|_, _| {}).await.unwrap();
+    assert_eq!(f[0], f[2], "chưa tới 300 ms: vẫn là 0");
+    assert_ne!(f[10], f[2]);
+    assert_ne!(f[10], f[29]);
+    assert_eq!(f[26], f[29], "sau 2,3 giây đã đứng ở số cuối");
     cap.close().await;
     let _ = std::fs::remove_dir_all(d);
 }

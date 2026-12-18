@@ -457,14 +457,39 @@ impl Drop for Capturer {
 /// Chuẩn bị ghi: đợi phông/ảnh, chạy lại hiệu ứng, dừng hết; `__odSeek(ms)` tua mọi hiệu ứng tới `ms`
 /// tính từ lúc bắt đầu. Trả về thời điểm kết thúc của hiệu ứng dài nhất (ms, bỏ qua hiệu ứng lặp mãi).
 const RECORD_JS: &str = r#"(async () => {
-  const sleep = ms => new Promise(r => setTimeout(r, ms));
-  const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const realST = window.setTimeout.bind(window), realRaf = window.requestAnimationFrame.bind(window);
+  const sleep = ms => new Promise(r => realST(r, ms));
+  const frame = () => new Promise(r => realRaf(() => realRaf(r)));
   await Promise.race([Promise.all([document.fonts.ready, ...[...document.images].map(i => i.decode().catch(() => {}))]), sleep(5000)]);
   await sleep(200);
+  // đồng hồ ảo: hẹn giờ, khung hình, performance.now/Date.now của trang chạy theo thời điểm đang tua
+  // (số tự nhảy, chữ tự gõ… khớp với hiệu ứng CSS dù chụp chậm)
+  let V = 0, seq = 0, timers = [], rafs = [];
+  const d0 = Date.now();
+  performance.now = () => V;
+  Date.now = () => d0 + V;
+  window.setTimeout = (fn, ms, ...a) => { const id = ++seq; timers.push({ id, at: V + Math.max(0, +ms || 0), fn: () => typeof fn === 'function' && fn(...a) }); return id; };
+  window.setInterval = (fn, ms, ...a) => { const id = ++seq, step = Math.max(4, +ms || 0); const t = { id, at: V + step, fn: () => { t.at = V + step; timers.push(t); fn(...a); } }; timers.push(t); return id; };
+  window.clearTimeout = window.clearInterval = id => { timers = timers.filter(t => t.id !== id); };
+  window.requestAnimationFrame = fn => { const id = ++seq; rafs.push({ id, fn }); return id; };
+  window.cancelAnimationFrame = id => { rafs = rafs.filter(r => r.id !== id); };
+  const run = () => {
+    for (let k = 0; k < 1000; k++) {
+      const due = timers.filter(t => t.at <= V).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      timers = timers.filter(t => t !== due);
+      try { due.fn(); } catch (e) {}
+    }
+    const r = rafs; rafs = [];
+    for (const x of r) { try { x.fn(V); } catch (e) {} }
+  };
+  const advance = to => { while (V < to) { V = Math.min(to, V + 1000 / 60); run(); } run(); };
   if (typeof window.replay === 'function') window.replay();
+  run();
   await frame();
   const list = document.getAnimations().map(a => { a.pause(); return [a, a.currentTime || 0]; });
   window.__odSeek = async ms => {
+    if (ms > V) advance(ms);
     for (const [a, base] of list) { try { a.currentTime = base + ms; } catch (e) {} }
     // hiệu ứng mới sinh ra sau đó (đổi lớp lúc chạy) cũng dừng ở cùng thời điểm
     for (const a of document.getAnimations()) if (!list.some(x => x[0] === a)) { a.pause(); list.push([a, (a.currentTime || 0) - ms]); }
@@ -472,6 +497,12 @@ const RECORD_JS: &str = r#"(async () => {
   };
   let end = 0;
   for (const [a] of list) { const t = a.effect && a.effect.getComputedTiming().endTime; if (Number.isFinite(t)) end = Math.max(end, t); }
+  // số tự nhảy: tính cả thời gian đếm (data-start/data-delay + data-dur)
+  for (const el of document.querySelectorAll('[data-count]')) {
+    const ds = el.dataset;
+    const delay = ds.start ? (+ds.start || 0) * 1000 : (+(ds.delay || 0)) * 90 + 350;
+    end = Math.max(end, delay + (ds.dur ? (+ds.dur || 0) * 1000 : 1600));
+  }
   await window.__odSeek(0);
   return end;
 })()"#;
