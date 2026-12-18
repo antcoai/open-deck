@@ -1719,9 +1719,33 @@ impl App {
         Task::batch(t)
     }
 
+    /// Kịch bản tự kiểm tra cho trang web: màn bộ (máy tính) → xem thử điện thoại → màn sửa → chia sẻ → thoát.
+    fn selftest_web(&mut self, n: u32) -> Task<Msg> {
+        let mark = |s: &str| { use std::io::Write; println!("MARK {s}"); let _ = std::io::stdout().flush(); };
+        match n {
+            300 => self.update(Msg::Select(1)),
+            520 => { mark(&format!("thumbs {}/{}", self.thumbs.iter().filter(|t| t.is_some()).count(), self.thumbs.len())); mark("webdeck"); Task::none() }
+            540 => self.update(Msg::WebPhone(true)),
+            680 => { mark(&format!("size {:?}", self.deck_size())); mark("webphone"); Task::none() }
+            700 => self.update(Msg::EditOpen),
+            840 => { mark(&format!("edit {} ready={}", self.page == Page::Edit, self.ed.ready)); mark("webedit"); Task::none() }
+            860 => self.update(Msg::WebPhone(false)),
+            1000 => { mark(&format!("edit2 ready={}", self.ed.ready)); mark("webedit2"); Task::none() }
+            1020 => Task::batch([self.update(Msg::Page(Page::Deck)), self.update(Msg::Share(crate::sharectl::Sh::Open))]),
+            1080 => { self.share.download = true; self.update(Msg::Share(crate::sharectl::Sh::Create)) }
+            1180 => { mark(&format!("shareurl {}", self.share.info.as_ref().map(|i| i.url.clone()).unwrap_or_default())); Task::none() }
+            1280 => self.update(Msg::Share(crate::sharectl::Sh::Refresh)),
+            1360 => { mark(&format!("sharekind {} sections={:?}", self.share.info.as_ref().map(|i| i.kind.clone()).unwrap_or_default(), self.share.info.as_ref().map(|i| i.stats.section_ms.clone()))); mark("webshare"); Task::none() }
+            1400 => { mark("done"); web::drop_all(); iced::exit() }
+            _ => Task::none(),
+        }
+    }
+
     /// OPENDECK_SELFTEST=<gói>: chạy kịch bản và in mốc "MARK <tên>" để script bên ngoài chụp màn hình.
     fn selftest_step(&mut self, n: u32) -> Task<Msg> {
         let mark = |s: &str| { use std::io::Write; println!("MARK {s}"); let _ = std::io::stdout().flush(); };
+        // gói là trang web: chạy kịch bản riêng sau khi mở
+        if n > 240 && self.deck.as_ref().is_some_and(|d| d.is_web()) { return self.selftest_web(n) }
         // mốc in ra trước, bước kế tiếp chạy sau ~40 nhịp để kịp chụp màn hình
         match n {
             // trang chủ chụp kèm hàng kiểu tạo, đang chọn "Clone trang web"

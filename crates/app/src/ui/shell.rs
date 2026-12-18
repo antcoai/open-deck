@@ -43,7 +43,8 @@ fn menu_btn<'a>(label: &'a str, m: Msg, on: bool) -> Element<'a, Msg> {
 
 /// Thanh trên ở màn sửa slide (editor.html .top).
 fn edit_header(a: &App) -> Element<'_, Msg> {
-    let title = a.deck.as_ref().map(|d| d.title.clone()).unwrap_or_default();
+    // trang web: thanh trên đã chật (thêm nút Máy tính/Điện thoại), bỏ tên bài ở giữa
+    let title = a.deck.as_ref().filter(|d| !d.is_web()).map(|d| d.title.clone()).unwrap_or_default();
     let left = row![
         text("OpenDeck").size(14).font(BOLD).color(INK), Space::new().width(10),
         icon_btn(ic::BSIDE, "Ẩn/hiện cột slide", Some(Msg::ToggleSide)),

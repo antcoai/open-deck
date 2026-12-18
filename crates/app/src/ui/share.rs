@@ -106,7 +106,7 @@ fn linked<'a>(a: &'a App, i: &'a remote::relay::ShareInfo) -> Element<'a, Msg> {
     let ttl_now = match i.expires_ms { None => Ttl::Never, Some(_) => s.ttl() };
     let perms = column![
         label("QUYỀN XEM"),
-        checkbox(i.download).label("Cho người xem tải bộ slide (file HTML, không kèm ghi chú)").on_toggle_maybe((!busy).then_some(|v| Msg::Share(Sh::Download(v)))).size(16).text_size(13.5),
+        checkbox(i.download).label(if i.kind == "web" { "Cho người xem tải trang web (một file HTML)" } else { "Cho người xem tải bộ slide (file HTML, không kèm ghi chú)" }).on_toggle_maybe((!busy).then_some(|v| Msg::Share(Sh::Download(v)))).size(16).text_size(13.5),
         row![text("Hạn dùng").size(13.5).color(INK).width(90), pick_list(Ttl::ALL, Some(ttl_now), |t| Msg::Share(Sh::Ttl(t))).text_size(13.5).padding([6, 10]),
             text(i.expires_ms.map(|e| format!("hết hạn {}", fmt_time(e))).unwrap_or_default()).size(12.5).color(MUTED)].spacing(8).align_y(Alignment::Center),
         row![text("Mật khẩu").size(13.5).color(INK).width(90),
