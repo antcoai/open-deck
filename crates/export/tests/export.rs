@@ -423,6 +423,8 @@ async fn web_html_co_du_muc() {
     let h = std::fs::read_to_string(&out).unwrap();
     assert!(h.contains(r#"name="viewport""#) && h.contains(r#"property="og:title" content="Trang thử""#));
     assert!(!h.contains("<nav>"), "trang web không có thanh chuyển slide");
+    // vh trong mục tính theo màn hình người xem (--ovh), không theo khung tự giãn → không cao mãi
+    assert!(h.contains("var(--ovh, 1vh)") && h.contains("deck: 'vh'"));
     let data_at = h.rfind("})({").unwrap() + 3;
     let json_end = h.rfind(")</script></body></html>").unwrap();
     let v: serde_json::Value = serde_json::from_str(&h[data_at..json_end]).unwrap();
