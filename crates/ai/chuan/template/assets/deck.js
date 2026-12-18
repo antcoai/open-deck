@@ -162,6 +162,8 @@
     if (n >= 0 && n < S.length) location.href = S[n].file;
   }
   addEventListener('keydown', e => {
+    // trang web (body.web): phím để cuộn trang, không chuyển mục
+    if (document.body && document.body.classList.contains('web')) return;
     if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) { e.preventDefault(); go(1); }
     else if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) { e.preventDefault(); go(-1); }
     else if (inFrame) parent.postMessage({ deck: 'key', key: e.key }, '*');

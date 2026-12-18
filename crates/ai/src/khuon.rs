@@ -54,8 +54,104 @@ pub fn pages(f: &Format) -> Vec<Page> {
             p("02-mat-sau.html", "Mặt sau", CARD_CSS, " dark", CARD_BACK),
         ],
         Layout::Certificate => vec![p("01-giay-khen.html", "Giấy khen", CERT_CSS, "", CERT)],
+        Layout::Web => WEB.iter().map(|(file, title, id, body)| Page { file, title, html: web_page(title, id, body) }).collect(),
     }
 }
+
+// ───── trang web: mỗi trang là một mục co giãn ─────
+
+/// `assets/web.css` của bộ trang web.
+pub const WEB_CSS: &str = include_str!("../chuan/web.css");
+
+fn web_page(title: &str, id: &str, body: &str) -> String {
+    format!(
+        "<!doctype html>\n<html lang=\"vi\">\n<head>\n<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">\n<title>{title}</title>\n<link rel=\"stylesheet\" href=\"../assets/web.css\">\n<script src=\"../assets/config.js\"></script><script src=\"../assets/deck.js\"></script>\n</head>\n<body class=\"web\" data-id=\"{id}\">\n{body}\n</body>\n</html>\n"
+    )
+}
+
+/// Mã mục từ tiêu đề: bỏ dấu, chữ thường, nối bằng gạch ngang ("Liên hệ" → "lien-he").
+pub fn slug_id(title: &str) -> String {
+    let s = crate::util::slug(title);
+    if s.is_empty() { "muc".into() } else { s }
+}
+
+/// Mã của một mục: `data-id` trên `<body>`, nếu thiếu thì lấy tên file bỏ số đầu
+/// (`slides/02-gioi-thieu.html` → `gioi-thieu`, `07.html` → `muc-07`).
+pub fn section_id(file: &str, html: &str) -> String {
+    static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?is)<body\b[^>]*\bdata-id\s*=\s*["']([a-z0-9][a-z0-9-]{0,63})["']"#).unwrap());
+    if let Some(c) = RE.captures(html) { return c[1].to_string() }
+    let stem = file.rsplit('/').next().unwrap_or(file);
+    let stem = stem.rsplit_once('.').map(|(a, _)| a).unwrap_or(stem);
+    let rest = stem.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start_matches(['-', '_']);
+    let id = crate::util::slug(rest);
+    if id.is_empty() { format!("muc-{}", crate::util::slug(stem)) } else { id }
+}
+
+/// (file, tiêu đề, mã mục, thân).
+const WEB: [(&str, &str, &str, &str); 5] = [
+    ("01-dau-trang.html", "Đầu trang", "dau-trang", WEB_HERO),
+    ("02-gioi-thieu.html", "Giới thiệu", "gioi-thieu", WEB_ABOUT),
+    ("03-tinh-nang.html", "Tính năng", "tinh-nang", WEB_FEATURES),
+    ("04-so-lieu.html", "Số liệu", "so-lieu", WEB_STATS),
+    ("05-lien-he.html", "Liên hệ", "lien-he", WEB_CONTACT),
+];
+
+const WEB_HERO: &str = r##"<header class="nav"><div class="wrap">
+  <a class="logo" href="#dau-trang" data-cfg="org">Tên đơn vị</a>
+  <input type="checkbox" id="menu" hidden><label for="menu" class="burger" aria-label="Mở menu">☰</label>
+  <nav><a href="#gioi-thieu">Giới thiệu</a><a href="#tinh-nang">Tính năng</a><a href="#so-lieu">Số liệu</a><a href="#lien-he" class="btn sm">Liên hệ</a></nav>
+</div></header>
+<section class="hero"><div class="wrap cols-2">
+  <div>
+    <p class="eyebrow">Giới thiệu ngắn</p>
+    <h1>Một câu nói rõ <em>bạn mang lại điều gì</em></h1>
+    <p class="lead">Hai dòng mô tả cho người lần đầu ghé trang: sản phẩm, dịch vụ hay sự kiện này là gì, dành cho ai.</p>
+    <p class="actions"><a class="btn" href="#lien-he">Liên hệ ngay</a><a class="btn ghost" href="#tinh-nang">Xem thêm</a></p>
+  </div>
+  <div class="art" aria-hidden="true"><div class="blob"></div><div class="card float"><b>4.9★</b><span>khách hàng hài lòng</span></div></div>
+</div></section>"##;
+
+const WEB_ABOUT: &str = r##"<section class="block"><div class="wrap cols-2 mid">
+  <div class="photo" role="img" aria-label="Ảnh minh hoạ"></div>
+  <div>
+    <p class="eyebrow">Về chúng tôi</p>
+    <h2>Câu chuyện ngắn về đơn vị của bạn</h2>
+    <p>Ba đến bốn câu: bạn là ai, bắt đầu từ đâu, điều gì làm bạn khác biệt. Viết như đang nói chuyện với khách hàng.</p>
+    <ul class="ticks"><li>Điểm mạnh thứ nhất</li><li>Điểm mạnh thứ hai</li><li>Điểm mạnh thứ ba</li></ul>
+  </div>
+</div></section>"##;
+
+const WEB_FEATURES: &str = r##"<section class="block soft"><div class="wrap">
+  <p class="eyebrow center">Tính năng</p>
+  <h2 class="center">Ba lý do để chọn chúng tôi</h2>
+  <div class="cols-3">
+    <div class="card"><i data-i="spark"></i><h3>Lý do thứ nhất</h3><p>Một hai câu giải thích lợi ích cụ thể cho khách hàng.</p></div>
+    <div class="card"><i data-i="shield"></i><h3>Lý do thứ hai</h3><p>Một hai câu giải thích lợi ích cụ thể cho khách hàng.</p></div>
+    <div class="card"><i data-i="users"></i><h3>Lý do thứ ba</h3><p>Một hai câu giải thích lợi ích cụ thể cho khách hàng.</p></div>
+  </div>
+</div></section>"##;
+
+const WEB_STATS: &str = r##"<section class="block dark"><div class="wrap">
+  <h2 class="center">Những con số nói lên tất cả</h2>
+  <div class="cols-3 stats">
+    <div><b>1.200+</b><span>khách hàng</span></div>
+    <div><b>15</b><span>năm kinh nghiệm</span></div>
+    <div><b>98%</b><span>quay lại lần sau</span></div>
+  </div>
+  <blockquote>“Một lời nhận xét thật của khách hàng, ngắn gọn và cụ thể.”<cite>Tên khách hàng, nghề nghiệp</cite></blockquote>
+</div></section>"##;
+
+const WEB_CONTACT: &str = r##"<section class="block"><div class="wrap cta">
+  <h2>Sẵn sàng bắt đầu?</h2>
+  <p class="lead">Một câu mời gọi: gọi điện, nhắn tin hay ghé thăm.</p>
+  <p class="actions center"><a class="btn" href="tel:0900000000">Gọi 0900 000 000</a><a class="btn ghost" href="mailto:lienhe@example.com">Gửi email</a></p>
+  <div class="cols-3 info">
+    <div><i data-i="pin"></i><b>Địa chỉ</b><span>Số nhà, đường, phường, tỉnh</span></div>
+    <div><i data-i="phone"></i><b>Điện thoại</b><span>0900 000 000</span></div>
+    <div><i data-i="globe"></i><b>Giờ mở cửa</b><span>8:00 – 17:30, thứ Hai – thứ Bảy</span></div>
+  </div>
+</div></section>
+<footer class="foot"><div class="wrap"><span data-cfg="org">Tên đơn vị</span><span>© 2026</span></div></footer>"##;
 
 // ───── tài liệu A4 ─────
 
@@ -289,10 +385,35 @@ mod tests {
             let ps = pages(f);
             assert_eq!(ps.is_empty(), f.is_slides(), "{}", f.id);
             for p in ps {
+                if f.is_web() {
+                    assert!(p.html.contains("<body class=\"web\" data-id=\"") && p.html.contains("../assets/web.css") && p.html.contains("../assets/deck.js"), "{}", p.file);
+                    assert!(!p.html.contains("class=\"stage") && !p.html.contains("id=\"fit\""), "{}", p.file);
+                    continue;
+                }
                 assert!(!Regex::new(r"@\d").unwrap().is_match(&p.html), "{} {}: còn ký hiệu @N@", f.id, p.file);
                 assert!(p.html.contains("<section class=\"stage") && p.html.contains("../assets/deck.js") && p.html.contains("../assets/config.js"), "{}", p.file);
             }
         }
+    }
+
+    #[test]
+    fn trang_web_5_muc() {
+        let ps = pages(deck::format::find("web-page").unwrap());
+        let ids: Vec<String> = ps.iter().map(|p| section_id(p.file, &p.html)).collect();
+        assert_eq!(ids, ["dau-trang", "gioi-thieu", "tinh-nang", "so-lieu", "lien-he"]);
+        // menu đầu trang trỏ tới các mục
+        for id in &ids[1..] { assert!(ps[0].html.contains(&format!("href=\"#{id}\"")), "{id}") }
+        assert!(ps[2].html.contains("cols-3"));
+        assert!(WEB_CSS.contains("@media (max-width:720px)") && WEB_CSS.contains("fonts/fonts.css"));
+    }
+
+    #[test]
+    fn ma_muc() {
+        assert_eq!(section_id("slides/02-gioi-thieu.html", "<body class=\"web\">"), "gioi-thieu");
+        assert_eq!(section_id("02-gioi-thieu.html", "<body class=\"web\" data-id=\"x-1\">"), "x-1");
+        assert_eq!(section_id("slides/07.html", ""), "muc-07");
+        assert_eq!(slug_id("Liên hệ"), "lien-he");
+        assert_eq!(slug_id("!!!"), "muc");
     }
 
     #[test]

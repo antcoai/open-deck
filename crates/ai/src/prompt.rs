@@ -74,6 +74,7 @@ pub fn new_deck_dir_in(parent: &Path, name: &str, f: &deck::format::Format) -> s
         format!("{}window.SLIDES = [\n{}\n];\n", &cfg[..at], list.join(",\n"))
     };
     std::fs::write(&cfg_path, cfg)?;
+    if f.is_web() { std::fs::write(dir.join("assets/web.css"), crate::khuon::WEB_CSS)? }
     Ok(dir)
 }
 
@@ -118,6 +119,10 @@ mod tests {
         // trình chiếu vẫn là khuôn 5 slide, không ghi khổ
         let s169 = new_deck_dir_in(d.path(), "Trình chiếu", deck::format::default()).unwrap();
         assert_eq!(deck::load(&s169).unwrap().slides.len(), 5);
+        // trang web: 5 mục + assets/web.css
+        let w = new_deck_dir_in(d.path(), "Trang", deck::format::find("web-page").unwrap()).unwrap();
+        let dw = deck::load(&w).unwrap();
+        assert!(dw.is_web() && dw.slides.len() == 5 && w.join("assets/web.css").is_file());
         assert_eq!(a, d.path().join("bo-thu"));
         assert_eq!(b, d.path().join("bo-thu-2"));
         assert_eq!(c, d.path().join("bo-slide"));
