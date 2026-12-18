@@ -177,7 +177,10 @@ fn gamma_job(j: &gamma::JobView) -> Element<'_, Msg> {
 }
 
 fn deck_row<'a>(a: &'a App, d: &'a DeckItem) -> Element<'a, Msg> {
-    let badge = container(text(if d.zip { "ZIP" } else { "HTML" }).size(11).font(BOLD).color(BLUE)).center_x(38).center_y(28).style(panel(BLUE_SOFT, 4.0, None));
+    let badge: Element<Msg> = match d.format.and_then(deck::format::find) {
+        Some(f) if !d.zip => container(format_shape(f, 26.0, true)).center_x(38).center_y(28).into(),
+        _ => container(text(if d.zip { "ZIP" } else { "HTML" }).size(11).font(BOLD).color(BLUE)).center_x(38).center_y(28).style(panel(BLUE_SOFT, 4.0, None)).into(),
+    };
     let sub = if d.missing { "Không còn trên máy".to_string() } else if d.at > 0 { format!("Sửa lần cuối {}", when(d.at)) } else { String::new() };
     let asking = a.confirm_remove.as_ref() == Some(&d.path);
     let right: Element<Msg> = if asking {
@@ -188,7 +191,10 @@ fn deck_row<'a>(a: &'a App, d: &'a DeckItem) -> Element<'a, Msg> {
         ].spacing(6).align_y(Alignment::Center).into()
     } else {
         row![
-            text(format!("{} slide", d.count)).size(13).color(MUTED2),
+            text(match d.format.and_then(deck::format::find) {
+                Some(f) => format!("{} · {} trang", f.name, d.count),
+                None => format!("{} slide", d.count),
+            }).size(13).color(MUTED2),
             // .recent .x: chỉ hiện khi rê chuột lên dòng
             if a.hover_deck.as_ref() == Some(&d.path) {
                 Element::from(button(text("×").size(16).color(MUTED2)).padding([2, 9]).style(flat).on_press(Msg::AskRemove(Some(d.path.clone()))))

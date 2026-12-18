@@ -18,6 +18,8 @@ pub struct DeckItem {
     pub own: bool,
     pub missing: bool,
     pub zip: bool,
+    /// mã khổ (deck::format) nếu bộ không phải trình chiếu 16:9
+    pub format: Option<&'static str>,
 }
 
 pub fn is_deck(d: &Path) -> bool { d.join("deck.json").is_file() || d.join("assets/config.js").is_file() }
@@ -30,7 +32,8 @@ fn info(p: &Path) -> Option<DeckItem> {
     let d = deck::load(p).ok()?;
     let mut at = mtime_ms(p);
     for s in &d.slides { at = at.max(mtime_ms(&d.root.join(&s.file))) }
-    Some(DeckItem { path: p.to_path_buf(), title: d.title, count: d.slides.len(), at, own: false, missing: false, zip: false })
+    let format = d.format().filter(|f| f.id != deck::format::default().id).map(|f| f.id);
+    Some(DeckItem { path: p.to_path_buf(), title: d.title, count: d.slides.len(), at, own: false, missing: false, zip: false, format })
 }
 
 /// Gói trong thư mục riêng + các gói mở gần đây, mới sửa trước.
@@ -50,11 +53,11 @@ pub fn library(recent: &[RecentItem], dir: &Path) -> Vec<DeckItem> {
         seen.insert(r.path.clone(), ());
         let zip = deck::is_package_file(&r.path);
         if !r.path.exists() {
-            out.push(DeckItem { path: r.path.clone(), title: r.title.clone(), count: r.count, at: 0, own: false, missing: true, zip });
+            out.push(DeckItem { path: r.path.clone(), title: r.title.clone(), count: r.count, at: 0, own: false, missing: true, zip, format: None });
         } else if r.path.is_dir() {
-            out.push(info(&r.path).unwrap_or(DeckItem { path: r.path.clone(), title: r.title.clone(), count: r.count, at: 0, own: false, missing: false, zip }));
+            out.push(info(&r.path).unwrap_or(DeckItem { path: r.path.clone(), title: r.title.clone(), count: r.count, at: 0, own: false, missing: false, zip, format: None }));
         } else {
-            out.push(DeckItem { path: r.path.clone(), title: r.title.clone(), count: r.count, at: mtime_ms(&r.path), own: false, missing: false, zip });
+            out.push(DeckItem { path: r.path.clone(), title: r.title.clone(), count: r.count, at: mtime_ms(&r.path), own: false, missing: false, zip, format: None });
         }
     }
     out.sort_by(|a, b| b.at.cmp(&a.at));
