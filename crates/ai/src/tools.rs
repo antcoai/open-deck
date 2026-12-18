@@ -151,7 +151,7 @@ pub trait ToolEnv: Send + Sync {
     /// Báo app các file vừa bị đổi.
     fn changed(&self, files: Vec<PathBuf>);
     /// Tạo bộ slide mới từ khuôn rồi mở.
-    fn new_deck<'a>(&'a self, title: String) -> BoxFut<'a, Result<PathBuf, String>>;
+    fn new_deck<'a>(&'a self, title: String, format: Option<String>) -> BoxFut<'a, Result<PathBuf, String>>;
     /// Ghi nhớ (None = không có, công cụ ghi nhớ báo lỗi).
     fn brief(&self) -> Option<Brief>;
     fn set_brief(&self, upd: &Value) -> Option<Brief>;
@@ -321,9 +321,11 @@ impl Tools {
             "set_theme" => self.set_theme(&a),
             "create_deck" => {
                 let title = js(g("title"));
-                self.env.new_deck(title.clone()).await?;
+                let fmt = g("format").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+                self.env.new_deck(title.clone(), fmt.clone()).await?;
                 let n = self.ops.deck().map(|d| d.slides.len()).unwrap_or(0);
-                Ok(text(format!("Đã tạo và mở bộ \"{title}\" với {n} slide mẫu. Viết lại hoặc xoá các slide mẫu.")))
+                let f = fmt.as_deref().and_then(deck::format::find).unwrap_or(deck::format::default());
+                Ok(text(format!("Đã tạo và mở bộ \"{title}\" ({}) với {n} trang mẫu. Viết lại hoặc xoá các trang mẫu.", f.describe())))
             }
             "view_slides" => {
                 let mut ns: Vec<Value> = Vec::new();
@@ -447,6 +449,7 @@ impl Tools {
             .collect();
         Ok(text_json(json!({
             "title": d.title, "standard": !root.is_empty(), "size": [d.size.0, d.size.1],
+            "format": deck::format::resolve(d.format.as_deref(), d.size).map(|f| f.describe()),
             "slides": slides, "colors": colors,
             "images": images.into_iter().take(60).map(|f| format!("assets/img/{f}")).collect::<Vec<_>>(),
             "attachments": self.env.files(),

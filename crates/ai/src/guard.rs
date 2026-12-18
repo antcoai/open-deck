@@ -173,7 +173,7 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
     let mut warn = Vec::new();
     if root.join("assets").join("deck.css").exists() {
         if !now.stage {
-            return Err("Slide thiếu <section class=\"stage\"> (khung 1920×1080).".into());
+            return Err("Slide thiếu <section class=\"stage\"> (khung theo khổ của bộ).".into());
         }
         for f in ["assets/deck.js", "assets/config.js"] {
             if !html.contains(f) {

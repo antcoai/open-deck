@@ -15,6 +15,7 @@ pub mod gemini;
 pub mod guard;
 pub mod history;
 pub mod kho;
+pub mod khuon;
 pub mod mau;
 pub mod mcp;
 pub mod prompt;

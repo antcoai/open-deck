@@ -26,7 +26,7 @@ impl ToolEnv for TestEnv {
     fn changed(&self, files: Vec<PathBuf>) {
         self.changed.lock().unwrap().extend(files);
     }
-    fn new_deck<'a>(&'a self, _: String) -> BoxFut<'a, Result<PathBuf, String>> {
+    fn new_deck<'a>(&'a self, _: String, _: Option<String>) -> BoxFut<'a, Result<PathBuf, String>> {
         Box::pin(async { Err("không".to_string()) })
     }
     fn brief(&self) -> Option<Brief> {
@@ -372,4 +372,12 @@ async fn kho_khoi_dau_ghi_duoc_vao_bo() {
         let r = x.call("add_slides", json!({ "after": 0, "slides": [{ "name": id, "title": it["title"], "html": html }] })).await;
         assert!(r.is_ok(), "{id}: {r:?}");
     }
+}
+
+#[test]
+fn create_deck_biet_moi_kho() {
+    let t = ai::tools::TOOLS.iter().find(|t| t.name == "create_deck").unwrap();
+    let ids: Vec<String> = t.input_schema["properties"]["format"]["enum"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
+    let want: Vec<String> = deck::format::FORMATS.iter().map(|f| f.id.to_string()).collect();
+    assert_eq!(ids, want, "tools.json phải liệt kê đủ khổ trong deck::format");
 }

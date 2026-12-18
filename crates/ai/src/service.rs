@@ -9,7 +9,7 @@ use crate::deckops::{DeckOps, Screenshotter};
 use crate::gemini::{check_key, list_models, ModelInfo};
 use crate::history::{new_chat, open_book, title_of, Book, Chat};
 use crate::mcp::{start_mcp, McpServer, NoTools, ToolHandler};
-use crate::prompt::{new_deck_dir, SYSTEM};
+use crate::prompt::{new_deck_dir_in, SYSTEM};
 use crate::run::{is_unavailable, run_agent, AgentEvent, AgentRun};
 use crate::tools::{Content, ToolDef, ToolEnv, Tools, Turn};
 use crate::util::{hash, head, mkdir_private, now_ms, rid, write_private, BoxFut};
@@ -90,6 +90,9 @@ pub struct SendArgs {
     /// slide đang xem (từ 0)
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slide: Option<i64>,
+    /// khổ của bộ mới (mã trong deck::format), chỉ dùng với newDeck
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub format: Option<String>,
     /// mã khối đang chọn
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<String>,
@@ -238,10 +241,10 @@ impl ToolEnv for Env {
             i.emit_changed(files);
         }
     }
-    fn new_deck<'a>(&'a self, title: String) -> BoxFut<'a, Result<PathBuf, String>> {
+    fn new_deck<'a>(&'a self, title: String, format: Option<String>) -> BoxFut<'a, Result<PathBuf, String>> {
         Box::pin(async move {
             let i = self.0.upgrade().ok_or("Dịch vụ đã tắt")?;
-            i.create_deck(&title).await
+            i.create_deck(&title, format.as_deref()).await
         })
     }
     fn brief(&self) -> Option<C::Brief> {
@@ -750,16 +753,17 @@ impl AiService {
         if a.text.trim().is_empty() && a.files.is_empty() {
             return Err("Mô tả bài trình bày bạn muốn làm".into());
         }
-        let title = chrono::Local::now().format("Bo slide %Y-%m-%d %H%M").to_string();
-        self.inner.create_deck(&title).await?;
-        let text = if a.text.trim().is_empty() { "Làm bài trình bày từ file đính kèm.".into() } else { a.text.trim().to_string() };
+        let f = a.format.as_deref().and_then(deck::format::find).unwrap_or(deck::format::default());
+        let title = if f.is_slides() { chrono::Local::now().format("Bo slide %Y-%m-%d %H%M").to_string() } else { format!("{} {}", f.name, chrono::Local::now().format("%Y-%m-%d %H%M")) };
+        self.inner.create_deck(&title, Some(f.id)).await?;
+        let text = if a.text.trim().is_empty() { format!("Làm {} từ file đính kèm.", if f.is_slides() { "bài trình bày".to_string() } else { f.name.to_lowercase() }) } else { a.text.trim().to_string() };
         send(&self.inner, SendArgs { text, account_id: a.account_id, files: a.files, ..Default::default() }, true).await?;
         Ok(())
     }
 
     /// Tạo bộ mới (công cụ create_deck dùng cùng đường).
-    pub async fn create_deck(&self, title: &str) -> R<PathBuf> {
-        self.inner.create_deck(title).await
+    pub async fn create_deck(&self, title: &str, format: Option<&str>) -> R<PathBuf> {
+        self.inner.create_deck(title, format).await
     }
 
     /// Tắt: dừng lượt, huỷ đăng nhập/cài, tắt máy chủ MCP.
@@ -951,6 +955,14 @@ fn drain(i: &Arc<Inner>, st: &mut State, stopped: bool) {
     });
 }
 
+/// Dòng "Khổ: …" đầu dàn ý bộ đang mở, để AI bố cục đúng khung.
+fn khổ_line(id: Option<&str>, size: (u32, u32)) -> String {
+    match deck::format::resolve(id, size) {
+        Some(f) => format!("Khổ: {}", f.describe()),
+        None => format!("Khổ: khung {}×{}px.", size.0, size.1),
+    }
+}
+
 async fn turn_task(i: &Arc<Inner>, account: Account, prior: usize, ask_text: String) -> R<()> {
     let srv = i.mcp().await?;
     let cwd = i.cfg.data_dir.join("sandbox");
@@ -960,7 +972,7 @@ async fn turn_task(i: &Arc<Inner>, account: Account, prior: usize, ask_text: Str
         let run = st.run.as_ref().ok_or("Lượt này đã dừng.")?;
         let (key, chat, msg_id, cancel, run_text) = (run.key.clone(), run.chat.clone(), run.msg.clone(), run.cancel.clone(), run.text.clone());
         let deck = i.ops.deck();
-        let outline = deck.map(|d| C::outline_of(&d.title, &d.slides.iter().map(|s| (s.title.clone(), !s.notes.is_empty())).collect::<Vec<_>>(), 1500)).unwrap_or_default();
+        let outline = deck.map(|d| format!("{}\n{}", khổ_line(d.format.as_deref(), d.size), C::outline_of(&d.title, &d.slides.iter().map(|s| (s.title.clone(), !s.notes.is_empty())).collect::<Vec<_>>(), 1500))).unwrap_or_default();
         let b = i.book(&mut st, &key);
         let c = b.chat(&chat).unwrap();
         let built = C::build_context(C::ContextInput {
@@ -1174,8 +1186,12 @@ async fn summarize(i: &Arc<Inner>, key: &str, chat_id: &str, account_id: Option<
 
 impl Inner {
     // ───── tạo bộ slide ─────
-    async fn create_deck(self: &Arc<Self>, title: &str) -> R<PathBuf> {
-        let dir = new_deck_dir(&self.cfg.decks_dir, title).map_err(|e| e.to_string())?;
+    async fn create_deck(self: &Arc<Self>, title: &str, format: Option<&str>) -> R<PathBuf> {
+        let f = match format.filter(|s| !s.is_empty()) {
+            Some(id) => deck::format::find(id).ok_or_else(|| format!("Không có khổ \"{id}\"."))?,
+            None => deck::format::default(),
+        };
+        let dir = new_deck_dir_in(&self.cfg.decks_dir, title, f).map_err(|e| e.to_string())?;
         let dkey = dir.to_string_lossy().into_owned();
         // đặt sẵn để cuộc trò chuyện đang chạy đi theo bộ mới
         let old = {

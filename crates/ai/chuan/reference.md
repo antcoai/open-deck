@@ -3,7 +3,7 @@
 ## Khung & khối cố định
 | Class | Vị trí / dùng cho |
 |---|---|
-| `.stage` / `.stage.dark` | Khung 1920×1080, nền sáng `--paper` / nền tối `--navy` |
+| `.stage` / `.stage.dark` | Khung theo khổ của bộ (DECK.size → --sw × --sh, mặc định 1920×1080), nền sáng `--paper` / nền tối `--navy` |
 | `data-nofoot` (trên `.stage`) | Bỏ chân trang tự động (bìa, cảm ơn) |
 | `.kicker` | Nhãn phần, `top:84px left:140px`, chữ hoa có chấm xanh |
 | `.head` | Khối tiêu đề `top:124px`, chứa `.h2` (60px) + `.lead` (26px) |

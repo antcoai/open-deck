@@ -306,13 +306,35 @@
  },
  {
   "name": "create_deck",
-  "description": "Tạo bộ slide MỚI theo khuôn chuẩn (5 slide mẫu) rồi mở nó. Bộ đang mở giữ nguyên.",
+  "description": "Tạo bộ MỚI rồi mở nó: bài trình chiếu (khuôn chuẩn 5 slide mẫu) hoặc ấn phẩm khác theo khổ (tài liệu A4, tờ gấp, poster, tờ rơi, standee, giấy khen, danh thiếp, bài đăng mạng xã hội, story, ảnh bìa, thumbnail, banner), kèm trang mẫu đúng khổ. Bộ đang mở giữ nguyên.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "title": {
      "type": "string",
      "description": "tên bài"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "slide-16-9",
+      "slide-4-3",
+      "a4-doc",
+      "brochure-3",
+      "poster-a3",
+      "flyer-a5",
+      "standee",
+      "certificate",
+      "name-card",
+      "post-square",
+      "post-portrait",
+      "story",
+      "fb-cover",
+      "yt-thumb",
+      "web-banner",
+      "ad-wide"
+     ],
+     "description": "khổ: slide-16-9 = Bài trình chiếu, slide-4-3 = Trình chiếu 4:3, a4-doc = Tài liệu A4, brochure-3 = Tờ gấp 3, poster-a3 = Poster, flyer-a5 = Tờ rơi A5, standee = Standee, certificate = Giấy khen, name-card = Danh thiếp, post-square = Bài đăng vuông, post-portrait = Bài đăng dọc 4:5, story = Story / Reels, fb-cover = Ảnh bìa Facebook, yt-thumb = Thumbnail YouTube, web-banner = Banner web, ad-wide = Quảng cáo ngang. Bỏ trống = bài trình chiếu 16:9."
     }
    },
    "required": [

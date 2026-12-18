@@ -30,8 +30,8 @@
   .th{cursor:pointer;border-radius:12px;overflow:hidden;background:#13282b;border:2px solid transparent;transition:border-color .2s,transform .2s}
   .th:hover{transform:translateY(-3px);border-color:#2fbf9b}
   .th.cur{border-color:#d9a335}
-  .th .box{position:relative;aspect-ratio:16/9;overflow:hidden;background:#fff}
-  .th iframe{position:absolute;left:0;top:0;width:1920px;height:1080px;border:0;transform-origin:0 0;pointer-events:none}
+  .th .box{position:relative;aspect-ratio:var(--sr,16/9);overflow:hidden;background:#fff}
+  .th iframe{position:absolute;left:0;top:0;width:var(--sw,1920px);height:var(--sh,1080px);border:0;transform-origin:0 0;pointer-events:none}
   .th .cap{padding:10px 14px;font-size:14px;display:flex;gap:10px}
   .th .cap b{color:#2fbf9b}
   #help{position:fixed;left:22px;bottom:20px;z-index:11;font-size:13px;color:rgba(255,255,255,.55);opacity:0;transition:opacity .25s}
@@ -56,6 +56,10 @@
 <script>
 (function(){
   const S = window.SLIDES, base = 'slides/';
+  const SZ = (window.DECK && Array.isArray(DECK.size)) ? DECK.size : [1920, 1080];
+  document.documentElement.style.setProperty('--sw', SZ[0] + 'px');
+  document.documentElement.style.setProperty('--sh', SZ[1] + 'px');
+  document.documentElement.style.setProperty('--sr', SZ[0] + '/' + SZ[1]);
   let cur = -1, front = document.getElementById('fA'), back = document.getElementById('fB'), pending = null, timer = null;
   const pad = n => String(n).padStart(2,'0');
 
@@ -131,7 +135,7 @@
     }
     g.classList.toggle('on');
     requestAnimationFrame(() => g.querySelectorAll('.box').forEach(b => {
-      b.firstElementChild.style.transform = `scale(${b.clientWidth/1920})`;
+      b.firstElementChild.style.transform = `scale(${b.clientWidth/SZ[0]})`;
     }));
     markGrid();
   }

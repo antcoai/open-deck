@@ -46,6 +46,38 @@ pub fn copy_template(dst: &Path) -> std::io::Result<()> {
 
 /// Thư mục bộ slide mới (tên không trùng) trong `parent`, đã chép khuôn chuẩn 5 slide.
 pub fn new_deck_dir(parent: &Path, name: &str) -> std::io::Result<PathBuf> {
+    new_deck_dir_in(parent, name, deck::format::default())
+}
+
+/// Như `new_deck_dir` nhưng theo khổ `f`: ghi khổ vào config.js (DECK.size, DECK.format);
+/// khổ không phải trình chiếu thì thay 5 slide mẫu bằng các trang khởi đầu của khổ đó.
+pub fn new_deck_dir_in(parent: &Path, name: &str, f: &deck::format::Format) -> std::io::Result<PathBuf> {
+    let dir = new_dir(parent, name)?;
+    let cfg_path = dir.join("assets/config.js");
+    let cfg = std::fs::read_to_string(&cfg_path)?;
+    if f.id == deck::format::default().id {
+        return Ok(dir);
+    }
+    let cfg = cfg.replacen("window.DECK = {\n", &format!("window.DECK = {{\n  size:     [{}, {}],\n  format:   {},\n", f.w, f.h, serde_json::to_string(f.id).unwrap_or_default()), 1);
+    let pages = crate::khuon::pages(f);
+    let cfg = if pages.is_empty() {
+        cfg
+    } else {
+        std::fs::remove_dir_all(dir.join("slides"))?;
+        std::fs::create_dir_all(dir.join("slides"))?;
+        let mut list = Vec::new();
+        for p in &pages {
+            std::fs::write(dir.join("slides").join(p.file), &p.html)?;
+            list.push(format!("  {{ file: {}, title: {} }}", serde_json::to_string(p.file).unwrap_or_default(), serde_json::to_string(p.title).unwrap_or_default()));
+        }
+        let at = cfg.find("window.SLIDES").unwrap_or(cfg.len());
+        format!("{}window.SLIDES = [\n{}\n];\n", &cfg[..at], list.join(",\n"))
+    };
+    std::fs::write(&cfg_path, cfg)?;
+    Ok(dir)
+}
+
+fn new_dir(parent: &Path, name: &str) -> std::io::Result<PathBuf> {
     let base = Some(slug(name)).filter(|s| !s.is_empty()).unwrap_or_else(|| "bo-slide".into());
     let mut dir = parent.join(&base);
     let mut k = 1;
@@ -72,6 +104,20 @@ mod tests {
         let a = new_deck_dir(d.path(), "Bộ thử").unwrap();
         let b = new_deck_dir(d.path(), "Bộ thử").unwrap();
         let c = new_deck_dir(d.path(), "!!!").unwrap();
+        // khổ dọc: config.js có size + format, trang khởi đầu thay slide mẫu
+        let s = new_deck_dir_in(d.path(), "Poster", deck::format::find("poster-a3").unwrap()).unwrap();
+        let dk = deck::load(&s).unwrap();
+        assert_eq!(dk.size, (1754, 2480));
+        assert_eq!(dk.format().unwrap().id, "poster-a3");
+        assert_eq!(dk.slides.len(), 1);
+        assert!(!dk.is_slides());
+        let b3 = new_deck_dir_in(d.path(), "Gấp", deck::format::find("brochure-3").unwrap()).unwrap();
+        assert_eq!(deck::load(&b3).unwrap().format().unwrap().id, "brochure-3");
+        let v = crate::deckops::load_view(&b3).unwrap();
+        assert_eq!((v.size, v.format.as_deref()), ((1754, 1240), Some("brochure-3")));
+        // 4:3 vẫn là bộ trình chiếu 5 slide
+        let s43 = new_deck_dir_in(d.path(), "Bốn ba", deck::format::find("slide-4-3").unwrap()).unwrap();
+        assert_eq!(deck::load(&s43).unwrap().slides.len(), 5);
         assert_eq!(a, d.path().join("bo-thu"));
         assert_eq!(b, d.path().join("bo-thu-2"));
         assert_eq!(c, d.path().join("bo-slide"));

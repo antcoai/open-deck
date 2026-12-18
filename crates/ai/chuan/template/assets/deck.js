@@ -1,12 +1,23 @@
 /* =========================================================
    Runtime dùng chung cho mọi slide:
-   - Co giãn khung 1920×1080 theo cửa sổ
+   - Co giãn khung theo cửa sổ (khổ lấy từ DECK.size, mặc định 1920×1080)
    - Chèn icon (<i data-i="map"></i>), điền cấu hình (data-cfg)
    - Tự thêm chân trang + số trang theo SLIDES
    - Kích hoạt hiệu ứng, đếm số (data-count), parallax (data-par)
    - Điều hướng phím khi mở slide riêng lẻ
    ========================================================= */
 (function () {
+  // Khổ của bộ: DECK.size = [rộng, cao] (px). Đặt biến CSS --sw/--sh cho .stage và cỡ trang in.
+  const SZ = (window.DECK && Array.isArray(DECK.size) && DECK.size[0] > 0 && DECK.size[1] > 0) ? DECK.size : [1920, 1080];
+  (function () {
+    const r = document.documentElement;
+    r.style.setProperty('--sw', SZ[0] + 'px');
+    r.style.setProperty('--sh', SZ[1] + 'px');
+    r.classList.add(SZ[0] === SZ[1] ? 'f-square' : SZ[1] > SZ[0] ? 'f-portrait' : 'f-landscape');
+    const st = document.createElement('style');
+    st.textContent = '@media print{@page{size:' + SZ[0] + 'px ' + SZ[1] + 'px;margin:0}}';
+    (document.head || r).appendChild(st);
+  })();
   const ICONS = {
     map:'<path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><path d="M9 3v15M15 6v15"/>',
     store:'<path d="M3 9l1.2-5h15.6L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v9h14v-9"/><path d="M10 21v-5h4v5"/>',
@@ -91,7 +102,7 @@
 
   function fit() {
     const st = document.querySelector('.stage'); if (!st) return;
-    const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+    const s = Math.min(innerWidth / SZ[0], innerHeight / SZ[1]);
     st.style.transform = `translate(-50%,-50%) scale(${s})`;
   }
   addEventListener('resize', fit);
