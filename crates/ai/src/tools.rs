@@ -244,10 +244,16 @@ impl Tools {
                 let a = |k: &str| g(k).and_then(Value::as_str).map(str::to_string);
                 crate::kho::tool(a("field").as_deref(), a("q").as_deref(), a("id").as_deref()).await.map(text)
             }
-            "get_standard" => match g("mau").and_then(Value::as_str).filter(|s| !s.is_empty()) {
-                Some(id) => crate::mau::find(id).map(|m| text(crate::mau::html(&m))).ok_or_else(|| format!("Không có slide mẫu \"{id}\"")),
-                None => Ok(text(standard())),
-            },
+            "get_standard" => {
+                // bộ không phải trình chiếu: kỹ năng riêng của loại ấn phẩm (hướng dẫn + trang mẫu đúng khổ)
+                let fmt = self.ops.deck().and_then(|d| deck::format::resolve(d.format.as_deref(), d.size)).filter(|f| !f.is_slides());
+                match (g("mau").and_then(Value::as_str).filter(|s| !s.is_empty()), fmt) {
+                    (Some(id), Some(f)) if crate::khuon::variant_html(f, id).is_some() => Ok(text(crate::khuon::variant_html(f, id).unwrap())),
+                    (Some(id), _) => crate::mau::find(id).map(|m| text(crate::mau::html(&m))).ok_or_else(|| format!("Không có trang mẫu \"{id}\"")),
+                    (None, Some(f)) => Ok(text(crate::khuon::skill_text(f).unwrap_or_else(standard))),
+                    (None, None) => Ok(text(standard())),
+                }
+            }
             "read_slide" => {
                 let s = self.at(g("slide"))?;
                 let html = self.read(&s.file)?;

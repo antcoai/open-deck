@@ -405,3 +405,22 @@ async fn doi_kho_ca_bo_roi_hoan_tac() {
     assert_eq!(x.snap(), before_old);
     drop(before);
 }
+
+#[tokio::test]
+async fn ky_nang_rieng_theo_kho() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = ai::prompt::new_deck_dir_in(tmp.path(), "Story", deck::format::find("story").unwrap()).unwrap();
+    let ops = Arc::new(FileDeck::new());
+    ops.open_dir(&dir).unwrap();
+    let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
+    let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() }, _tmp: tmp, dir, env, ops };
+    let sk = x.call("get_standard", json!({})).await.unwrap();
+    assert!(sk.starts_with("# Kỹ năng: Story / Reels"), "{}", &sk[..80]);
+    assert!(sk.contains("35%") && sk.contains("`so-lieu`"));
+    // mẫu của loại ấn phẩm, đã đổi ra số thật của story
+    let h = x.call("get_standard", json!({ "mau": "so-lieu" })).await.unwrap();
+    assert!(h.contains("top:15%;bottom:36%"), "{h}");
+    // vẫn lấy được slide mẫu trình chiếu theo id
+    assert!(x.call("get_standard", json!({ "mau": "bon-chi-so" })).await.is_ok());
+    assert!(x.call("get_deck", json!({})).await.unwrap().contains("Story / Reels"));
+}

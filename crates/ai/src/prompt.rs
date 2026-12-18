@@ -67,8 +67,8 @@ pub fn new_deck_dir_in(parent: &Path, name: &str, f: &deck::format::Format) -> s
         std::fs::create_dir_all(dir.join("slides"))?;
         let mut list = Vec::new();
         for p in &pages {
-            std::fs::write(dir.join("slides").join(p.file), &p.html)?;
-            list.push(format!("  {{ file: {}, title: {} }}", serde_json::to_string(p.file).unwrap_or_default(), serde_json::to_string(p.title).unwrap_or_default()));
+            std::fs::write(dir.join("slides").join(&p.file), &p.html)?;
+            list.push(format!("  {{ file: {}, title: {} }}", serde_json::to_string(&p.file).unwrap_or_default(), serde_json::to_string(p.title).unwrap_or_default()));
         }
         let at = cfg.find("window.SLIDES").unwrap_or(cfg.len());
         format!("{}window.SLIDES = [\n{}\n];\n", &cfg[..at], list.join(",\n"))
