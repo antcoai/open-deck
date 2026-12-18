@@ -1,5 +1,7 @@
 //! OpenDeck (bản Rust): mở bộ slide HTML, xem ghi chú, trình chiếu hai màn hình.
 //! Giao diện gốc bằng Iced; slide hiển thị trong webview của hệ điều hành (wry).
+// Windows: bản phát hành không mở cửa sổ dòng lệnh kèm app
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod aictl;
 mod app;
