@@ -318,6 +318,7 @@ impl Tools {
                 Ok(text("Đã cập nhật."))
             }
             "set_deck_info" => self.set_deck_info(&a),
+            "set_format" => self.set_format(&a),
             "set_theme" => self.set_theme(&a),
             "create_deck" => {
                 let title = js(g("title"));
@@ -533,6 +534,58 @@ impl Tools {
         self.ops.reload();
         r?;
         Ok(text("Đã cập nhật thông tin bài."))
+    }
+
+    /// Đổi khổ cả bộ: ghi size + format (deck.json hoặc DECK trong config.js); bộ dùng khuôn chuẩn
+    /// đời cũ (deck.js cố định 1920×1080) thì cập nhật deck.js/deck.css để khung theo khổ mới.
+    fn set_format(&self, a: &Value) -> R<Vec<Content>> {
+        static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"window\.DECK\s*=\s*\{[\s\S]*?\n\s*\};?").unwrap());
+        let id = a.get("format").and_then(Value::as_str).unwrap_or_default();
+        let f = deck::format::find(id).ok_or_else(|| format!("Không có khổ \"{id}\"."))?;
+        let d = self.deck_now()?;
+        let old = d.size;
+        let r = self.tx(|touch| {
+            if d.source == DeckSource::DeckJson {
+                let p = d.root.join("deck.json");
+                let mut j: Value = serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                j["size"] = json!([f.w, f.h]);
+                j["format"] = json!(f.id);
+                self.ops.write_file(&p, &(serde_json::to_string_pretty(&j).unwrap() + "\n"), touch)?;
+            }
+            let p = d.root.join("assets/config.js");
+            if p.exists() {
+                let code = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+                if RE.is_match(&code) {
+                    let mut next = crate::deckops::read_window_vars(&code)?.get("DECK").and_then(Value::as_object).cloned().unwrap_or_default();
+                    next.insert("size".into(), json!([f.w, f.h]));
+                    next.insert("format".into(), json!(f.id));
+                    let body = next.iter().map(|(k, v)| format!("  {}: {}", serde_json::to_string(k).unwrap().trim_matches('"'), serde_json::to_string(v).unwrap())).collect::<Vec<_>>().join(",\n");
+                    let lit = format!("window.DECK = {{\n{body}\n}};");
+                    self.ops.write_file(&p, &RE.replace(&code, regex::NoExpand(&lit)), touch)?;
+                } else if d.source == DeckSource::ConfigJs {
+                    return Err("Bộ này không có phần thông tin chung (window.DECK) để ghi khổ.".into());
+                }
+            }
+            // khuôn chuẩn đời cũ: thay deck.js, cho .stage theo biến --sw/--sh
+            let css = d.root.join("assets/deck.css");
+            if std::fs::read_to_string(&css).is_ok_and(|c| c.contains(crate::mau::MARK)) {
+                let js = d.root.join("assets/deck.js");
+                if std::fs::read_to_string(&js).is_ok_and(|c| !c.contains("DECK.size")) {
+                    if let Some((_, b)) = crate::prompt::TEMPLATE.iter().find(|(p, _)| *p == "assets/deck.js") {
+                        self.ops.write_file(&js, &String::from_utf8_lossy(b), touch)?;
+                    }
+                }
+                let c = std::fs::read_to_string(&css).unwrap_or_default();
+                if c.contains(".stage{width:1920px;height:1080px;") {
+                    self.ops.write_file(&css, &c.replacen(".stage{width:1920px;height:1080px;", ".stage{width:var(--sw,1920px);height:var(--sh,1080px);", 1), touch)?;
+                }
+            }
+            Ok(())
+        });
+        self.ops.reload();
+        r?;
+        let n = d.slides.len();
+        Ok(text(format!("Đã đổi khổ từ {}×{} sang {}. Bố cục cũ chưa hợp khổ mới: xem từng trang (view_slides) và viết lại cả {n} trang theo khổ mới (write_slide), giữ nội dung.", old.0, old.1, f.describe())))
     }
 
     fn set_theme(&self, a: &Value) -> R<Vec<Content>> {

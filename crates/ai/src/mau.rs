@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 include!(concat!(env!("OUT_DIR"), "/mau.rs"));
 
 /// Dấu nhận ra deck.css của khuôn chuẩn (đã có đủ class mà slide mẫu dùng).
-const MARK: &str = "DESIGN SYSTEM dùng chung cho mọi slide";
+pub(crate) const MARK: &str = "DESIGN SYSTEM dùng chung cho mọi slide";
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Mau {

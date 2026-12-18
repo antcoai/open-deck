@@ -719,5 +719,39 @@
    "required": [],
    "additionalProperties": false
   }
+ },
+ {
+  "name": "set_format",
+  "description": "Đổi khổ CẢ BỘ đang mở (vd bài trình chiếu → bài đăng vuông, poster → tờ rơi A5). Chỉ đổi khung; sau đó phải viết lại từng trang cho hợp khổ mới. Người dùng muốn giữ bản cũ thì create_deck với khổ mới rồi chép nội dung sang.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "type": "string",
+     "enum": [
+      "slide-16-9",
+      "a4-doc",
+      "brochure-3",
+      "poster-a3",
+      "flyer-a5",
+      "standee",
+      "certificate",
+      "name-card",
+      "post-square",
+      "post-portrait",
+      "story",
+      "fb-cover",
+      "yt-thumb",
+      "web-banner",
+      "ad-wide"
+     ],
+     "description": "mã khổ mới"
+    }
+   },
+   "required": [
+    "format"
+   ],
+   "additionalProperties": false
+  }
  }
 ]

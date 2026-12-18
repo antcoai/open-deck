@@ -206,7 +206,7 @@ fn cong_cu_giong_het_ban_js() {
         ["get_deck", "get_standard", "read_slide", "write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_theme", "create_deck", "view_slides", "check_deck", "read_attachment", "view_attachment", "update_brief", "search_history", "read_turn", "use_image"]
     );
     // công cụ clone chỉ có ở bản Rust
-    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources"]);
+    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources", "set_format"]);
     assert_eq!(TOOLS[2].input_schema, json!({ "type": "object", "properties": { "slide": { "type": "integer", "description": "số slide, từ 1" } }, "required": ["slide"], "additionalProperties": false }));
 }
 
@@ -380,4 +380,28 @@ fn create_deck_biet_moi_kho() {
     let ids: Vec<String> = t.input_schema["properties"]["format"]["enum"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
     let want: Vec<String> = deck::format::FORMATS.iter().map(|f| f.id.to_string()).collect();
     assert_eq!(ids, want, "tools.json phải liệt kê đủ khổ trong deck::format");
+}
+
+#[tokio::test]
+async fn doi_kho_ca_bo_roi_hoan_tac() {
+    let x = setup();
+    let before = x.snap();
+    // bộ khuôn đời cũ: deck.js cố định 1920×1080
+    let css = x.dir.join("assets/deck.css");
+    let c = std::fs::read_to_string(&css).unwrap().replace(".stage{width:var(--sw,1920px);height:var(--sh,1080px);", ".stage{width:1920px;height:1080px;");
+    std::fs::write(&css, c).unwrap();
+    std::fs::write(x.dir.join("assets/deck.js"), "/* cũ */").unwrap();
+    let before_old = x.snap();
+    let t = x.call("set_format", json!({ "format": "post-square" })).await.unwrap();
+    assert!(t.contains("1080×1080"), "{t}");
+    let d = deck::load(&x.dir).unwrap();
+    assert_eq!((d.size, d.format().unwrap().id), ((1080, 1080), "post-square"));
+    assert!(std::fs::read_to_string(x.dir.join("assets/deck.js")).unwrap().contains("DECK.size"));
+    assert!(std::fs::read_to_string(&css).unwrap().contains("var(--sw,1920px)"));
+    assert_eq!(x.deck().title, "Tên bài trình bày");
+    assert!(x.call("set_format", json!({ "format": "khong-co" })).await.is_err());
+    let files = x.turn().lock().unwrap().undo().unwrap();
+    assert!(!files.is_empty());
+    assert_eq!(x.snap(), before_old);
+    drop(before);
 }

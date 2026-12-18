@@ -181,6 +181,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         Menu::Ai => return ai_menu(a),
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
+            item(None, "Đổi khổ…", Some("Trợ lý AI dàn lại từng trang"), Msg::Menu(Some(Menu::Format))),
             sep(),
             item(Some(ic::MHOME), "Về màn chính", None, Msg::Page(Page::Deck)),
         ]),
@@ -188,6 +189,15 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(Some(ic::BUNDO), "Hoàn tác", Some("Ctrl Z"), Msg::EditCmd("undo", serde_json::Value::Null)),
             item(Some(ic::BREDO), "Làm lại", Some("Ctrl Shift Z"), Msg::EditCmd("redo", serde_json::Value::Null)),
         ]),
+        Menu::Format => {
+            let cur = a.deck.as_ref().and_then(|d| d.format()).map(|f| f.id);
+            let mut c = column![container(text("Đổi cả bộ sang khổ").size(12).font(SEMI).color(MUTED2)).padding([6, 10])];
+            for f in deck::format::FORMATS {
+                let sub = if cur == Some(f.id) { "đang dùng" } else { f.note };
+                c = c.push(item(None, f.name, Some(sub), Msg::ChangeFormat(f.id)));
+            }
+            (190.0, c)
+        }
         Menu::EView => (285.0, column![
             item(Some(ic::BPREVIEW), "Xem hiệu ứng", Some("P"), Msg::EditCmd("preview", serde_json::Value::Null)),
             item(Some(ic::BSIDE), "Ẩn/hiện cột slide", None, Msg::ToggleSide),
