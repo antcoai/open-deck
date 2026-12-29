@@ -4,7 +4,7 @@ use super::icons as ic;
 use super::style::*;
 use crate::app::{App, Menu, Msg, Page, XState};
 use crate::layout::{self, HEADER};
-use iced::widget::{button, column, container, mouse_area, row, stack, text, tooltip, Column, Space};
+use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text, tooltip, Column, Space};
 #[allow(unused_imports)]
 use serde_json;
 use iced::{Alignment, Element, Length, Padding};
@@ -234,6 +234,52 @@ pub fn settings_layer(a: &App) -> Option<Element<'_, Msg>> {
         };
         theme_list = theme_list.push(button(r).width(Length::Fill).padding([7, 10]).style(st).on_press(Msg::SetTheme(t)));
     }
+    let cleanup_msg = if a.cleanup_note.is_empty() {
+        "Chỉ tắt tiến trình Chrome/Edge ẩn do OpenDeck tạo ra (không ảnh hưởng trình duyệt bạn đang mở)."
+    } else {
+        a.cleanup_note.as_str()
+    };
+    let cleanup_btn_lbl = if a.cleanup_busy { "Đang dọn…" } else { "Dọn tiến trình lỗi" };
+    let mut cleanup_btn = button(
+        text(cleanup_btn_lbl)
+            .size(12.5)
+            .font(SEMI)
+            .wrapping(iced::widget::text::Wrapping::None),
+    )
+    .padding([7, 12])
+    .style(outline);
+    if !a.cleanup_busy {
+        cleanup_btn = cleanup_btn.on_press(Msg::CleanupProcesses);
+    }
+    let body = column![
+        column![
+            text("CHỦ ĐỀ GIAO DIỆN (THEMES)").size(11.5).font(BOLD).color(p.muted),
+            theme_list,
+        ].spacing(6),
+        column![
+            text("VỊ TRÍ THANH ĐIỀU HƯỚNG (RAIL)").size(11.5).font(BOLD).color(p.muted),
+            row![
+                pick_btn("Cạnh trái", !a.rail_right, Msg::SetRailSide(false)),
+                pick_btn("Cạnh phải", a.rail_right, Msg::SetRailSide(true)),
+            ].spacing(8),
+        ].spacing(6),
+        column![
+            text(format!("ĐỘ RỘNG THANH RAIL ({:.0}px)", a.rail_w)).size(11.5).font(BOLD).color(p.muted),
+            row![
+                pick_btn("Gọn (56px)", a.rail_w < layout::RAIL_LABEL_THRESHOLD, Msg::SetRailWidth(layout::RAIL_MIN)),
+                pick_btn("Mở rộng hiện nhãn (188px)", a.rail_w >= layout::RAIL_LABEL_THRESHOLD, Msg::SetRailWidth(188.0)),
+            ].spacing(8),
+        ].spacing(6),
+        container(
+            row![
+                column![
+                    text("TIẾN TRÌNH NỀN (CHỤP SLIDE / VIDEO)").size(11.5).font(BOLD).color(p.muted),
+                    text(cleanup_msg).size(12).color(if a.cleanup_note.is_empty() { p.muted2 } else { p.ink }),
+                ].spacing(3).width(Length::Fill),
+                cleanup_btn,
+            ].spacing(10).align_y(Alignment::Center)
+        ).padding([10, 12]).style(panel(p.surface2, 9.0, Some(p.line))),
+    ].spacing(14).padding(Padding { top: 0.0, right: 12.0, bottom: 0.0, left: 0.0 });
     let modal = container(
         column![
             row![
@@ -244,33 +290,16 @@ pub fn settings_layer(a: &App) -> Option<Element<'_, Msg>> {
                 button(text("×").size(18).color(p.muted)).padding([2, 10]).style(flat).on_press(Msg::SettingsOpen(false)),
             ].align_y(Alignment::Center),
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
-            column![
-                text("CHỦ ĐỀ GIAO DIỆN (THEMES)").size(11.5).font(BOLD).color(p.muted),
-                theme_list,
-            ].spacing(6),
-            column![
-                text("VỊ TRÍ THANH ĐIỀU HƯỚNG (RAIL)").size(11.5).font(BOLD).color(p.muted),
-                row![
-                    pick_btn("Cạnh trái", !a.rail_right, Msg::SetRailSide(false)),
-                    pick_btn("Cạnh phải", a.rail_right, Msg::SetRailSide(true)),
-                ].spacing(8),
-            ].spacing(6),
-            column![
-                text(format!("ĐỘ RỘNG THANH RAIL ({:.0}px)", a.rail_w)).size(11.5).font(BOLD).color(p.muted),
-                row![
-                    pick_btn("Gọn (56px)", a.rail_w < layout::RAIL_LABEL_THRESHOLD, Msg::SetRailWidth(layout::RAIL_MIN)),
-                    pick_btn("Mở rộng hiện nhãn (188px)", a.rail_w >= layout::RAIL_LABEL_THRESHOLD, Msg::SetRailWidth(188.0)),
-                ].spacing(8),
-            ].spacing(6),
+            container(scrollable(body).width(Length::Fill)).max_height(500.0),
             row![
-                button(text("Mở log").size(12.5)).padding([7, 12]).style(outline).on_press(Msg::OpenLog),
+                button(text("Mở log").size(12.5).wrapping(iced::widget::text::Wrapping::None)).padding([7, 12]).style(outline).on_press(Msg::OpenLog),
                 Space::new().width(Length::Fill),
-                button(text("Tài khoản AI…").size(13)).padding([7, 14]).style(outline).on_press(Msg::Ac(crate::app::Ac::Open)),
-                button(text("Đóng").size(13).font(SEMI)).padding([7, 16]).style(ink_pill).on_press(Msg::SettingsOpen(false)),
+                button(text("Tài khoản AI…").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([7, 14]).style(outline).on_press(Msg::Ac(crate::app::Ac::Open)),
+                button(text("Đóng").size(13).font(SEMI).wrapping(iced::widget::text::Wrapping::None)).padding([7, 16]).style(ink_pill).on_press(Msg::SettingsOpen(false)),
             ].spacing(8),
         ]
         .spacing(14)
-        .width(460),
+        .width(480),
     )
     .padding(20)
     .style(pop(p.surface, p.line));

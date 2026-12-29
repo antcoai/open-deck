@@ -177,6 +177,15 @@ impl VideoService {
         std::fs::rename(&tmp, dir.join("meta.json")).map_err(|e| e.to_string())
     }
 
+    /// Huỷ toàn bộ tác vụ xuất video đang chạy (khi người dùng đóng ứng dụng).
+    pub fn cancel_all(&self) {
+        if let Ok(g) = self.jobs.lock() {
+            for c in g.values() {
+                c.cancel();
+            }
+        }
+    }
+
     /// Tạo job mới và xếp hàng kết xuất nền. Chế độ không lời đọc (tất cả `text` rỗng) không cần khoá Blaze TTS.
     pub fn start_create(
         self: &Arc<Self>,
