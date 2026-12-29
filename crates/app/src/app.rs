@@ -94,6 +94,8 @@ pub struct Showing {
     pub typed_at: Option<Instant>,
     /// chỉ một màn hình: cửa sổ chiếu đang thu nhỏ để xem màn người trình bày
     pub audience_hidden: bool,
+    /// cache số màn hình (< 2) để tránh gọi EnumDisplayMonitors liên tục trong snapshot()
+    pub single: bool,
 }
 
 /// Những gì đã gửi cho một webview (để không gửi lặp).
@@ -496,7 +498,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.i18n.open || self.video.open || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -515,7 +517,7 @@ impl App {
             Some(s) => {
                 let sh = &s.show;
                 let (cur, next) = layout::presenter(w, h);
-                let calm = self.ppop.is_none() && !sh.grid;
+                let calm = self.ppop.is_none() && !sh.grid && !self.i18n.open && !self.video.open;
                 let cover = match sh.screen {
                     Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen. Bấm B để tiếp tục.".to_string()),
                     Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng. Bấm W để tiếp tục.".into()),
@@ -940,7 +942,7 @@ impl App {
             let v = &sh.show;
             s.index = v.index;
             s.showing = true;
-            s.single = monitors::list().len() < 2;
+            s.single = sh.single;
             s.screen = v.screen.map(|x| match x { Screen::Black => "black", Screen::White => "white", Screen::End => "end" }.to_string());
             let el = v.timer.elapsed_at(Instant::now()).as_millis() as i64;
             s.timer = if v.timer.running() { remote::Timer { running: true, started_at: remotectl::now_ms() - el, acc: 0, target_ms: v.target_s as i64 * 1000 } }
@@ -1105,7 +1107,7 @@ impl App {
         let size = Size::new(1280.0, 720.0);
         let (id, open) = window::open(window::Settings { size, position, decorations: false, exit_on_close_request: false, ..Default::default() });
         self.forms_show_started();
-        self.showing = Some(Showing { show: Show::new(total, from, Instant::now()), audience: id, audience_size: size, audience_ready: false, typed_at: None, audience_hidden: false });
+        self.showing = Some(Showing { show: Show::new(total, from, Instant::now()), audience: id, audience_size: size, audience_ready: false, typed_at: None, audience_hidden: false, single: ms.len() < 2 });
         self.ppop = None;
         Task::batch([open.then(|id| measure(id, Msg::AudienceOpened(id))), self.sync()])
     }
@@ -1123,6 +1125,7 @@ impl App {
     fn show_cmd(&mut self, c: Cmd) -> Task<Msg> {
         let single = monitors::list().len() < 2;
         let Some(s) = self.showing.as_mut() else { return Task::none() };
+        s.single = single;
         let was_swapped = s.show.swapped;
         s.show.run(c, Instant::now());
         s.typed_at = s.show.typed.map(|_| Instant::now());
@@ -1173,7 +1176,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_some() || self.i18n.open || self.video.open || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1197,6 +1200,8 @@ impl App {
         if self.guide.is_some() {
             return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
         }
+        if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
+        if name == "Escape" && self.video.open { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
         if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
         if name == "Escape" && self.mau.open { return self.update(Msg::Mau(crate::mauctl::Mau::Close)) }
@@ -1902,8 +1907,10 @@ impl App {
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
-                if let Some(s) = &self.showing {
-                    if let Some(m) = monitors::pick(&monitors::list(), self.prefs.audience_display().as_deref(), false) {
+                if let Some(s) = &mut self.showing {
+                    let ms = monitors::list();
+                    s.single = ms.len() < 2;
+                    if let Some(m) = monitors::pick(&ms, self.prefs.audience_display().as_deref(), false) {
                         let id = s.audience;
                         let k = if cfg!(target_os = "windows") { self.scales.get(&id).copied().unwrap_or_else(monitors::primary_scale) } else { 1.0 };
                         t.push(window::set_mode(id, window::Mode::Windowed));
@@ -2158,8 +2165,13 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Msg> {
+        let tick_ms = if cfg!(target_os = "windows") && self.selftest.is_none() {
+            if self.showing.is_some() || self.page == Page::Edit { 33 } else { 50 }
+        } else {
+            16
+        };
         Subscription::batch([
-            iced::time::every(Duration::from_millis(16)).map(|_| Msg::Tick),
+            iced::time::every(Duration::from_millis(tick_ms)).map(|_| Msg::Tick),
             window::resize_events().map(|(id, s)| Msg::Resized(id, s)),
             window::close_events().map(Msg::Closed),
             window::close_requests().map(Msg::CloseRequested),

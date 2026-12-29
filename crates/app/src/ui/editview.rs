@@ -11,14 +11,14 @@ use iced::{Alignment, Color, Element, Length};
 
 fn tab<'a>(label: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
     button(column![
-        container(text(label).size(13.5).font(SEMI).color(if on { INK } else { MUTED2 }).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill).padding([7, 0]),
+        container(text(label).size(12.0).font(SEMI).color(if on { INK } else { MUTED2 }).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill).padding([7, 2]),
         container(Space::new()).height(2).width(Length::Fill).style(fill(if on { INK } else { Color::TRANSPARENT })),
     ]).width(Length::Fill).padding(0).style(|_, _| button::Style::default()).on_press(m).into()
 }
 
 fn tabs<'a>(items: Vec<Element<'a, Msg>>) -> Element<'a, Msg> {
     column![
-        container(iced::widget::Row::with_children(items).spacing(4)).padding(iced::Padding { top: 6.0, right: 8.0, bottom: 0.0, left: 8.0 }).height(EDIT_TABS - 1.0),
+        container(iced::widget::Row::with_children(items).spacing(6)).padding(iced::Padding { top: 6.0, right: 6.0, bottom: 0.0, left: 6.0 }).height(EDIT_TABS - 1.0),
         container(Space::new()).height(1).width(Length::Fill).style(fill(LINE)),
     ].into()
 }

@@ -27,7 +27,12 @@ use iced::{window, Element, Length};
 pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if a.showing.as_ref().is_some_and(|s| s.audience == id) { return presenter::audience(a) }
     if id != a.main { return container(iced::widget::Space::new()).into() }
-    if a.showing.is_some() { return resize_edges(presenter::view(a)) }
+    if a.showing.is_some() {
+        let mut st = stack![presenter::view(a)];
+        if let Some(il) = i18n::layer(a) { st = st.push(il); }
+        if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
+        return resize_edges(st.into());
+    }
     let page: Element<Msg> = match a.page {
         Page::Deck if a.deck.is_some() => deckview::view(a),
         Page::Edit if a.deck.is_some() => editview::view(a),
