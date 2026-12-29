@@ -69,12 +69,37 @@ pub fn sub_lines(text: &str) -> Vec<String> {
     sentences(text).into_iter().flat_map(|s| split_sub(&s)).collect()
 }
 
-/// Lập kế hoạch khung hình và phụ đề cho toàn bộ slide.
-pub fn build_plan(slides: &[PlanInput]) -> Vec<SlidePlan> {
+/// Hỗ trợ phụ đề song ngữ 2 dòng (ngăn bởi `\n`): ghép từng cặp dòng tương ứng để hiện 2 tầng rõ ràng.
+pub fn sub_lines_multiline(text: &str) -> Vec<String> {
+    let parts: Vec<&str> = text.split('\n').map(str::trim).filter(|s| !s.is_empty()).collect();
+    if parts.len() <= 1 {
+        return sub_lines(text.trim());
+    }
+    let primary = sub_lines(parts[0]);
+    let secondary = sub_lines(&parts[1..].join(" "));
+    if primary.is_empty() {
+        return secondary;
+    }
+    if secondary.is_empty() {
+        return primary;
+    }
+    let n = primary.len().max(secondary.len());
+    (0..n)
+        .map(|i| {
+            let p = primary.get(i.min(primary.len() - 1)).map(String::as_str).unwrap_or("");
+            let s = secondary.get(i.min(secondary.len() - 1)).map(String::as_str).unwrap_or("");
+            if s.is_empty() { p.to_string() } else if p.is_empty() { s.to_string() } else { format!("{p}\n{s}") }
+        })
+        .collect()
+}
+
+/// Lập kế hoạch khung hình và phụ đề cho toàn bộ slide (hỗ trợ ghi đè phụ đề song ngữ / phụ đề không tiếng).
+pub fn build_plan_with_subs(slides: &[PlanInput], sub_overrides: &[Option<String>]) -> Vec<SlidePlan> {
     let mut frame_acc: u64 = 0;
     slides
         .iter()
-        .map(|s| {
+        .enumerate()
+        .map(|(i, s)| {
             let audio = if s.audio_secs.is_finite() && s.audio_secs > 0.0 {
                 s.audio_secs
             } else {
@@ -86,18 +111,31 @@ pub fn build_plan(slides: &[PlanInput]) -> Vec<SlidePlan> {
                 MIN_SLIDE_SECS
             };
             let frames = (raw_dur * FPS as f64).round() as u32;
-            let lines = if audio > 0.0 { sub_lines(&s.text) } else { vec![] };
+            let dur = frames as f64 / FPS as f64;
+            let sub_src = sub_overrides
+                .get(i)
+                .and_then(|o| o.as_deref())
+                .filter(|x| !x.trim().is_empty())
+                .unwrap_or(&s.text);
+            let lines = if sub_src.trim().is_empty() {
+                vec![]
+            } else if audio > 0.0 || sub_overrides.get(i).and_then(|o| o.as_deref()).is_some_and(|x| !x.trim().is_empty()) {
+                sub_lines_multiline(sub_src)
+            } else {
+                vec![]
+            };
+            let cue_span = if audio > 0.0 { audio } else { (dur - LEAD - TAIL).max(1.5) };
             let total_chars: usize = lines.iter().map(|l| l.chars().count()).sum::<usize>().max(1);
             let mut t = LEAD;
             let mut cues = Vec::with_capacity(lines.len());
             for l in lines {
                 let from = t;
-                t += audio * (l.chars().count() as f64 / total_chars as f64);
+                t += cue_span * (l.chars().count() as f64 / total_chars as f64);
                 cues.push(Cue { from, to: t, text: l });
             }
             let sp = SlidePlan {
                 start: frame_acc as f64 / FPS as f64,
-                dur: frames as f64 / FPS as f64,
+                dur,
                 frames,
                 voice_at: LEAD,
                 cues,
@@ -106,6 +144,11 @@ pub fn build_plan(slides: &[PlanInput]) -> Vec<SlidePlan> {
             sp
         })
         .collect()
+}
+
+/// Lập kế hoạch khung hình và phụ đề cho toàn bộ slide.
+pub fn build_plan(slides: &[PlanInput]) -> Vec<SlidePlan> {
+    build_plan_with_subs(slides, &[])
 }
 
 fn stamp(secs: f64) -> String {
@@ -124,6 +167,27 @@ pub fn format_vtt(plan: &[SlidePlan]) -> String {
         for c in &p.cues {
             let esc = c.text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
             out.push_str(&format!("{} --> {}\n{esc}\n\n", stamp(p.start + c.from), stamp(p.start + c.to)));
+        }
+    }
+    out
+}
+
+/// Xuất file phụ đề WebVTT cho một ngôn ngữ bổ sung, căn khớp theo khung thời gian từng slide trong `plan`.
+pub fn format_extra_vtt(plan: &[SlidePlan], texts: &[String]) -> String {
+    let mut out = String::from("WEBVTT\n\n");
+    for (p, raw) in plan.iter().zip(texts.iter()) {
+        let lines = sub_lines_multiline(raw);
+        if lines.is_empty() {
+            continue;
+        }
+        let span = (p.dur - LEAD - TAIL).max(1.0);
+        let total_chars: usize = lines.iter().map(|l| l.chars().count()).sum::<usize>().max(1);
+        let mut t = p.start + LEAD;
+        for l in lines {
+            let from = t;
+            t += span * (l.chars().count() as f64 / total_chars as f64);
+            let esc = l.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+            out.push_str(&format!("{} --> {}\n{esc}\n\n", stamp(from), stamp(t)));
         }
     }
     out
@@ -160,5 +224,26 @@ mod tests {
         for l in &lines {
             assert!(l.chars().count() <= MAX_SUB_CHARS, "line too long: {l}");
         }
+    }
+
+    #[test]
+    fn supports_silent_subs_bilingual_and_extra_vtt() {
+        let inputs = [
+            PlanInput { text: String::new(), audio_secs: 0.0 },
+            PlanInput { text: "Xin chào các bạn.".into(), audio_secs: 3.0 },
+        ];
+        let overrides = [
+            Some("Slide bìa không tiếng.".into()),
+            Some("Xin chào các bạn.\nHello everyone.".into()),
+        ];
+        let p = build_plan_with_subs(&inputs, &overrides);
+        assert_eq!(p[0].cues.len(), 1);
+        assert_eq!(p[0].cues[0].text, "Slide bìa không tiếng.");
+        assert_eq!(p[1].cues.len(), 1);
+        assert!(p[1].cues[0].text.contains('\n'));
+        let extra = format_extra_vtt(&p, &["Welcome slide.".into(), "Hello everyone.".into()]);
+        assert!(extra.starts_with("WEBVTT\n\n"));
+        assert!(extra.contains("Welcome slide."));
+        assert!(extra.contains("Hello everyone."));
     }
 }

@@ -3,7 +3,7 @@
 //! CSS/WAAPI/SVG/video và không lệch tiếng nhờ căn mẫu PCM chính xác `frames * (48000 / 30)`.
 
 use crate::plan::{SlidePlan, FPS};
-use capture::{encode_component, find_chrome, Cancel};
+use capture::{encode_component, Cancel};
 use chromiumoxide::cdp::browser_protocol::emulation::{SetDeviceMetricsOverrideParams, SetFocusEmulationEnabledParams};
 use chromiumoxide::cdp::browser_protocol::fetch::{
     self, ContinueRequestParams, EventRequestPaused, FailRequestParams, RequestPattern,
@@ -106,7 +106,7 @@ fn stage_html(w: u32, h: u32) -> String {
     format!(
         r#"<!doctype html><meta charset="utf-8"><style>html,body{{margin:0;background:#000;overflow:hidden}}iframe{{position:fixed;left:0;top:0;width:{w}px;height:{h}px;border:0;background:#fff}}
 #sub{{position:fixed;left:8%;right:8%;bottom:{sub_b}px;z-index:9;text-align:center;pointer-events:none}}
-#sub span{{display:inline-block;max-width:100%;padding:.28em .7em;border-radius:.35em;background:rgba(10,12,16,.82);color:#fff;font:600 {sub_fs}px/1.35 "Be Vietnam Pro","Inter","Noto Sans","Segoe UI",system-ui,sans-serif}}</style>
+#sub span{{display:inline-block;max-width:100%;white-space:pre-line;padding:.28em .7em;border-radius:.35em;background:rgba(10,12,16,.82);color:#fff;font:600 {sub_fs}px/1.35 "Be Vietnam Pro","Inter","Noto Sans","Segoe UI",system-ui,sans-serif}}</style>
 <div id="sub"></div><script>
 let cur=null,nu=null;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 addEventListener('message',e=>{{if(nu&&e.source===nu.contentWindow&&e.data&&e.data.deck==='ready')nu._ready=true}});
@@ -330,7 +330,7 @@ pub async fn render_video<F>(opts: RenderOpts<'_>, on_progress: F) -> Result<(),
 where
     F: Fn(f64) + Send + Sync,
 {
-    let chrome_exe = find_chrome().ok_or_else(|| "Không tìm thấy Chrome hay Edge trên máy để quay slide.".to_string())?;
+    let chrome_exe = capture::pick_working_chrome().await.map_err(|e| format!("Không tìm thấy Chrome hay Edge chụp được slide: {e}"))?;
     let (w, h) = opts.size;
     let k = (1920.0 / w.max(h) as f64).min(1.0);
     let ow = (((w as f64 * k) / 2.0).round() as u32 * 2).max(2);

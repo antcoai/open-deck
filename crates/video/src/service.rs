@@ -2,7 +2,7 @@
 //! Tương thích 100% cấu trúc `<videosDir>/<12-hex-id>/meta.json` của bản Electron để `library::videos()` đọc thẳng.
 
 use crate::blaze::{chunks, BlazeClient, DEFAULT_VOICE, MAX_CHUNK};
-use crate::plan::{build_plan, format_vtt, PlanInput};
+use crate::plan::{build_plan_with_subs, format_extra_vtt, format_vtt, PlanInput};
 use crate::render::{decode_pcm, find_ffmpeg, render_video, RenderOpts, RenderSlide, SAMPLE_RATE};
 use capture::Cancel;
 use deck::Deck;
@@ -21,11 +21,21 @@ pub fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// Một gói phụ đề ngôn ngữ bổ sung xuất kèm (`phu-de-<lang>.vtt`).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct ExtraSubtitle {
+    pub lang: String,
+    pub slides: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SlideScript {
     pub file: String,
     pub title: String,
     pub text: String,
+    /// Phụ đề ghi đè (ví dụ song ngữ 2 dòng `dòng1\ndòng2` hoặc phụ đề cho video không tiếng).
+    #[serde(default)]
+    pub sub_text: String,
     #[serde(default)]
     pub transition: String,
     #[serde(default, rename = "transitionDuration")]
@@ -44,6 +54,12 @@ pub struct VideoMeta {
     pub voice: String,
     pub speed: f64,
     pub subtitles: bool,
+    /// Mã ngôn ngữ áp từ `i18n/<lang>.json` (rỗng = giữ ngôn ngữ gốc của bộ slide).
+    #[serde(default)]
+    pub lang: String,
+    /// Các ngôn ngữ phụ đề WebVTT bổ sung xuất kèm.
+    #[serde(default)]
+    pub extra_vtts: Vec<ExtraSubtitle>,
     pub slides: Vec<SlideScript>,
     pub status: String, // "wait" | "run" | "done" | "error"
     pub progress: f64,
@@ -68,6 +84,8 @@ pub struct CreateVideoReq {
     pub voice: String,
     pub speed: f64,
     pub subtitles: bool,
+    pub lang: String,
+    pub extra_vtts: Vec<ExtraSubtitle>,
     pub slides: Vec<SlideScript>,
 }
 
@@ -205,6 +223,8 @@ impl VideoService {
             voice,
             speed: req.speed.clamp(0.6, 1.5),
             subtitles: req.subtitles,
+            lang: req.lang.trim().to_string(),
+            extra_vtts: req.extra_vtts,
             slides,
             status: "wait".into(),
             progress: 0.0,
@@ -280,6 +300,22 @@ impl VideoService {
             let _guard = svc.queue.lock().await;
             let tmp_mp4 = std::env::temp_dir().join(format!("opendeck-vid-{}.mp4", work_meta.id));
             let res: Result<(), String> = async {
+                // Nếu chọn ngôn ngữ i18n, áp bản dịch lên bản sao tạm (tuyệt đối không sửa bộ slide gốc)
+                if !work_meta.lang.is_empty() {
+                    if let Some(tr) = edit::i18n::load_lang(&snap, &work_meta.lang) {
+                        for s in &work_meta.slides {
+                            if let Some(st) = tr.slides.get(&s.file) {
+                                let p_slide = snap.join(&s.file);
+                                if let Ok(raw_html) = std::fs::read_to_string(&p_slide) {
+                                    let (translated, applied, _) = edit::i18n::apply_translation_to_html(&raw_html, &s.file, Some(&s.title), st);
+                                    if applied > 0 {
+                                        let _ = std::fs::write(&p_slide, translated);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 let mut render_slides = Vec::with_capacity(work_meta.slides.len());
                 let mut plan_inputs = Vec::with_capacity(work_meta.slides.len());
                 let n = work_meta.slides.len().max(1);
@@ -317,7 +353,12 @@ impl VideoService {
                     });
                 }
 
-                let plan = build_plan(&plan_inputs);
+                let sub_overrides: Vec<Option<String>> = work_meta
+                    .slides
+                    .iter()
+                    .map(|s| (!s.sub_text.trim().is_empty()).then(|| s.sub_text.clone()))
+                    .collect();
+                let plan = build_plan_with_subs(&plan_inputs, &sub_overrides);
                 let poster_path = dir.join("poster.jpg");
                 let last_emit = Mutex::new(std::time::Instant::now());
                 let meta_prog = Mutex::new(work_meta.clone());
@@ -354,6 +395,11 @@ impl VideoService {
                 std::fs::copy(&tmp_mp4, &dst_tmp).map_err(|e| e.to_string())?;
                 std::fs::rename(&dst_tmp, dir.join("video.mp4")).map_err(|e| e.to_string())?;
                 std::fs::write(dir.join("phu-de.vtt"), format_vtt(&plan)).map_err(|e| e.to_string())?;
+                for ex in &work_meta.extra_vtts {
+                    if let Some(code) = edit::i18n::sanitize_lang_code(&ex.lang) {
+                        let _ = std::fs::write(dir.join(format!("phu-de-{code}.vtt")), format_extra_vtt(&plan, &ex.slides));
+                    }
+                }
                 work_meta.duration = plan.iter().map(|p| p.dur).sum();
                 work_meta.bytes = std::fs::metadata(dir.join("video.mp4")).map(|m| m.len()).unwrap_or(0);
                 work_meta.has_poster = poster_path.is_file();

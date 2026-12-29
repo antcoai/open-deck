@@ -224,6 +224,54 @@ pub struct Capturer {
     pid: Option<u32>,
 }
 
+/// Tìm trình duyệt nhân Chromium chụp được slide thật (tự thử và fallback nếu Chrome lỗi CDP).
+/// Lưu bộ nhớ đệm trong tiến trình để các lần gọi sau trả về ngay.
+pub async fn pick_working_chrome() -> Result<PathBuf> {
+    let cands = find_chromes();
+    if cands.is_empty() {
+        return Err(CaptureError::NoChrome);
+    }
+    if cands.len() == 1 {
+        return Ok(cands[0].clone());
+    }
+    let (verified, broken) = {
+        let v = verified_set().lock().unwrap().clone();
+        let b = broken_set().lock().unwrap().clone();
+        (v, b)
+    };
+    if let Some(hit) = cands.iter().find(|e| verified.contains(*e)) {
+        return Ok(hit.clone());
+    }
+    let mut ordered = Vec::with_capacity(cands.len());
+    ordered.extend(cands.iter().filter(|e| !broken.contains(*e)).cloned());
+    ordered.extend(cands.iter().filter(|e| broken.contains(*e)).cloned());
+    let mut last_err = None;
+    for exe in ordered {
+        let cap = match Capturer::launch_exe(exe.clone(), None, false).await {
+            Ok(c) => c,
+            Err(e) => {
+                broken_set().lock().unwrap().insert(exe);
+                last_err = Some(e);
+                continue;
+            }
+        };
+        let probe = cap.probe_screenshot().await;
+        cap.close().await;
+        match probe {
+            Ok(()) => {
+                verified_set().lock().unwrap().insert(exe.clone());
+                return Ok(exe);
+            }
+            Err(e) => {
+                eprintln!("[capture] {:?} lỗi chụp ({e}), chuyển sang trình duyệt dự phòng...", exe);
+                broken_set().lock().unwrap().insert(exe);
+                last_err = Some(e);
+            }
+        }
+    }
+    Err(last_err.unwrap_or(CaptureError::NoChrome))
+}
+
 impl Capturer {
     async fn launch_exe(exe: PathBuf, user_data_dir: Option<PathBuf>, no_sandbox: bool) -> Result<Self> {
         let (dir, temp_dir) = match user_data_dir {
