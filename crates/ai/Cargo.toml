@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 deck = { path = "../deck" }
+edit = { path = "../edit" }
 remote = { path = "../remote" }
 capture = { path = "../capture" }
 replica = { path = "../replica" }

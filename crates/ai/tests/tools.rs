@@ -206,7 +206,7 @@ fn cong_cu_giong_het_ban_js() {
         ["get_deck", "get_standard", "read_slide", "write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_theme", "create_deck", "view_slides", "check_deck", "read_attachment", "view_attachment", "update_brief", "search_history", "read_turn", "use_image"]
     );
     // công cụ clone chỉ có ở bản Rust
-    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources", "set_format"]);
+    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources", "set_format", "read_deck_text", "patch_deck_text"]);
     assert_eq!(TOOLS[2].input_schema, json!({ "type": "object", "properties": { "slide": { "type": "integer", "description": "số slide, từ 1" } }, "required": ["slide"], "additionalProperties": false }));
 }
 

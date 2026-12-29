@@ -241,6 +241,35 @@ fn slides(a: &App) -> Element<'_, Msg> {
         text("·").size(14).color(ICO),
         button(text(format!("tạo {} trống", a.format.name.to_lowercase())).size(14).font(MEDIUM).color(BLUE)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::NewBlank(a.format.id)),
     ].spacing(6).align_y(Alignment::Center)).center_x(Length::Fill).padding([24, 16]));
+    if a.format.is_slides() {
+        let mut tpl_row = Row::new().spacing(10);
+        for t in deck::templates::TEMPLATES {
+            let acc = rgb(u32::from_str_radix(t.accent_hex.trim_start_matches('#'), 16).unwrap_or(0x2563eb));
+            tpl_row = tpl_row.push(
+                button(
+                    column![
+                        row![
+                            container(Space::new()).width(18).height(4).style(panel(acc, 2.0, None)),
+                            Space::new().width(Length::Fill),
+                            text(format!("{} slide", t.slide_count)).size(11).color(MUTED2),
+                        ].align_y(Alignment::Center),
+                        text(t.name).size(13).font(SEMI).color(INK),
+                        text(t.subtitle).size(11.5).color(MUTED),
+                    ].spacing(4)
+                )
+                .width(Length::Fill)
+                .padding([10, 12])
+                .style(outline)
+                .on_press(Msg::CreateFromTemplate(t.id)),
+            );
+        }
+        col = col.push(
+            column![
+                text("Tạo nhanh từ mẫu chuẩn (0 token)").size(13.5).font(SEMI).color(INK),
+                tpl_row,
+            ].spacing(8)
+        ).push(Space::new().height(16));
+    }
     col = col.push(Space::new().height(16)).push(text("Bộ slide của tôi").size(14).font(SEMI).color(INK)).push(Space::new().height(10));
     if a.library.is_empty() {
         col = col.push(container(text("Chưa có bộ slide nào. Mở một gói slide hoặc nhờ AI tạo.").size(14).color(MUTED2)).padding(16).width(Length::Fill).style(panel(iced::Color::WHITE, 14.0, Some(LINE))));

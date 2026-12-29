@@ -695,6 +695,46 @@ impl AiService {
         Ok(models(&a, self.inner.cfg.gemini_base.as_deref()).await)
     }
 
+    /// Dịch một bộ slide sang ngôn ngữ `lang` không phá huỷ file gốc (`i18n/<lang>.json`).
+    /// Trả về `(DeckTranslation, số_khối_đã_dịch, nhãn_tài_khoản_hoặc_model)`.
+    pub async fn translate_deck(
+        &self,
+        preferred_account_id: Option<&str>,
+        slides: Vec<edit::spell::SlideText>,
+        lang: String,
+        label_override: Option<String>,
+        cancel: CancellationToken,
+    ) -> R<(edit::i18n::DeckTranslation, usize, String)> {
+        let i = self.inner.clone();
+        let list = i.accounts.list();
+        let acc_id = preferred_account_id
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| list.iter().find(|a| a.api_key.as_deref().is_some_and(|k| !k.is_empty())).map(|a| a.id.clone()))
+            .or_else(|| list.first().map(|a| a.id.clone()))
+            .ok_or_else(|| "Chưa có tài khoản AI. Mở Cài đặt tài khoản AI để thêm.".to_string())?;
+        let acc = i.accounts.need(&acc_id)?;
+        let bin = if acc.provider == "gemini" { None } else { i.accounts.bin(&acc.provider) };
+        let env = i.accounts.env(&acc);
+        let mcp = i.asker_mcp().await?;
+        let (tr, blocks) = crate::i18n::run_translate_deck(
+            &acc,
+            bin,
+            env,
+            &i.cfg.data_dir,
+            i.cfg.gemini_base.as_deref(),
+            &mcp.url,
+            &mcp.token,
+            &slides,
+            &lang,
+            label_override.as_deref(),
+            cancel,
+        )
+        .await?;
+        let model_label = acc.model.clone().filter(|m| !m.is_empty()).unwrap_or_else(|| acc.label.clone());
+        Ok((tr, blocks, model_label))
+    }
+
     /// Hỏi nhanh AI không công cụ (tái dùng cho tính năng Viết lời đọc video…).
     pub async fn ask_text(&self, message: &str, system: &str, account_id: Option<&str>) -> R<String> {
         let mcp = self.inner.asker_mcp().await?;

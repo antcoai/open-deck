@@ -86,6 +86,11 @@
         <button id="bReactToggle">Cảm xúc bay</button>
       </div>
     </div>
+    <div class="sec" id="i18nBox" style="display:none">
+      <h4>Đa ngôn ngữ khán giả</h4>
+      <button id="bI18nToggle" style="margin-bottom:6px;padding:7px 10px;border-radius:8px;border:1px solid #363636;background:#242424;color:#ececec;font-size:13px">🌐 Mở chọn ngôn ngữ</button>
+      <div id="i18nLangs" style="display:flex;flex-wrap:wrap;gap:6px"></div>
+    </div>
     <div class="sec" id="formBox" style="display:none">
       <h4 id="formTitle">Biểu mẫu</h4>
       <div id="formStage" style="font-size:13px;opacity:.85"></div>
@@ -167,6 +172,20 @@
     $('bReactToggle').classList.toggle('on', !!state.reactionsOn);
     $('bReactToggle').textContent = (state.reactionsOn ? '✓ ' : '') + (en ? 'Reactions' : 'Cảm xúc bay');
 
+    const allLangs = Array.isArray(state.i18nAllLangs) ? state.i18nAllLangs : [];
+    const allowedCodes = new Set((Array.isArray(state.i18nLangs) ? state.i18nLangs : []).map(l => l.code));
+    if (allLangs.length > 0) {
+      $('i18nBox').style.display = 'flex';
+      $('bI18nToggle').classList.toggle('on', !!state.i18nOpen);
+      $('bI18nToggle').textContent = (state.i18nOpen ? '✓ ' : '') + (en ? 'Audience Language Picker' : 'Mở chọn ngôn ngữ cho khán giả');
+      $('i18nLangs').innerHTML = allLangs.map(l => {
+        const on = allowedCodes.has(l.code);
+        return '<button class="' + (on ? 'on' : '') + '" data-il="' + esc(l.code) + '" style="padding:5px 10px;border-radius:999px;border:1px solid ' + (on ? '#2563eb' : '#363636') + ';background:' + (on ? '#1e3a8a' : '#242424') + ';color:#fff;font-size:12px">' + (on ? '✓ ' : '') + esc(l.label) + '</button>';
+      }).join('');
+    } else {
+      $('i18nBox').style.display = 'none';
+    }
+
     const f = state.form;
     if (f) {
       const qs = f.form.questions, n = qs.length, sq = f.stageQ, kind = f.form.kind || 'survey';
@@ -217,6 +236,8 @@
   $('qrModeSeg').onclick = e => { const b = e.target.closest('[data-m]'); if (b) cmd('audienceQrMode', b.dataset.m); };
   $('bQaToggle').onclick = () => cmd('qaToggle');
   $('bReactToggle').onclick = () => cmd('reactionsToggle');
+  $('bI18nToggle').onclick = () => cmd('i18nToggle');
+  $('i18nLangs').onclick = e => { const b = e.target.closest('[data-il]'); if (b) cmd('i18nToggleLang', b.dataset.il); };
   $('bFormPrev').onclick = () => cmd('formStagePrev');
   $('bQuizNext').onclick = () => cmd('quizNext');
   $('bDraw').onclick = () => cmd(state.form && state.form.winner ? 'formDrawHide' : 'formDraw');

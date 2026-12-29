@@ -24,6 +24,7 @@ pub const ALLOWED_CMDS: &[&str] = &[
     "black", "white", "replay", "timerToggle", "timerReset", "end",
     "audienceQrMode", "audienceQrCycle",
     "qaToggle", "reactionsToggle", "qaAnswer", "qaSpotlight", "qaDelete",
+    "i18nToggle", "i18nToggleLang",
     "formClose", "formReopen", "formStage", "formStageNext", "formStagePrev",
     "quizNext", "quizReveal", "formDraw", "formDrawHide",
 ];
@@ -139,9 +140,13 @@ enum Bus {
     Draw(Arc<String>),
 }
 
+/// Hàm dịch tạm HTML slide theo `(deck_root, rel_file, lang_code, raw_html)` — giữ `remote` không phụ thuộc nội bộ vào `edit`.
+pub type SlideTranslator = Arc<dyn Fn(&Path, &str, &str, &str) -> String + Send + Sync>;
+
 struct St {
     snapshot: Snapshot,
     deck: Option<Arc<RemoteDeck>>,
+    translator: Option<SlideTranslator>,
     /// File khán giả tải về (`/watch/download`), do app tạo.
     download: Option<(PathBuf, String)>,
     rev: u64,
@@ -297,6 +302,7 @@ impl RemoteServer {
             st: Mutex::new(St {
                 snapshot: Snapshot::default(),
                 deck: None,
+                translator: None,
                 download: None,
                 rev: 1,
                 draw_seq: 0,
@@ -342,6 +348,11 @@ impl RemoteServer {
 
     /// File cho khán giả tải (`/watch/download`) và tên gợi ý khi lưu; None để gỡ.
     /// Chỉ tải được khi snapshot có `download = true`.
+    /// Gắn callback dịch slide tạm thời khi khán giả chọn `?lang=<code>`.
+    pub fn set_translator(&self, tr: Option<SlideTranslator>) {
+        self.inner.st.lock().unwrap().translator = tr;
+    }
+
     pub fn set_download(&self, file: Option<(PathBuf, String)>) {
         self.inner.st.lock().unwrap().download = file;
         self.inner.broadcast(None);
@@ -637,7 +648,7 @@ async fn handle(
             return sse(inner.clone(), false, first);
         }
         if get && (deck_match.is_some() || p.starts_with("/watch/deck/")) {
-            return serve_deck_file(&inner, p, deck_match).await;
+            return serve_deck_file(&inner, p, q, deck_match).await;
         }
         if get && p == "/watch/download" {
             let (file, allowed) = { let st = inner.st.lock().unwrap(); (st.download.clone(), st.snapshot.download) };
@@ -812,7 +823,7 @@ async fn handle(
     empty(StatusCode::NOT_FOUND)
 }
 
-async fn serve_deck_file(inner: &Inner, p: &str, deck_match: Option<(&str, &str, &str)>) -> Response {
+async fn serve_deck_file(inner: &Inner, p: &str, q: Option<&str>, deck_match: Option<(&str, &str, &str)>) -> Response {
     let (deck_id, rel) = match deck_match {
         Some((_, id, rel)) => match (decode(id), decode(rel)) {
             (Some(a), Some(b)) => (a, b),
@@ -824,10 +835,13 @@ async fn serve_deck_file(inner: &Inner, p: &str, deck_match: Option<(&str, &str,
             (parts.get(3).copied().unwrap_or("").to_string(), parts.get(4..).map(|r| r.join("/")).unwrap_or_default())
         }
     };
-    let (deck, max_r) = {
+    let req_lang = query_get(q, "lang").map(|s| s.trim().to_ascii_lowercase()).filter(|s| !s.is_empty());
+    let (deck, max_r, translator, lang_allowed) = {
         let st = inner.st.lock().unwrap();
         let all = if st.snapshot.share_all { usize::MAX } else { 0 };
-        (st.deck.clone(), st.snapshot.index.max(st.snapshot.max_reached).max(all))
+        let allowed = st.snapshot.i18n_open
+            && req_lang.as_deref().is_some_and(|code| st.snapshot.i18n_langs.iter().any(|l| l.code.eq_ignore_ascii_case(code)));
+        (st.deck.clone(), st.snapshot.index.max(st.snapshot.max_reached).max(all), st.translator.clone(), allowed)
     };
     let Some(d) = deck.filter(|d| d.id.is_empty() || d.id == deck_id) else {
         return resp(StatusCode::NOT_FOUND, "text/plain; charset=utf-8", "Deck not found");
@@ -847,7 +861,20 @@ async fn serve_deck_file(inner: &Inner, p: &str, deck_match: Option<(&str, &str,
     let ct = mime(&file);
     if ct.starts_with("text/html") {
         return match tokio::fs::read(&file).await {
-            Ok(b) => html(strip_notes(&String::from_utf8_lossy(&b))),
+            Ok(b) => {
+                let raw = String::from_utf8_lossy(&b).into_owned();
+                let rendered = if lang_allowed {
+                    if let (Some(tr), Some(code)) = (translator, req_lang.as_deref()) {
+                        tr(&d.root, norm, code, &raw)
+                    } else {
+                        raw
+                    }
+                } else {
+                    raw
+                };
+                // Luôn bỏ ghi chú diễn giả SAU bước dịch để không rò rỉ ghi chú ở bất kỳ ngôn ngữ nào.
+                html(strip_notes(&rendered))
+            }
             Err(_) => not_found(),
         };
     }
