@@ -735,6 +735,53 @@ impl AiService {
         Ok((tr, blocks, model_label))
     }
 
+    /// Gợi ý gom nhóm Q&A & trả lời ngắn dựa trên ghi chú diễn giả (`notes`). Chỉ đọc, không chạm file bộ slide.
+    pub async fn suggest_qa(
+        &self,
+        preferred_account_id: Option<&str>,
+        qa: Vec<crate::copilot::QaInput>,
+        notes: Vec<crate::copilot::SlideNote>,
+        unanswered_only: bool,
+        cancel: CancellationToken,
+    ) -> R<crate::copilot::CopilotResult> {
+        let i = self.inner.clone();
+        let list = i.accounts.list();
+        let acc_id = preferred_account_id
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .or_else(|| list.iter().find(|a| a.api_key.as_deref().is_some_and(|k| !k.is_empty())).map(|a| a.id.clone()))
+            .or_else(|| list.first().map(|a| a.id.clone()))
+            .ok_or_else(|| "Chưa có tài khoản AI. Mở Cài đặt tài khoản AI để thêm.".to_string())?;
+        let mut chosen = i.accounts.need(&acc_id)?;
+        if chosen.provider == "claude" && chosen.model.is_none() {
+            chosen.model = Some("haiku".into());
+        }
+        let used_label = match chosen.model.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+            Some(m) => format!("{} ({m})", chosen.label.trim()),
+            None => chosen.label.trim().to_string(),
+        };
+        let model_short = chosen.model.clone().filter(|m| !m.is_empty()).unwrap_or_else(|| chosen.provider.clone());
+        let bin = if chosen.provider == "gemini" { None } else { i.accounts.bin(&chosen.provider) };
+        let env = i.accounts.env(&chosen);
+        let mcp = i.asker_mcp().await?;
+        crate::copilot::run_copilot(
+            &chosen,
+            &used_label,
+            &model_short,
+            bin,
+            env,
+            &i.cfg.data_dir,
+            i.cfg.gemini_base.as_deref(),
+            &mcp.url,
+            &mcp.token,
+            &qa,
+            &notes,
+            unanswered_only,
+            cancel,
+        )
+        .await
+    }
+
     /// Hỏi nhanh AI không công cụ (tái dùng cho tính năng Viết lời đọc video…).
     pub async fn ask_text(&self, message: &str, system: &str, account_id: Option<&str>) -> R<String> {
         let mcp = self.inner.asker_mcp().await?;

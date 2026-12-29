@@ -110,6 +110,46 @@ pub fn engage_pop(a: &App) -> Column<'_, Msg> {
                 r.allow_download, (!r.download_busy).then_some(Msg::AllowDownload)),
         ].spacing(6));
         c = c.push(wide("Xuất danh sách Q&A (.md)".into(), false, Some(Msg::QaExport)));
+        let cp = &a.copilot;
+        let mut cp_box = column![
+            row![
+                text("✨ AI Co-pilot Q&A").size(12.5).font(SEMI).color(P_TXT),
+                Space::new().width(Length::Fill),
+                if cp.busy {
+                    small_btn("Dừng".into(), false, Some(Msg::CopilotCancel))
+                } else {
+                    small_btn("Gợi ý AI".into(), false, (!qa.is_empty()).then_some(Msg::CopilotRun))
+                },
+            ].spacing(6).align_y(Alignment::Center),
+        ].spacing(6);
+        if cp.busy {
+            cp_box = cp_box.push(text("Đang gom nhóm câu hỏi & đối chiếu ghi chú…").size(11.5).color(P_MUT));
+        } else if !cp.error.is_empty() {
+            cp_box = cp_box.push(text(cp.error.clone()).size(11.5).color(rgb(0xff6b5e)));
+        } else if !cp.clusters.is_empty() {
+            cp_box = cp_box.push(row![
+                text(format!("{} nhóm · {}", cp.clusters.len(), cp.model)).size(11).color(P_MUT),
+                Space::new().width(Length::Fill),
+                button(text("Xoá").size(11).color(P_MUT)).padding([1, 6]).style(|_, _| button::Style::default()).on_press(Msg::CopilotClear),
+            ].align_y(Alignment::Center));
+            for cl in &cp.clusters {
+                let ids: Vec<String> = cl.question_ids.clone();
+                let meta = match (cl.related_slide, cl.from_notes) {
+                    (Some(n), true) => format!(" · Slide {n}"),
+                    _ => " · Ngoài ghi chú".into(),
+                };
+                cp_box = cp_box.push(container(column![
+                    text(format!("{} ({}){meta}", cl.topic, cl.count)).size(12).font(SEMI).color(P_TXT),
+                    text(cl.suggested_answer.clone()).size(12).color(P_MUT).line_height(1.4),
+                    if !ids.is_empty() {
+                        Element::from(small_btn("✓ Trả lời cả nhóm".into(), false, Some(Msg::AudCmd("qaAnswerBatch".into(), json!(ids)))))
+                    } else {
+                        Space::new().into()
+                    },
+                ].spacing(5)).padding([7, 9]).width(Length::Fill).style(panel(rgb(0x181c22), 7.0, Some(P_LINE2))));
+            }
+        }
+        c = c.push(container(cp_box).padding([8, 10]).width(Length::Fill).style(panel(rgb(0x1c1c1c), 9.0, Some(P_LINE))));
         if !a.engage.qa_prep.is_empty() {
             let mut prep = column![text(format!("💡 Gợi ý trả lời Q&A chuẩn bị trước ({})", a.engage.qa_prep.len())).size(12.5).font(SEMI).color(P_TXT)].spacing(6);
             for (slide, q, ans) in &a.engage.qa_prep {
@@ -130,7 +170,14 @@ pub fn engage_pop(a: &App) -> Column<'_, Msg> {
                 .style(move |_, _| button::Style { background: Some(if on { BLUE } else { rgb(0x292929) }.into()), text_color: P_TXT,
                     border: iced::Border { color: if on { BLUE } else { P_LINE2 }, width: 1.0, radius: 6.0.into() }, ..Default::default() });
             let card = column![
-                row![text(if q.author.is_empty() { "Ẩn danh".to_string() } else { q.author.clone() }).size(11).color(P_MUT), Space::new().width(Length::Fill), text(hm(q.at)).size(11).color(P_MUT)],
+                row![
+                    text(if q.author.is_empty() { "Ẩn danh".to_string() } else { q.author.clone() }).size(11).color(P_MUT),
+                    if let Some(sn) = q.slide.filter(|&n| n >= 1) {
+                        Element::from(container(text(format!("Slide {sn}")).size(10).font(BOLD).color(P_ACC2)).padding([1, 5]).style(panel(rgb(0x1b2b44), 4.0, None)))
+                    } else { Space::new().into() },
+                    Space::new().width(Length::Fill),
+                    text(hm(q.at)).size(11).color(P_MUT),
+                ].spacing(6).align_y(Alignment::Center),
                 text(q.text.clone()).size(13).color(P_TXT).line_height(1.4),
                 row![
                     btn(if q.spotlight { "Bỏ chiếu" } else { "Chiếu lên màn" }, q.spotlight, Msg::AudCmd("qaSpotlight".into(), json!(id))),

@@ -27,7 +27,7 @@
   button:active{transform:scale(.97);opacity:.9}
   .nav button{height:72px;font-size:19px;font-weight:700}
   .nav .next{background:var(--acc);border-color:var(--acc);color:#fff}
-  .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .acts{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
   .acts button{height:44px;font-size:12.5px;font-weight:600;padding:0 6px}
   .acts button.on{background:var(--acc);border-color:var(--acc);color:#fff}
   .sec{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
@@ -65,6 +65,7 @@
       <button id="bBlack">Màn đen</button>
       <button id="bWhite">Màn trắng</button>
       <button id="bReplay">Chạy lại</button>
+      <button id="bClearInk">Xoá nét</button>
       <button id="bTimer">Đồng hồ</button>
     </div>
     <div class="nav" id="swipeZone">
@@ -106,6 +107,15 @@
         <button id="bFormShow">Hiện trên màn chiếu</button>
         <button id="bFormOpen">Đóng nhận trả lời</button>
       </div>
+    </div>
+    <div class="sec" id="cpBox">
+      <h4>✨ AI Co-pilot Q&amp;A</h4>
+      <div class="seg2">
+        <button id="bCpRun">Gợi ý AI</button>
+        <button id="bCpCancel" style="display:none">Dừng</button>
+        <button id="bCpClear">Xoá</button>
+      </div>
+      <div id="cpOut" style="display:flex;flex-direction:column;gap:6px;font-size:12.5px"></div>
     </div>
     <div class="qalist" id="qaList"></div>
   </div>
@@ -211,9 +221,27 @@
       $('formBox').style.display = 'none';
     }
 
+    const cpd = state.copilot || null;
+    $('bCpRun').disabled = !!(cpd && cpd.busy);
+    $('bCpRun').textContent = (cpd && cpd.busy) ? 'Đang gợi ý…' : 'Gợi ý AI';
+    $('bCpCancel').style.display = (cpd && cpd.busy) ? '' : 'none';
+    if (cpd && cpd.error) {
+      $('cpOut').innerHTML = '<div style="color:#ff8a80">' + esc(cpd.error) + '</div>';
+    } else if (cpd && Array.isArray(cpd.clusters) && cpd.clusters.length) {
+      $('cpOut').innerHTML = cpd.clusters.map(cl => {
+        const ids = (cl.questionIds || []).join(',');
+        return '<div style="padding:8px;border:1px solid #363636;border-radius:8px;background:#1f1f1f">'
+          + '<div style="font-weight:700;color:#ececec">' + esc(cl.topic || '') + ' (' + (cl.questionIds || []).length + ')</div>'
+          + '<div style="color:#bbb;margin:4px 0">' + esc(cl.suggestedAnswer || '') + '</div>'
+          + (ids ? '<button data-cpids="' + esc(ids) + '" style="padding:4px 8px;border-radius:6px;border:1px solid #2563eb;background:#1e3a8a;color:#fff;font-size:12px">✓ Đánh dấu cả nhóm</button>' : '')
+          + '</div>';
+      }).join('');
+    } else {
+      $('cpOut').innerHTML = '';
+    }
     $('qaList').innerHTML = qa.length ? qa.map(q =>
       '<div class="qi' + (q.answered ? ' ans' : '') + (q.spotlight ? ' spot' : '') + '" data-id="' + esc(q.id) + '">'
-      + '<div class="qmeta"><span>' + esc(q.author || (en ? 'Anonymous' : 'Ẩn danh')) + '</span><span>' + (q.answered ? '✓' : '') + '</span></div>'
+      + '<div class="qmeta"><span>' + esc(q.author || (en ? 'Anonymous' : 'Ẩn danh')) + (q.slide ? ' · Slide ' + esc(q.slide) : '') + '</span><span>' + (q.answered ? '✓' : '') + '</span></div>'
       + '<div class="qtxt">' + esc(q.text) + '</div>'
       + '<div class="qbtns">'
       + '<button data-qa="spot" class="' + (q.spotlight ? 'on' : '') + '">' + (q.spotlight ? (en ? 'Hide Screen' : 'Bỏ chiếu') : (en ? 'Spotlight' : 'Chiếu lên màn')) + '</button>'
@@ -232,6 +260,7 @@
   $('bBlack').onclick = () => cmd('black');
   $('bWhite').onclick = () => cmd('white');
   $('bReplay').onclick = () => cmd('replay');
+  $('bClearInk').onclick = () => cmd('clearInk');
   $('bTimer').onclick = () => cmd('timerToggle');
   $('qrModeSeg').onclick = e => { const b = e.target.closest('[data-m]'); if (b) cmd('audienceQrMode', b.dataset.m); };
   $('bQaToggle').onclick = () => cmd('qaToggle');
@@ -244,6 +273,13 @@
   $('bFormNext').onclick = () => cmd('formStageNext');
   $('bFormShow').onclick = () => cmd('formStage', { q: state.form && state.form.stageQ != null ? null : 0 });
   $('bFormOpen').onclick = () => cmd(state.form && state.form.open ? 'formClose' : 'formReopen');
+  $('bCpRun').onclick = () => cmd('copilotRun');
+  $('bCpCancel').onclick = () => cmd('copilotCancel');
+  $('bCpClear').onclick = () => cmd('copilotClear');
+  $('cpOut').onclick = e => {
+    const b = e.target.closest('[data-cpids]'); if (!b) return;
+    cmd('qaAnswerBatch', b.dataset.cpids.split(',').filter(Boolean));
+  };
   $('qaList').onclick = e => {
     const b = e.target.closest('[data-qa]'); if (!b) return;
     const id = b.closest('.qi').dataset.id;

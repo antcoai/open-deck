@@ -21,9 +21,10 @@ use tokio::sync::{broadcast, mpsc, watch};
 /// Lệnh điện thoại diễn giả được phép gửi (POST /cmd).
 pub const ALLOWED_CMDS: &[&str] = &[
     "next", "prev", "first", "last", "goto",
-    "black", "white", "replay", "timerToggle", "timerReset", "end",
+    "black", "white", "replay", "clearInk", "timerToggle", "timerReset", "end",
     "audienceQrMode", "audienceQrCycle",
-    "qaToggle", "reactionsToggle", "qaAnswer", "qaSpotlight", "qaDelete",
+    "qaToggle", "reactionsToggle", "qaAnswer", "qaAnswerBatch", "qaSpotlight", "qaDelete",
+    "copilotRun", "copilotCancel", "copilotClear",
     "i18nToggle", "i18nToggleLang",
     "formClose", "formReopen", "formStage", "formStageNext", "formStagePrev",
     "quizNext", "quizReveal", "formDraw", "formDrawHide",
@@ -699,7 +700,8 @@ async fn handle(
                 return json_plain(StatusCode::BAD_REQUEST, json!({ "ok": false, "error": "Nội dung câu hỏi trống." }));
             }
             inner.st.lock().unwrap().last_qa.insert(ip, Instant::now());
-            let qn = inner.audience.lock().unwrap().submit_question(&author, &text_);
+            let slide = j.get("slide").and_then(|v| v.as_u64()).map(|n| n as usize).filter(|&n| n >= 1);
+            let qn = inner.audience.lock().unwrap().submit_question_at(&author, &text_, slide);
             inner.broadcast(None);
             let _ = inner.events.send(RemoteEvent::Question(qn));
             return json_plain(StatusCode::OK, json!({ "ok": true }));

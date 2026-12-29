@@ -100,9 +100,19 @@ impl Remote {
     pub fn spotlight(&self) -> Option<remote::Question> { self.qa().into_iter().find(|q| q.spotlight) }
 }
 
+/// Mã định danh ổn định cho bộ slide (FNV-1a 64-bit từ đường dẫn gốc), tránh `/deck//...` gây lỗi 403.
+pub fn stable_deck_id(root: &Path) -> String {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in root.to_string_lossy().as_bytes() {
+        h ^= *b as u64;
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    format!("d{:016x}", h)
+}
+
 pub fn remote_deck(d: &deck::Deck) -> RemoteDeck {
     RemoteDeck {
-        id: String::new(), title: d.title.clone(), size: d.size, root: d.root.clone(),
+        id: stable_deck_id(&d.root), title: d.title.clone(), size: d.size, root: d.root.clone(),
         slides: d.slides.iter().map(|s| RemoteSlide { file: s.file.clone(), title: s.title.clone(), notes: s.notes.clone() }).collect(),
     }
 }
@@ -157,5 +167,9 @@ mod tests {
         b.timer.started_at = 0;
         b.index = 3;
         assert!(!same(&a, &b));
+        let id1 = stable_deck_id(Path::new("/a/demo-deck"));
+        assert!(id1.starts_with('d') && id1.len() == 17);
+        assert_eq!(id1, stable_deck_id(Path::new("/a/demo-deck")));
+        assert_ne!(id1, stable_deck_id(Path::new("/b/demo-deck")));
     }
 }

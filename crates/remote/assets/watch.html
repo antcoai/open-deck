@@ -356,7 +356,7 @@
     if (!text) return;
     const r = await fetch('watch/qa?k=' + encodeURIComponent(k), {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ author: $('qaAuthor').value.trim(), text }),
+      body: JSON.stringify({ author: $('qaAuthor').value.trim(), text, slide: (reviewIdx != null ? reviewIdx : (state && state.index || 0)) + 1 }),
     }).then(x => x.json()).catch(() => ({}));
     if (r.ok) {
       $('qaText').value = '';
