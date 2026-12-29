@@ -20,8 +20,34 @@ pub const RAIL_LABEL_THRESHOLD: f32 = 110.0;
 /// Khay ghi chú dưới slide (header.css: 150px)
 pub const NOTES: f32 = 150.0;
 
+pub const MIN_DECK_LEFT_RATIO: f32 = 0.14;
+pub const MAX_DECK_LEFT_RATIO: f32 = 0.34;
+pub const DEFAULT_DECK_LEFT_RATIO: f32 = 0.177;
+
+pub const MIN_EDIT_LEFT_RATIO: f32 = 0.13;
+pub const MAX_EDIT_LEFT_RATIO: f32 = 0.32;
+pub const DEFAULT_EDIT_LEFT_RATIO: f32 = 0.16;
+
+pub const MIN_EDIT_RIGHT_RATIO: f32 = 0.20;
+pub const MAX_EDIT_RIGHT_RATIO: f32 = 0.45;
+pub const DEFAULT_EDIT_RIGHT_RATIO: f32 = 0.24;
+
+pub const MIN_NOTES_RATIO: f32 = 0.10;
+pub const MAX_NOTES_RATIO: f32 = 0.42;
+pub const DEFAULT_NOTES_RATIO: f32 = 0.18;
+
 /// Cột ảnh thu nhỏ: clamp(230px, 17.7vw, 260px)
 pub fn side(win_w: f32) -> f32 { (win_w * 0.177).clamp(230.0, 260.0) }
+
+pub fn side_w(win_w: f32, ratio: f32) -> f32 {
+    let r = ratio.clamp(MIN_DECK_LEFT_RATIO, MAX_DECK_LEFT_RATIO);
+    (win_w * r).clamp(190.0, (win_w * 0.40).max(240.0))
+}
+
+pub fn notes_h(win_h: f32, ratio: f32) -> f32 {
+    let r = ratio.clamp(MIN_NOTES_RATIO, MAX_NOTES_RATIO);
+    (win_h * r).clamp(88.0, (win_h * 0.45).max(120.0))
+}
 
 /// Vùng slide xem trước ở màn bộ slide (webview phủ cả vùng, sân khấu tự chừa lề 28px).
 pub fn deck_preview(win_w: f32, win_h: f32, side_shown: bool) -> R {
@@ -35,11 +61,27 @@ pub fn deck_preview_at(win_w: f32, win_h: f32, side_shown: bool, rail_w: f32, ra
     R { x, y: HEADER, w, h: (win_h - HEADER - NOTES).max(1.0) }
 }
 
+pub fn deck_preview_custom(win_w: f32, win_h: f32, side_shown: bool, rail_w: f32, rail_right: bool, left_ratio: f32, notes_ratio: f32) -> R {
+    let sw = if side_shown { side_w(win_w, left_ratio) } else { 0.0 };
+    let nh = notes_h(win_h, notes_ratio);
+    let x = if rail_right { sw } else { rail_w + sw };
+    let w = (win_w - sw - rail_w).max(1.0);
+    R { x, y: HEADER, w, h: (win_h - HEADER - nh).max(1.0) }
+}
+
 // ── màn sửa slide (editor.css) ──
 /// cột trái: clamp(180px, 16vw, 232px)
 pub fn edit_left(win_w: f32) -> f32 { (win_w * 0.16).clamp(180.0, 232.0) }
+pub fn edit_left_w(win_w: f32, ratio: f32) -> f32 {
+    let r = ratio.clamp(MIN_EDIT_LEFT_RATIO, MAX_EDIT_LEFT_RATIO);
+    (win_w * r).clamp(160.0, (win_w * 0.36).max(200.0))
+}
 /// cột phải: clamp(300px, 24vw, 340px)
 pub fn edit_right(win_w: f32) -> f32 { (win_w * 0.24).clamp(300.0, 340.0) }
+pub fn edit_right_w(win_w: f32, ratio: f32) -> f32 {
+    let r = ratio.clamp(MIN_EDIT_RIGHT_RATIO, MAX_EDIT_RIGHT_RATIO);
+    (win_w * r).clamp(260.0, (win_w * 0.48).max(320.0))
+}
 /// hàng thẻ "Thuộc tính | Trợ lý AI"
 pub const EDIT_TABS: f32 = 40.0;
 /// khung lời đọc (150px + lề dưới 14px)
@@ -53,6 +95,14 @@ pub fn edit_view(win_w: f32, win_h: f32, side: bool, with_inspector: bool) -> R 
     // có bảng thuộc tính: trang sửa tự vẽ hàng thẻ "Thuộc tính | Trợ lý AI" → phủ cả hàng thẻ
     let top = if with_inspector { HEADER } else { HEADER + EDIT_TABS };
     R { x, y: top, w: (win_w - x - right).max(1.0), h: (win_h - top - EDIT_NOTES - EDIT_STATUS).max(1.0) }
+}
+
+pub fn edit_view_custom(win_w: f32, win_h: f32, side: bool, with_inspector: bool, left_ratio: f32, right_ratio: f32, notes_ratio: f32) -> R {
+    let x = if side { edit_left_w(win_w, left_ratio) } else { 0.0 };
+    let right = if with_inspector { 0.0 } else { edit_right_w(win_w, right_ratio) };
+    let nh = notes_h(win_h, notes_ratio);
+    let top = if with_inspector { HEADER } else { HEADER + EDIT_TABS };
+    R { x, y: top, w: (win_w - x - right).max(1.0), h: (win_h - top - nh - EDIT_STATUS).max(1.0) }
 }
 
 // ── màn người trình bày (presenter.css) ──
@@ -109,5 +159,15 @@ mod tests {
             assert!(c.bottom() <= h - P_STRIP - P_TOOLS + 0.5);
             assert!(n.w >= 320.0);
         }
+    }
+
+    #[test]
+    fn custom_ratios_stay_positive_and_clamped() {
+        let p = deck_preview_custom(1280.0, 820.0, true, 188.0, false, 0.99, 0.99);
+        assert!(p.w > 100.0 && p.h > 100.0);
+        let e = edit_view_custom(1280.0, 820.0, true, false, 0.01, 0.99, 0.01);
+        assert!(e.w > 100.0 && e.h > 100.0);
+        assert!(side_w(1280.0, 0.0) >= 190.0);
+        assert!(notes_h(820.0, 0.0) >= 88.0);
     }
 }

@@ -893,7 +893,7 @@ impl Editor {
     /// Chèn component `cid` vào phần tử `stage_id` của slide, tại (x, y) toạ độ slide.
     pub fn insert_component(&mut self, rel: &str, stage_id: usize, cid: &str, x: f64, y: f64, v: Option<&str>) -> Result<OpsResult> {
         let c = self.components().into_iter().find(|k| k.id == cid).ok_or_else(|| EditError::new(format!("Không có component {cid}")))?;
-        let pos = format!("position:absolute;left:{}px;top:{}px;width:{}px", js_num(js_round(x)), js_num(js_round(y)), js_num(c.w));
+        let pos = format!("position:absolute;left:{}px;top:{}px;width:{}px;z-index:20;pointer-events:auto", js_num(js_round(x)), js_num(js_round(y)), js_num(c.w));
         let html = if c.builtin {
             builtin_with_pos(&c.html, &pos)
         } else {

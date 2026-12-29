@@ -385,6 +385,32 @@ fn act(a: &str) {
         "dup" => { op(json!([{ "op": "duplicate", "id": id_of(&el) }]), OpOpts::default()); }
         "del" => canvas::remove_sel(),
         "preview" => canvas::preview(),
+        "zfront" => {
+            let mut max_z = 19i64;
+            if let Some(d) = st(|s| s.doc.clone()) {
+                if let Ok(list) = d.query_selector_all("[data-hp]") {
+                    for i in 0..list.length() {
+                        if let Some(item) = list.item(i).map(|n| n.unchecked_into::<Element>()) {
+                            if let Ok(v) = get_css(&item, "z-index").trim().parse::<i64>() {
+                                if v > max_z { max_z = v; }
+                            }
+                        }
+                    }
+                }
+            }
+            let mut m = Map::new();
+            if get_css(&el, "position") == "static" { m.insert("position".into(), Value::String("relative".into())); }
+            m.insert("z-index".into(), Value::String((max_z + 1).to_string()));
+            live_style(&el, m);
+            toast("Đã đưa lên lớp trên cùng", false);
+        }
+        "zback" => {
+            let mut m = Map::new();
+            if get_css(&el, "position") == "static" { m.insert("position".into(), Value::String("relative".into())); }
+            m.insert("z-index".into(), Value::String("0".into()));
+            live_style(&el, m);
+            toast("Đã đưa ra lớp phía sau", false);
+        }
         "resetpos" => {
             let mut m = Map::new();
             for k in ["translate", "width", "height", "max-width"] { m.insert(k.into(), Value::Null); }

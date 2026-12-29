@@ -128,6 +128,15 @@ pub struct CopilotState {
     pub cancel: Option<ai::CancellationToken>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DragSplit {
+    Rail,
+    DeckLeft,
+    EditLeft,
+    EditRight,
+    Notes,
+}
+
 pub struct App {
     pub main: window::Id,
     pub size: Size,
@@ -166,6 +175,16 @@ pub struct App {
     pub ed: EditState,
     pub ai: crate::aictl::AiUi,
     pub shift: bool,
+    pub ctrl: bool,
+    pub select_anchor: Option<usize>,
+    pub ai_page_picker: bool,
+    pub last_comp_click: Option<(String, Instant)>,
+    pub drag_split: Option<DragSplit>,
+    pub hover_split: Option<DragSplit>,
+    pub deck_left_ratio: f32,
+    pub edit_left_ratio: f32,
+    pub edit_right_ratio: f32,
+    pub notes_ratio: f32,
     pub gm: GammaUi,
     /// bước hướng dẫn đang hiện
     pub guide: Option<usize>,
@@ -222,7 +241,17 @@ pub enum Msg {
     CloseAudience(window::Id),
     Tick,
     Key(keyboard::Key, keyboard::Modifiers),
-    Mods(bool),
+    Mods { shift: bool, ctrl: bool },
+    MouseDown(window::Id),
+    MouseUp,
+    CursorMove(iced::Point),
+    SplitStart(DragSplit),
+    SplitHover(Option<DragSplit>),
+    ToggleMultiSlide(usize),
+    SelectAllMultiSlides,
+    ClearMultiSlides,
+    ToggleAiPagePicker,
+    PlaceComp(String, String),
     Dropped(PathBuf),
     Ignore,
     // trang chủ, thư viện
@@ -452,11 +481,15 @@ impl App {
         let arg = std::env::args_os().nth(1).map(PathBuf::from);
         let notes_size = prefs.notes_size();
         let side = !prefs.bool("noSide");
+        let deck_left_ratio = prefs.deck_left_ratio();
+        let edit_left_ratio = prefs.edit_left_ratio();
+        let edit_right_ratio = prefs.edit_right_ratio();
+        let notes_ratio = prefs.notes_ratio();
         let mut app = App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -534,9 +567,9 @@ impl App {
         match &self.showing {
             None => {
                 let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
-                v.push((Slot::Preview, self.main, layout::deck_preview_at(w, h, self.side, self.rail_w, self.rail_right), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
+                v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, self.rail_w, self.rail_right, self.deck_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
                 let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && self.ed.left != LeftTab::Forms;
-                v.push((Slot::Edit, self.main, layout::edit_view(w, h, self.side, self.ed.right == RightTab::Props), evis, None, None, 0, none(), String::new()));
+                v.push((Slot::Edit, self.main, layout::edit_view_custom(w, h, self.side, self.ed.right == RightTab::Props, self.edit_left_ratio, self.edit_right_ratio, self.notes_ratio), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
             }
             Some(s) => {
@@ -624,6 +657,9 @@ impl App {
                     if let Err(e) = v.set_visible(b) {
                         crate::diag::log("ERR", &format!("set_visible slot={slot:?} b={b}: {e}"));
                     }
+                    if !b && matches!(slot, Slot::Preview | Slot::Edit) {
+                        let _ = v.focus_parent();
+                    }
                 }
                 for s in js {
                     if let Err(e) = v.evaluate_script(&s) {
@@ -673,6 +709,9 @@ impl App {
                 self.deck = Some(d);
                 self.deck_path = Some(p);
                 self.idx = 0;
+                self.multi_slides.clear();
+                self.select_anchor = Some(0);
+                self.ai_page_picker = false;
                 self.page = Page::Deck;
                 self.refresh_library();
                 self.reset_views();
@@ -875,9 +914,15 @@ impl App {
         if !any && !pending && !self.ai.accounts.is_empty() { return self.update(Msg::Ac(Ac::Open)) }
         let mut args = serde_json::json!({"text": text.trim(), "accountId": self.ai.account, "files": self.ai.files});
         if fresh { args["format"] = serde_json::json!(self.format.id) }
-        if !fresh && self.page == Page::Edit && self.ai.auto {
-            args["slide"] = serde_json::json!(self.idx);
-            args["pages"] = serde_json::json!([self.idx]);
+        if !fresh && self.page == Page::Edit {
+            if !self.multi_slides.is_empty() {
+                let pages: Vec<usize> = self.multi_slides.iter().copied().collect();
+                args["slide"] = serde_json::json!(pages[0]);
+                args["pages"] = serde_json::json!(pages);
+            } else if self.ai.auto {
+                args["slide"] = serde_json::json!(self.idx);
+                args["pages"] = serde_json::json!([self.idx]);
+            }
         }
         self.ai.files.clear();
         self.ai.input = text_editor::Content::new();
@@ -899,6 +944,7 @@ impl App {
                     self.thumbs = vec![None; nd.slides.len()];
                     self.start_thumbs(&nd);
                     self.idx = self.idx.min(nd.slides.len().saturating_sub(1));
+                    self.multi_slides.retain(|&k| k < nd.slides.len());
                     self.deck = Some(nd);
                     if let Some(st) = self.views.get_mut(&Slot::Preview) { st.file = None; st.prefetch = None; }
                 }
@@ -1527,9 +1573,100 @@ impl App {
             }
             Msg::Select(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
-                self.idx = i.min(last);
+                let target = i.min(last);
+                if self.shift {
+                    let anc = self.select_anchor.unwrap_or(self.idx).min(last);
+                    let (lo, hi) = if anc <= target { (anc, target) } else { (target, anc) };
+                    for k in lo..=hi {
+                        self.multi_slides.insert(k);
+                    }
+                    self.select_anchor = Some(anc);
+                } else if self.ctrl {
+                    if self.multi_slides.is_empty() && target != self.idx {
+                        self.multi_slides.insert(self.idx);
+                        self.multi_slides.insert(target);
+                    } else if !self.multi_slides.remove(&target) {
+                        self.multi_slides.insert(target);
+                    }
+                    self.select_anchor = Some(target);
+                } else {
+                    self.multi_slides.clear();
+                    self.select_anchor = Some(target);
+                }
+                self.idx = target;
                 if self.page == Page::Edit { return Task::batch([self.edit_load(""), self.sync()]) }
                 self.sync()
+            }
+            Msg::ToggleMultiSlide(i) => {
+                let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
+                let target = i.min(last);
+                if self.multi_slides.is_empty() && target != self.idx {
+                    self.multi_slides.insert(self.idx);
+                    self.multi_slides.insert(target);
+                } else if !self.multi_slides.remove(&target) {
+                    self.multi_slides.insert(target);
+                }
+                self.select_anchor = Some(target);
+                Task::none()
+            }
+            Msg::SelectAllMultiSlides => {
+                let n = self.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0);
+                self.multi_slides = (0..n).collect();
+                Task::none()
+            }
+            Msg::ClearMultiSlides => {
+                self.multi_slides.clear();
+                Task::none()
+            }
+            Msg::ToggleAiPagePicker => {
+                self.ai_page_picker = !self.ai_page_picker;
+                Task::none()
+            }
+            Msg::SplitStart(kind) => { self.drag_split = Some(kind); self.sync() }
+            Msg::SplitHover(kind) => { self.hover_split = kind; Task::none() }
+            Msg::CursorMove(pt) => {
+                if let Some(kind) = self.drag_split {
+                    let (w, h) = (self.size.width.max(1.0), self.size.height.max(1.0));
+                    match kind {
+                        DragSplit::Rail => {
+                            let raw = if self.rail_right { w - pt.x } else { pt.x };
+                            self.rail_w = raw.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
+                        }
+                        DragSplit::DeckLeft => {
+                            let rail_off = if self.rail_right { 0.0 } else { self.rail_w };
+                            self.deck_left_ratio = ((pt.x - rail_off) / w).clamp(layout::MIN_DECK_LEFT_RATIO, layout::MAX_DECK_LEFT_RATIO);
+                        }
+                        DragSplit::EditLeft => {
+                            self.edit_left_ratio = (pt.x / w).clamp(layout::MIN_EDIT_LEFT_RATIO, layout::MAX_EDIT_LEFT_RATIO);
+                        }
+                        DragSplit::EditRight => {
+                            self.edit_right_ratio = ((w - pt.x) / w).clamp(layout::MIN_EDIT_RIGHT_RATIO, layout::MAX_EDIT_RIGHT_RATIO);
+                        }
+                        DragSplit::Notes => {
+                            let bottom_pad = if self.page == Page::Edit { layout::EDIT_STATUS } else { 0.0 };
+                            self.notes_ratio = ((h - bottom_pad - pt.y) / h).clamp(layout::MIN_NOTES_RATIO, layout::MAX_NOTES_RATIO);
+                        }
+                    }
+                }
+                Task::none()
+            }
+            Msg::MouseDown(id) => {
+                if id == self.main && !self.views.is_empty() {
+                    return web::focus_host(self.main, Msg::Ignore);
+                }
+                Task::none()
+            }
+            Msg::MouseUp => {
+                if self.drag_split.take().is_some() {
+                    self.prefs.set_rail_width(self.rail_w);
+                    self.prefs.set_deck_left_ratio(self.deck_left_ratio);
+                    self.prefs.set_edit_left_ratio(self.edit_left_ratio);
+                    self.prefs.set_edit_right_ratio(self.edit_right_ratio);
+                    self.prefs.set_notes_ratio(self.notes_ratio);
+                    self.save_prefs();
+                    return self.sync();
+                }
+                Task::none()
             }
             Msg::Start(i) => self.start(i),
             Msg::Show(c) => self.show_cmd(c),
@@ -1574,7 +1711,7 @@ impl App {
                 if let Err(e) = open::that_detached(&dir) { self.toast(format!("Không mở được thư mục: {e}")) }
                 Task::none()
             }
-            Msg::Mods(sh) => { self.shift = sh; Task::none() }
+            Msg::Mods { shift, ctrl } => { self.shift = shift; self.ctrl = ctrl; Task::none() }
             Msg::AiEv(Ai(e)) => self.ai_event(e),
             Msg::AiAccounts(v) => {
                 let list = v["list"].as_array().cloned().unwrap_or_default();
@@ -1601,7 +1738,11 @@ impl App {
                 if let text_editor::Action::Edit(text_editor::Edit::Enter) = &a {
                     if !self.shift { let t = self.ai.input.text(); return self.ai_send(t, false) }
                 }
+                let clicked = matches!(a, text_editor::Action::Click(_));
                 self.ai.input.perform(a);
+                if clicked && !self.views.is_empty() {
+                    return web::focus_host(self.main, Msg::Ignore);
+                }
                 Task::none()
             }
             Msg::AiSend => {
@@ -1701,7 +1842,14 @@ impl App {
             Msg::EditRight(t) => {
                 self.ed.right = t;
                 let show = t == RightTab::Props;
-                Task::batch([self.edit_js(web::call("edit_cmd", &["inspector".into(), serde_json::json!({"show": show}).to_string().into()])), self.sync()])
+                let mut tasks = vec![
+                    self.edit_js(web::call("edit_cmd", &["inspector".into(), serde_json::json!({"show": show}).to_string().into()])),
+                    self.sync(),
+                ];
+                if !show {
+                    tasks.push(web::focus_host(self.main, Msg::Ignore));
+                }
+                Task::batch(tasks)
             }
             Msg::EditCmd(name, arg) => { self.menu = None; Task::batch([self.sync(), self.edit_js(web::call("edit_cmd", &[name.into(), arg.to_string().into()]))]) }
             Msg::SlideAct(act, i) => {
@@ -1736,6 +1884,24 @@ impl App {
                 Task::none()
             }
             Msg::InsertComp(id) => self.edit_js(web::call("edit_cmd", &["insertComponent".into(), serde_json::json!({"id": id}).to_string().into()])),
+            Msg::PlaceComp(id, name) => {
+                let is_dbl = self.last_comp_click.as_ref().is_some_and(|(lid, at)| lid == &id && at.elapsed() < Duration::from_millis(380));
+                if is_dbl {
+                    self.last_comp_click = None;
+                    let cancel = self.edit_js(web::call("edit_cmd", &["cancelPlace".into(), "{}".into()]));
+                    let ins = self.edit_js(web::call("edit_cmd", &["insertComponent".into(), serde_json::json!({"id": id}).to_string().into()]));
+                    return Task::batch([cancel, ins]);
+                }
+                self.last_comp_click = Some((id.clone(), Instant::now()));
+                let js = web::call(
+                    "edit_cmd",
+                    &[
+                        "beginPlace".into(),
+                        serde_json::json!({"kind": "comp", "id": id, "label": name}).to_string().into(),
+                    ],
+                );
+                self.edit_js(js)
+            }
             Msg::DeleteComp(id) => {
                 let r = web::EDITOR.lock().ok().and_then(|mut g| g.as_mut().map(|e| e.call("edit:deleteComponent", &[id.into()])));
                 if r.is_some_and(|r| r["ok"].as_bool() == Some(true)) { self.ed.comps = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.components())).unwrap_or_default(); }
@@ -2239,8 +2405,17 @@ impl App {
             window::events().map(|(_, e)| match e { window::Event::FileDropped(p) => Msg::Dropped(p), _ => Msg::Ignore }),
             keyboard::listen().map(|e| match e {
                 keyboard::Event::KeyPressed { key, modifiers, .. } => Msg::Key(key, modifiers),
-                keyboard::Event::ModifiersChanged(m) => Msg::Mods(m.shift()),
+                keyboard::Event::ModifiersChanged(m) => Msg::Mods { shift: m.shift(), ctrl: m.control() || m.command() },
                 _ => Msg::Ignore,
+            }),
+            iced::event::listen_with(|ev, _status, id| match ev {
+                iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)) => Some(Msg::MouseDown(id)),
+                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left)) => Some(Msg::MouseUp),
+                iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => Some(Msg::CursorMove(position)),
+                iced::Event::Touch(iced::touch::Event::FingerPressed { .. }) => Some(Msg::MouseDown(id)),
+                iced::Event::Touch(iced::touch::Event::FingerMoved { position, .. }) => Some(Msg::CursorMove(position)),
+                iced::Event::Touch(iced::touch::Event::FingerLifted { .. } | iced::touch::Event::FingerLost { .. }) => Some(Msg::MouseUp),
+                _ => None,
             }),
         ])
     }

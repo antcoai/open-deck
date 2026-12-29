@@ -206,20 +206,77 @@ fn input_box(a: &App) -> Element<'_, Msg> {
         quick = quick.push(if ai.running { b } else { b.on_press(Msg::AiQuick(q.to_string())) });
     }
     c = c.push(scrollable(quick).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(0).scroller_width(0))));
-    // trang đang mở + file đính kèm
+    // trang đang mở / chọn nhiều trang + file đính kèm
     let mut chips = Row::new().spacing(4);
     let mut has = false;
-    if ai.auto {
+    if !a.multi_slides.is_empty() {
+        let nums: Vec<String> = a.multi_slides.iter().map(|i| (i + 1).to_string()).collect();
+        let summary = if nums.len() <= 6 { nums.join(", ") } else { format!("{}…{}", nums[0], nums[nums.len() - 1]) };
+        chips = chips.push(
+            button(text(format!("{} slide: {summary}  ×", nums.len())).size(11.5).font(SEMI).color(p.acc))
+                .padding([2, 9])
+                .style(|_, _| {
+                    let p = pal();
+                    button::Style { background: Some(p.acc_soft.into()), text_color: p.acc, border: Border { color: p.acc, width: 1.0, radius: 12.0.into() }, ..Default::default() }
+                })
+                .on_press(Msg::ClearMultiSlides),
+        );
+        has = true;
+    } else if ai.auto {
         if let Some(s) = a.deck.as_ref().and_then(|d| d.slides.get(a.idx)) {
             chips = chips.push(container(text(format!("Trang {} · {}", a.idx + 1, s.title)).size(11.5).color(p.blue)).padding([2, 9]).style(panel(p.surface, 12.0, Some(p.blue))));
             has = true;
         }
+    }
+    if a.deck.is_some() {
+        let pk_on = a.ai_page_picker;
+        chips = chips.push(
+            button(text(if pk_on { "▾ Chọn trang" } else { "+ Chọn trang" }).size(11.5).color(if pk_on { p.acc } else { p.muted }))
+                .padding([2, 9])
+                .style(move |_, s| {
+                    let p = pal();
+                    let hov = matches!(s, button::Status::Hovered);
+                    button::Style { background: Some(if pk_on { p.acc_soft } else { p.surface }.into()), text_color: if pk_on || hov { p.ink } else { p.muted }, border: Border { color: if pk_on || hov { p.acc } else { p.line2 }, width: 1.0, radius: 12.0.into() }, ..Default::default() }
+                })
+                .on_press(Msg::ToggleAiPagePicker),
+        );
+        has = true;
     }
     for (i, f) in ai.files.iter().enumerate() {
         chips = chips.push(button(text(format!("{}  ×", f["name"].as_str().unwrap_or(""))).size(11.5)).padding([2, 9]).style(chip_style).on_press(Msg::AiUnfile(i)));
         has = true;
     }
     if has { c = c.push(chips.wrap()) }
+    if a.ai_page_picker {
+        if let Some(d) = &a.deck {
+            let mut pills = Row::new().spacing(4);
+            for i in 0..d.slides.len() {
+                let on = a.multi_slides.contains(&i) || (a.multi_slides.is_empty() && i == a.idx);
+                pills = pills.push(
+                    button(text(format!("{}", i + 1)).size(11.5).font(if on { SEMI } else { UI }).color(if on { Color::WHITE } else { p.ink }))
+                        .padding([2, 8])
+                        .style(move |_, _| {
+                            let p = pal();
+                            button::Style {
+                                background: Some(if on { p.acc } else { p.surface }.into()),
+                                text_color: if on { Color::WHITE } else { p.ink },
+                                border: Border { color: if on { p.acc } else { p.line2 }, width: 1.0, radius: 6.0.into() },
+                                ..Default::default()
+                            }
+                        })
+                        .on_press(Msg::ToggleMultiSlide(i)),
+                );
+            }
+            let act_row = row![
+                button(text("Trang này").size(11).color(p.muted)).padding([1, 6]).style(flat).on_press(Msg::ClearMultiSlides),
+                button(text("Cả bộ").size(11).color(p.blue)).padding([1, 6]).style(flat).on_press(Msg::SelectAllMultiSlides),
+                button(text("Xoá chọn").size(11).color(p.muted)).padding([1, 6]).style(flat).on_press(Msg::ClearMultiSlides),
+                Space::new().width(Length::Fill),
+                button(text("Xong").size(11).font(SEMI).color(p.acc)).padding([1, 6]).style(flat).on_press(Msg::ToggleAiPagePicker),
+            ].spacing(4).align_y(Alignment::Center);
+            c = c.push(container(column![act_row, container(scrollable(pills.wrap().vertical_spacing(4))).max_height(88.0)].spacing(5)).padding([6, 8]).style(panel(p.surface2, 8.0, Some(p.line))));
+        }
+    }
     let ph = if ai.running { "Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…" } else { "Nhờ AI sửa trang này…" };
     c = c.push(text_editor(&ai.input).placeholder(ph).on_action(Msg::AiInput).size(14).height(Length::Shrink).min_height(26).max_height(180).padding([2, 4]).style(editor_plain));
     // thanh dưới: đính kèm · tài khoản · cài đặt · cuộc mới · gửi/dừng

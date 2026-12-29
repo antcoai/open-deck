@@ -5,7 +5,7 @@ use super::{by_id, canvas, doc, id_of, inspect, listen, op, st, toast, OpOpts};
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use wasm_bindgen::JsCast;
-use web_sys::{HtmlElement, KeyboardEvent, MouseEvent};
+use web_sys::{HtmlElement, KeyboardEvent, MouseEvent, PointerEvent};
 
 struct PlaceReq {
     kind: String, // "comp" | "html"
@@ -66,9 +66,9 @@ pub(crate) fn position_html_at(raw_html: &str, x: f64, y: f64) -> String {
     if lo.contains("position:absolute") || lo.contains("position: absolute") {
         trimmed.to_string()
     } else if lo.starts_with("<svg") {
-        format!("<div style=\"position:absolute;left:{left}px;top:{top}px;width:360px;max-width:none\">{trimmed}</div>")
+        format!("<div style=\"position:absolute;left:{left}px;top:{top}px;width:360px;max-width:none;z-index:20;pointer-events:auto\">{trimmed}</div>")
     } else {
-        format!("<div style=\"position:absolute;left:{left}px;top:{top}px\">{trimmed}</div>")
+        format!("<div style=\"position:absolute;left:{left}px;top:{top}px;z-index:20;pointer-events:auto\">{trimmed}</div>")
     }
 }
 
@@ -120,6 +120,32 @@ pub(crate) fn cancel(silent: bool) {
     }
 }
 
+fn commit_place_at(x: f64, y: f64) {
+    let Some(req) = PENDING.with(|p| p.borrow_mut().take()) else { return };
+    let (sw, sh) = st(|s| (s.w, s.h));
+    let left = (x - req.w / 2.0).clamp(0.0, (sw - req.w).max(0.0)).round();
+    let top = (y - req.h / 2.0).clamp(0.0, (sh - req.h).max(0.0)).round();
+    cancel(true);
+    match req.kind.as_str() {
+        "comp" => {
+            if let Some(id) = req.id {
+                inspect::insert_comp(id, Some(left), Some(top));
+            }
+        }
+        "html" => {
+            if let Some(raw) = req.html {
+                if let Some(stg) = canvas::stage_el() {
+                    let positioned = position_html_at(&raw, left, top);
+                    op(json!([{ "op": "insert", "id": id_of(&stg), "html": positioned }]), OpOpts::default());
+                } else {
+                    toast("Slide này không có khung .stage để chèn", true);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 pub(crate) fn boot() {
     let Some(layer) = layer_el() else { return };
     listen::<MouseEvent>(layer.as_ref(), "mousemove", false, |ev| {
@@ -135,31 +161,42 @@ pub(crate) fn boot() {
         if ev.button() != 0 {
             return;
         }
-        let Some(req) = PENDING.with(|p| p.borrow_mut().take()) else { return };
+        if PENDING.with(|p| p.borrow().is_none()) {
+            return;
+        }
         ev.prevent_default();
         ev.stop_propagation();
         let (x, y) = stage_xy(&ev);
-        let (sw, sh) = st(|s| (s.w, s.h));
-        let left = (x - req.w / 2.0).clamp(0.0, (sw - req.w).max(0.0)).round();
-        let top = (y - req.h / 2.0).clamp(0.0, (sh - req.h).max(0.0)).round();
-        cancel(true);
-        match req.kind.as_str() {
-            "comp" => {
-                if let Some(id) = req.id {
-                    inspect::insert_comp(id, Some(left), Some(top));
-                }
-            }
-            "html" => {
-                if let Some(raw) = req.html {
-                    if let Some(stg) = canvas::stage_el() {
-                        let positioned = position_html_at(&raw, left, top);
-                        op(json!([{ "op": "insert", "id": id_of(&stg), "html": positioned }]), OpOpts::default());
-                    } else {
-                        toast("Slide này không có khung .stage để chèn", true);
-                    }
-                }
-            }
-            _ => {}
+        commit_place_at(x, y);
+    });
+    // Hỗ trợ cảm ứng / bút stylus: chạm hoặc kéo-thả ngón tay để đặt thành phần chính xác
+    listen::<PointerEvent>(layer.as_ref(), "pointerdown", false, |ev| {
+        if ev.pointer_type() == "mouse" || PENDING.with(|p| p.borrow().is_none()) {
+            return;
+        }
+        ev.prevent_default();
+        ev.stop_propagation();
+        update_ghost(ev.unchecked_ref());
+    });
+    listen::<PointerEvent>(layer.as_ref(), "pointermove", false, |ev| {
+        if ev.pointer_type() == "mouse" || PENDING.with(|p| p.borrow().is_none()) {
+            return;
+        }
+        ev.prevent_default();
+        update_ghost(ev.unchecked_ref());
+    });
+    listen::<PointerEvent>(layer.as_ref(), "pointerup", false, |ev| {
+        if ev.pointer_type() == "mouse" || PENDING.with(|p| p.borrow().is_none()) {
+            return;
+        }
+        ev.prevent_default();
+        ev.stop_propagation();
+        let (x, y) = stage_xy(ev.unchecked_ref());
+        commit_place_at(x, y);
+    });
+    listen::<PointerEvent>(layer.as_ref(), "pointercancel", false, |ev| {
+        if ev.pointer_type() != "mouse" {
+            cancel(false);
         }
     });
     let d = doc();

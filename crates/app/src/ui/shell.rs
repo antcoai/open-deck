@@ -177,9 +177,8 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         rail_btn(ic::SETTINGS, "Cài đặt", a.settings_open, expanded, r, Msg::SettingsOpen(true)),
         rail_btn(ic::BHELP, "Hướng dẫn", false, expanded, r, Msg::Guide(crate::app::Guide::Open)),
     ].spacing(4).padding([10, 10]).align_x(if expanded { Alignment::Start } else { Alignment::Center });
-    let body = container(col).width(rw - 1.0).height(Length::Fill).style(fill(p.surface));
-    let sep = container(Space::new()).width(1).height(Length::Fill).style(fill(p.hair));
-    if r { row![sep, body].into() } else { row![body, sep].into() }
+    let body = container(col).width((rw - 5.0).max(48.0)).height(Length::Fill).style(fill(p.surface));
+    body.into()
 }
 
 fn theme_dot<'a>(bg: iced::Color, acc: iced::Color, sz: f32) -> Element<'a, Msg> {

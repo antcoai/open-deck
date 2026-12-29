@@ -55,6 +55,32 @@ pub(crate) fn chain(t: &web_sys::Node) -> Vec<Element> {
     out
 }
 
+fn pick_through(cx: f64, cy: f64, cur: Option<&Element>) -> Option<Element> {
+    let d = st(|s| s.doc.clone())?;
+    let arr = js_call(&d, "elementsFromPoint", &[cx.into(), cy.into()]);
+    let arr = arr.dyn_ref::<js_sys::Array>()?;
+    let mut hits: Vec<Element> = Vec::new();
+    for v in arr.iter() {
+        let Some(node) = v.dyn_ref::<web_sys::Node>() else { continue };
+        let c = chain(node);
+        let cand = c.first().cloned();
+        if let Some(el) = cand {
+            if !hits.contains(&el) { hits.push(el); }
+        }
+    }
+    if hits.len() < 2 { return hits.into_iter().next() }
+    if let Some(cur) = cur {
+        if let Some(idx) = hits.iter().position(|e| e == cur) {
+            return Some(hits[(idx + 1) % hits.len()].clone());
+        }
+    }
+    Some(hits[1].clone())
+}
+
+thread_local! {
+    static LAST_TOUCH_TAP: RefCell<Option<(Element, f64)>> = const { RefCell::new(None) };
+}
+
 fn pick(t: &web_sys::Node, deep: bool) -> Option<Element> {
     let c = chain(t);
     if c.is_empty() { return None }
@@ -165,6 +191,17 @@ pub(crate) fn boot(canvas_el: &HtmlElement) -> Result<(), JsValue> {
     let w: web_sys::EventTarget = win().into();
     listen::<MouseEvent>(&w, "mousemove", false, |e| pointer_move(Pt { x: e.client_x() as f64, y: e.client_y() as f64, shift: e.shift_key(), alt: e.alt_key() }));
     listen::<MouseEvent>(&w, "mouseup", false, |_| pointer_up());
+    listen::<web_sys::PointerEvent>(&w, "pointermove", false, |e| {
+        if e.pointer_type() != "mouse" {
+            pointer_move(Pt { x: e.client_x() as f64, y: e.client_y() as f64, shift: e.shift_key(), alt: e.alt_key() });
+        }
+    });
+    listen::<web_sys::PointerEvent>(&w, "pointerup", false, |e| {
+        if e.pointer_type() != "mouse" { pointer_up(); }
+    });
+    listen::<web_sys::PointerEvent>(&w, "pointercancel", false, |e| {
+        if e.pointer_type() != "mouse" { pointer_up(); }
+    });
     listen::<KeyboardEvent>(&w, "keydown", false, |e| {
         if let Some(t) = e.target().and_then(|t| t.dyn_into::<Element>().ok()) {
             if t.closest("input,textarea,select,[contenteditable]").ok().flatten().is_some() { return }
@@ -182,7 +219,12 @@ pub(crate) fn boot(canvas_el: &HtmlElement) -> Result<(), JsValue> {
         let c = st(|s| s.canvas.clone());
         if e.target().map(JsValue::from) == Some(JsValue::from(c)) { commit_edit(); select(None); }
     });
-    if let Some(sb) = by_id("selBox") { listen::<MouseEvent>(&sb, "mousedown", false, start_resize) }
+    if let Some(sb) = by_id("selBox") {
+        listen::<MouseEvent>(&sb, "mousedown", false, start_resize);
+        listen::<web_sys::PointerEvent>(&sb, "pointerdown", false, |e| {
+            if e.pointer_type() != "mouse" { start_resize(e.unchecked_into()); }
+        });
+    }
     fit();
     Ok(())
 }
@@ -365,8 +407,15 @@ pub(crate) fn hook_frame(w: &Window) {
         commit_edit();
         if e.button() != 0 { return }
         let Some(tn) = t else { return };
-        let picked = pick(&tn, e.meta_key() || e.ctrl_key());
         let (x0, y0) = (e.client_x() as f64, e.client_y() as f64);
+        let cur_sel = st(|s| s.sel.clone());
+        let picked = if e.alt_key() {
+            let alt = pick_through(x0, y0, cur_sel.as_ref());
+            if alt.is_some() && alt != cur_sel { toast("Đã chọn lớp phía dưới (Alt+Click)", false); }
+            alt
+        } else {
+            pick(&tn, e.meta_key() || e.ctrl_key())
+        };
         let mk = |els: Vec<Element>| Drag { els, x0, y0, active: false, t0s: vec![], ks: vec![], r0: Rect::default(), rects: vec![] };
         let (has_sel, group) = st(|s| (s.sel.is_some(), s.group.clone()));
         if let (true, Some(p), true) = (e.shift_key(), &picked, has_sel) {
@@ -392,6 +441,57 @@ pub(crate) fn hook_frame(w: &Window) {
         if let Some(p) = picked { st(|s| s.drag = Some(mk(vec![p]))) }
     }));
     cap("mouseup", Box::new(|e: Event| { e.stop_propagation(); pointer_up(); }));
+    // Hỗ trợ cảm ứng / bút stylus trong iframe slide (chọn, kéo, chạm đúp sửa chữ)
+    cap("pointerdown", Box::new(|e: Event| {
+        let e: web_sys::PointerEvent = e.unchecked_into();
+        if e.pointer_type() == "mouse" || st(|s| s.previewing) { return }
+        let t = target_node(e.as_ref());
+        let editing = st(|s| s.editing.clone());
+        if let (Some(ed), Some(t)) = (&editing, &t) { if ed.contains(Some(t)) { return } }
+        e.prevent_default();
+        e.stop_propagation();
+        commit_edit();
+        let Some(tn) = t else { return };
+        let picked = pick(&tn, false);
+        let now_ms = win().performance().map(|p| p.now()).unwrap_or(0.0);
+        if let Some(p) = &picked {
+            let is_dbl = LAST_TOUCH_TAP.with(|lt| {
+                let mut g = lt.borrow_mut();
+                let hit = g.as_ref().is_some_and(|(el, at)| el == p && now_ms - *at < 350.0);
+                *g = if hit { None } else { Some((p.clone(), now_ms)) };
+                hit
+            });
+            if is_dbl && text_editable(p) {
+                select(Some(p.clone()));
+                start_edit(p, Some((e.client_x() as f64, e.client_y() as f64)));
+                return;
+            }
+        }
+        select(picked.clone());
+        if let Some(p) = picked {
+            let (x0, y0) = (e.client_x() as f64, e.client_y() as f64);
+            st(|s| s.drag = Some(Drag { els: vec![p], x0, y0, active: false, t0s: vec![], ks: vec![], r0: Rect::default(), rects: vec![] }));
+        }
+    }));
+    cap("pointermove", Box::new(|e: Event| {
+        let e: web_sys::PointerEvent = e.unchecked_into();
+        if e.pointer_type() == "mouse" { return }
+        let start = st(|s| s.drag.as_ref().is_some_and(|d| !d.active && ((e.client_x() as f64 - d.x0).abs() > 5.0 || (e.client_y() as f64 - d.y0).abs() > 5.0)));
+        if start { start_drag(); }
+        let (moving, wrap, scale) = st(|s| (s.drag.as_ref().is_some_and(|d| d.active) || s.resize.is_some(), s.wrap.clone(), s.scale));
+        if moving {
+            let r = wrap.get_bounding_client_rect();
+            pointer_move(Pt { x: r.left() + e.client_x() as f64 * scale, y: r.top() + e.client_y() as f64 * scale, shift: e.shift_key(), alt: e.alt_key() });
+        }
+    }));
+    cap("pointerup", Box::new(|e: Event| {
+        let e: web_sys::PointerEvent = e.unchecked_into();
+        if e.pointer_type() != "mouse" { pointer_up(); }
+    }));
+    cap("pointercancel", Box::new(|e: Event| {
+        let e: web_sys::PointerEvent = e.unchecked_into();
+        if e.pointer_type() != "mouse" { pointer_up(); }
+    }));
     cap("click", Box::new(|e: Event| {
         let ed = st(|s| s.editing.clone());
         if let (Some(ed), Some(t)) = (ed, target_node(&e)) { if ed.contains(Some(&t)) { return } }
@@ -568,9 +668,17 @@ fn do_resize(e: Pt) {
     if h.contains('n') { tp += dy; if snap { tp += logic::snap_edge(Ax::Y, tp, &rects, tol, size) } }
     let w = (rt - l).max(20.0);
     let mut hh = (b - tp).max(12.0);
+    let change_w = h.contains('e') || h.contains('w');
+    let change_h = h.contains('n') || h.contains('s');
     if img && h.len() == 2 && !e.shift { hh = w * r0.h / r0.w }
-    set_css(&el, "width", &logic::px(w / k));
-    if !text && h != "e" { set_css(&el, "height", &logic::px(hh / k)) }
+    set_css(&el, "box-sizing", "border-box");
+    if change_w {
+        set_css(&el, "width", &logic::px(w / k));
+        set_css(&el, "max-width", "none");
+    }
+    if change_h {
+        set_css(&el, "height", &logic::px(hh / k));
+    }
     // giữ cạnh đối diện đứng yên: phần tử trong flex/grid căn giữa tự dời khi đổi cỡ → bù bằng translate
     set_translate(&el, &logic::tr_str(t0.0, t0.1));
     let now = slide_rect(&el);
@@ -579,10 +687,16 @@ fn do_resize(e: Pt) {
     let (tx, ty) = (t0.0 + (want_x - now.x) / k, t0.1 + (want_y - now.y) / k);
     let tr = logic::tr_str(tx, ty);
     set_translate(&el, &tr);
-    let mut set = one("width", Value::String(logic::px(w / k)));
-    if !(text || h == "e") { set.insert("height".into(), Value::String(logic::px(hh / k))); }
+    let mut set = one("box-sizing", Value::String("border-box".into()));
+    if change_w {
+        set.insert("width".into(), Value::String(logic::px(w / k)));
+        set.insert("max-width".into(), "none".into());
+    }
+    if change_h {
+        set.insert("height".into(), Value::String(logic::px(hh / k)));
+    }
     set.insert("translate".into(), tr_value(tr));
-    if img && !text { set.insert("max-width".into(), "none".into()); }
+    let _ = text;
     st(|s| if let Some(r) = s.resize.as_mut() { r.set = Some(set) });
     if snap {
         let g: Vec<_> = logic::collect_guides(&slide_rect(&el), &rects, None, None, size).into_iter().filter(|g| !matches!(g, logic::Guide::Gap { .. })).collect();

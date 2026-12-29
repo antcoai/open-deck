@@ -46,13 +46,14 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
         _ => start::view(a),
     };
     let p = style::pal();
-    // màn sửa không có thanh biểu tượng (editor.html); các màn khác tôn trọng rail Trái/Phải
+    // màn sửa không có thanh biểu tượng (editor.html); các màn khác tôn trọng rail Trái/Phải + kéo co dãn
+    let rail_bar = split_handle(a, crate::app::DragSplit::Rail, true);
     let base = if a.page == Page::Edit && a.deck.is_some() {
         column![shell::header(a), container(page).width(Length::Fill).height(Length::Fill)]
     } else if a.rail_right {
-        column![shell::header(a), row![container(page).width(Length::Fill).height(Length::Fill), shell::rail(a)]]
+        column![shell::header(a), row![container(page).width(Length::Fill).height(Length::Fill), rail_bar, shell::rail(a)]]
     } else {
-        column![shell::header(a), row![shell::rail(a), container(page).width(Length::Fill).height(Length::Fill)]]
+        column![shell::header(a), row![shell::rail(a), rail_bar, container(page).width(Length::Fill).height(Length::Fill)]]
     };
     let mut st = stack![container(base).width(Length::Fill).height(Length::Fill).style(style::fill(p.bg))];
     if let Some(m) = shell::menu_layer(a) { st = st.push(m); }
@@ -90,4 +91,34 @@ fn resize_edges(e: Element<'_, Msg>) -> Element<'_, Msg> {
     let bottom = row![strip(Fixed(T), Fixed(T), D::SouthWest, I::ResizingDiagonallyUp), strip(Fill, Fixed(T), D::South, I::ResizingVertically), strip(Fixed(T), Fixed(T), D::SouthEast, I::ResizingDiagonallyDown)];
     let middle = row![strip(Fixed(T), Fill, D::West, I::ResizingHorizontally), Space::new().width(Fill).height(Fill), strip(Fixed(T), Fill, D::East, I::ResizingHorizontally)];
     stack![e, column![top, middle, bottom]].into()
+}
+
+/// Thanh kéo 5px co dãn khung (Rail, cột Slide, cột Trợ lý AI, khung Ghi chú) — hỗ trợ chuột & cảm ứng.
+pub fn split_handle<'a>(a: &App, kind: crate::app::DragSplit, vertical: bool) -> Element<'a, Msg> {
+    use iced::mouse::Interaction as I;
+    use iced::widget::{mouse_area, Space};
+    let p = style::pal();
+    let active = a.drag_split == Some(kind) || a.hover_split == Some(kind);
+    let line_c = if active { p.acc } else { p.hair };
+    let bar: Element<Msg> = if vertical {
+        container(container(Space::new()).width(if active { 2 } else { 1 }).height(Length::Fill).style(style::fill(line_c)))
+            .width(5)
+            .height(Length::Fill)
+            .center_x(5)
+            .style(style::fill(iced::Color::TRANSPARENT))
+            .into()
+    } else {
+        container(container(Space::new()).height(if active { 2 } else { 1 }).width(Length::Fill).style(style::fill(line_c)))
+            .height(5)
+            .width(Length::Fill)
+            .center_y(5)
+            .style(style::fill(iced::Color::TRANSPARENT))
+            .into()
+    };
+    mouse_area(bar)
+        .interaction(if vertical { I::ResizingHorizontally } else { I::ResizingVertically })
+        .on_press(Msg::SplitStart(kind))
+        .on_enter(Msg::SplitHover(Some(kind)))
+        .on_exit(Msg::SplitHover(None))
+        .into()
 }

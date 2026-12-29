@@ -4,8 +4,8 @@
 use super::deckview::thumb_face;
 use super::icons as ic;
 use super::style::*;
-use crate::app::{App, LeftTab, Msg, RightTab};
-use crate::layout::{self, EDIT_NOTES, EDIT_STATUS, EDIT_TABS};
+use crate::app::{App, DragSplit, LeftTab, Msg, RightTab};
+use crate::layout::{self, EDIT_STATUS, EDIT_TABS};
 use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_editor, tooltip, Column, Space};
 use iced::{Alignment, Color, Element, Length};
 
@@ -54,19 +54,20 @@ fn strip_btn(_: &iced::Theme, s: button::Status) -> button::Style {
 fn slide_list(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let d = a.deck.as_ref().unwrap();
-    let w = layout::edit_left(a.size.width);
-    let tw = (w - 16.0 - 8.0 - 18.0 - 6.0 - 12.0).max(60.0);
+    let w = layout::edit_left_w(a.size.width, a.edit_left_ratio);
+    let tw = (w - 16.0 - 8.0 - 22.0 - 6.0 - 12.0).max(60.0);
     let mut list = Column::new().spacing(0).padding(iced::Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 8.0 });
     for i in 0..d.slides.len() {
         let cur = i == a.idx;
+        let multi = a.multi_slides.contains(&i);
         // .si: số + ảnh; nút nhân bản/xoá chỉ hiện khi rê chuột (.si:hover .ops), góc trên phải ảnh
         let item = row![
-            container(text(format!("{}", i + 1)).size(11).font(if cur { BOLD } else { UI }).color(if cur { p.acc } else { p.muted })).width(18).align_x(Alignment::End),
-            button(thumb_face(a, i, tw, false)).padding(1).style(thumb(cur)).on_press(Msg::Select(i)),
+            container(text(if multi { format!("✓{}", i + 1) } else { format!("{}", i + 1) }).size(11).font(if cur || multi { BOLD } else { UI }).color(if cur || multi { p.acc } else { p.muted })).width(22).align_x(Alignment::End),
+            button(thumb_face(a, i, tw, false)).padding(1).style(thumb(cur || multi)).on_press(Msg::Select(i)),
         ].spacing(6);
         let mut st = iced::widget::stack![container(item).padding([5, 4])];
         if let Some(bd) = super::collab::thumb_badges(a, i) {
-            st = st.push(container(bd).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 8.0, left: 28.0 }).height(Length::Fill).align_y(Alignment::End));
+            st = st.push(container(bd).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 8.0, left: 32.0 }).height(Length::Fill).align_y(Alignment::End));
         }
         if a.hover_strip == Some(i) {
             st = st.push(container(row![
@@ -92,7 +93,8 @@ fn comp_list(a: &App) -> Element<'_, Msg> {
     let add = |src: &'static str, label: &'static str, m: Msg| button(container(row![icon(src, 16.0, p.ink), text(label).size(14).font(SEMI)].spacing(7).align_y(Alignment::Center)).center_x(Length::Fill))
         .width(Length::Fill).height(38).padding(0).style(small).on_press(m);
     let mut c = Column::new().spacing(8).padding([12, 10]);
-    c = c.push(row![add(ic::BTEXT, "Chữ", Msg::InsertComp("para".into())), add(ic::BIMAGE, "Ảnh", Msg::AddImage)].spacing(8));
+    c = c.push(row![add(ic::BTEXT, "Chữ", Msg::PlaceComp("para".into(), "Khối chữ".into())), add(ic::BIMAGE, "Ảnh", Msg::AddImage)].spacing(8));
+    c = c.push(text("Bấm 1 lần chọn vị trí · Bấm đúp thả giữa").size(11).color(p.muted2));
     let mut group = String::new();
     for comp in &a.ed.comps {
         if comp.group != group {
@@ -101,13 +103,14 @@ fn comp_list(a: &App) -> Element<'_, Msg> {
         }
         let mut r = row![text(comp.name.clone()).size(13).color(p.ink), Space::new().width(Length::Fill)].align_y(Alignment::Center);
         if !comp.builtin { r = r.push(button(text("×").size(14).color(p.muted2)).padding([0, 6]).style(flat).on_press(Msg::DeleteComp(comp.id.clone()))); }
-        c = c.push(button(r).width(Length::Fill).padding([9, 10]).style(small).on_press(Msg::InsertComp(comp.id.clone())));
+        c = c.push(button(r).width(Length::Fill).padding([9, 10]).style(small).on_press(Msg::PlaceComp(comp.id.clone(), comp.name.clone())));
     }
     scrollable(c).height(Length::Fill).into()
 }
 
 fn notes(a: &App) -> Element<'_, Msg> {
     let p = pal();
+    let nh = layout::notes_h(a.size.height, a.notes_ratio);
     let head = row![
         text("Lời đọc · ghi chú").size(13).font(SEMI).color(p.ink),
         text("Hiện trên màn người trình bày và dùng làm lời đọc khi tạo video").size(12).color(p.muted),
@@ -115,17 +118,17 @@ fn notes(a: &App) -> Element<'_, Msg> {
         text(a.ed.notes_state.clone()).size(12).color(p.muted2),
     ].spacing(10).align_y(Alignment::Center);
     let ed = text_editor(&a.ed.notes).placeholder("Viết điều bạn sẽ nói ở slide này…").on_action(Msg::NotesEdit).size(14.5).height(Length::Fill).padding([4, 0]).style(editor_plain);
-    // .noteDock (header.css): khay dưới, viền trên, không bo
+    // .noteDock (header.css): khay dưới, viền trên có thanh kéo co dãn
     column![
-        container(Space::new()).height(1).width(Length::Fill).style(fill(p.tray_line)),
-        container(column![head, ed].spacing(6)).padding(iced::Padding { top: 9.0, right: 14.0, bottom: 10.0, left: 14.0 }).width(Length::Fill).height(Length::Fill).style(fill(p.tray)),
-    ].height(EDIT_NOTES).width(Length::Fill).into()
+        super::split_handle(a, DragSplit::Notes, false),
+        container(column![head, ed].spacing(6)).padding(iced::Padding { top: 8.0, right: 14.0, bottom: 10.0, left: 14.0 }).width(Length::Fill).height(Length::Fill).style(fill(p.tray)),
+    ].height(nh).width(Length::Fill).into()
 }
 
 pub fn view(a: &App) -> Element<'_, Msg> {
     let p = pal();
-    let lw = layout::edit_left(a.size.width);
-    let rw = layout::edit_right(a.size.width);
+    let lw = layout::edit_left_w(a.size.width, a.edit_left_ratio);
+    let rw = layout::edit_right_w(a.size.width, a.edit_right_ratio);
     let props = a.ed.right == RightTab::Props;
     let mut body = row![];
     if a.side {
@@ -138,8 +141,8 @@ pub fn view(a: &App) -> Element<'_, Msg> {
             match a.ed.left { LeftTab::Slides => slide_list(a), LeftTab::Comps => comp_list(a), LeftTab::Forms => super::forms::list(a) },
         ];
         body = body.push(row![
-            container(left).width(lw - 1.0).height(Length::Fill).style(fill(p.bg)),
-            container(Space::new()).width(1).height(Length::Fill).style(fill(p.line)),
+            container(left).width(lw - 5.0).height(Length::Fill).style(fill(p.bg)),
+            super::split_handle(a, DragSplit::EditLeft, true),
         ]);
     }
     let right_tabs = || container(tabs(vec![tab("Thuộc tính", props, Msg::EditRight(RightTab::Props)), tab("Trợ lý AI", !props, Msg::EditRight(RightTab::Ai))])).width(rw).style(fill(p.bg));
@@ -154,7 +157,8 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     } else {
         row![
             column![container(Space::new()).width(Length::Fill).height(EDIT_TABS).style(fill(p.stage)), container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.stage)), container(notes(a)).style(fill(p.stage))].width(Length::Fill),
-            column![right_tabs(), container(super::ai::chat(a)).width(rw).height(Length::Fill).style(fill(p.surface))].width(rw),
+            super::split_handle(a, DragSplit::EditRight, true),
+            column![right_tabs(), container(super::ai::chat(a)).width(rw - 5.0).height(Length::Fill).style(fill(p.surface))].width(rw - 5.0),
         ].into()
     };
     let saved = a.ed.saved.as_ref().map(|(t, _)| t.clone()).unwrap_or_default();

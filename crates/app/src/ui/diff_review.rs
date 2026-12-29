@@ -365,7 +365,7 @@ pub fn update(a: &mut App, msg: SpellMsg) -> iced::Task<Msg> {
                 a.spell.selected_slides = a.multi_slides.iter().map(|i| i + 1).filter(|&n| n >= 1 && n <= max_s).collect();
                 a.spell.range_text = format_range(&a.spell.selected_slides);
             }
-            a.sync()
+            iced::Task::batch([a.sync(), crate::web::focus_host(a.main, Msg::Ignore)])
         }
         SpellMsg::Close => {
             a.spell.open = false;
