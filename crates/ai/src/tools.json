@@ -824,5 +824,44 @@
    ],
    "additionalProperties": false
   }
+ },
+ {
+  "name": "use_skill",
+  "description": "Đọc hướng dẫn đầy đủ của một kỹ năng chuyên sâu trong danh mục kỹ năng đang bật.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "mã kỹ năng"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read_skill_file",
+  "description": "Đọc tài liệu chữ kèm theo của một kỹ năng chuyên sâu.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "mã kỹ năng"
+    },
+    "file": {
+     "type": "string",
+     "description": "đường dẫn tài liệu tương đối"
+    }
+   },
+   "required": [
+    "id",
+    "file"
+   ],
+   "additionalProperties": false
+  }
  }
 ]

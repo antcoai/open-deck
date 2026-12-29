@@ -5,7 +5,7 @@ use remote::cloud::{self, CloudError};
 use serde_json::{json, Value};
 
 async fn start(dir: &std::path::Path) -> String {
-    let r = relay::Relay::new(relay::Config { data_dir: dir.to_path_buf(), admin_token: "admintok".into(), public: None });
+    let r = relay::Relay::new(relay::Config { data_dir: dir.to_path_buf(), admin_token: "admintok".into(), public: None, require_skill_approval: false });
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = l.local_addr().unwrap();
     tokio::spawn(relay::serve(r, l));

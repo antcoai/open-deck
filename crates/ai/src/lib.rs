@@ -7,6 +7,7 @@
 //!   ngữ cảnh gửi AI, sổ trò chuyện, file đính kèm, lời dặn hệ thống + khuôn bộ slide.
 
 pub mod accounts;
+pub mod api;
 pub mod ask;
 pub mod attach;
 pub mod context;
@@ -17,11 +18,14 @@ pub mod guard;
 pub mod history;
 pub mod i18n;
 pub mod kho;
+pub mod library;
 pub mod khuon;
 pub mod mau;
 pub mod mcp;
 pub mod prompt;
+pub mod router;
 pub mod run;
+pub mod sandbox;
 pub mod service;
 pub mod spell;
 pub mod tools;

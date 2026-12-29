@@ -113,6 +113,30 @@ impl Prefs {
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
     /// Máy chủ phòng: địa chỉ, token quản trị, phòng đang dùng.
+    pub fn ai_slot_strong(&self) -> Option<String> { self.raw.get("aiSlotStrong").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) }
+    pub fn set_ai_slot_strong(&mut self, v: Option<&str>) {
+        match v.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(s) => { self.raw.insert("aiSlotStrong".into(), json!(s)); }
+            None => { self.raw.remove("aiSlotStrong"); }
+        }
+    }
+    pub fn ai_slot_fast(&self) -> Option<String> { self.raw.get("aiSlotFast").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) }
+    pub fn set_ai_slot_fast(&mut self, v: Option<&str>) {
+        match v.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(s) => { self.raw.insert("aiSlotFast".into(), json!(s)); }
+            None => { self.raw.remove("aiSlotFast"); }
+        }
+    }
+    pub fn ai_auto_route(&self) -> bool { self.raw.get("aiAutoRoute").and_then(Value::as_bool).unwrap_or(true) }
+    pub fn set_ai_auto_route(&mut self, on: bool) { self.raw.insert("aiAutoRoute".into(), json!(on)); }
+    pub fn low_spec_mode(&self) -> bool { self.raw.get("lowSpecMode").and_then(Value::as_bool).unwrap_or(false) }
+    pub fn set_low_spec_mode(&mut self, on: bool) { self.raw.insert("lowSpecMode".into(), json!(on)); }
+    pub fn ai_confirm_threshold(&self) -> usize {
+        self.raw.get("aiConfirmThreshold").and_then(Value::as_u64).unwrap_or(0) as usize
+    }
+    pub fn set_ai_confirm_threshold(&mut self, v: usize) {
+        if v == 0 { self.raw.remove("aiConfirmThreshold"); } else { self.raw.insert("aiConfirmThreshold".into(), json!(v)); }
+    }
     pub fn relay_url(&self) -> String { self.raw.get("relayUrl").and_then(Value::as_str).unwrap_or("").to_string() }
     pub fn relay_token(&self) -> String { self.raw.get("relayToken").and_then(Value::as_str).unwrap_or("").to_string() }
     pub fn set_relay(&mut self, url: &str, token: &str) { self.raw.insert("relayUrl".into(), json!(url)); self.raw.insert("relayToken".into(), json!(token)); ai::kho::set_server(&self.kho_server()); }

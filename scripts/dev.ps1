@@ -5,6 +5,7 @@ param(
     [ValidateSet("run", "test", "build", "fast", "release", "bridge")]
     [string]$Task = "run",
     [switch]$Sandbox,
+    [switch]$NoLld,
     [int]$Jobs = 4,
     [string[]]$ExtraArgs = @()
 )
@@ -51,17 +52,15 @@ if ($Sandbox) {
     Write-Host "[dev.ps1] Using isolated OPENDECK_HOME=$sbDir"
 }
 
-# Auto-enable rust-lld linker for faster native Windows linking (skip for wasm bridge)
+# Auto-enable rust-lld linker for faster native Windows linking (skip for wasm bridge or -NoLld)
 $savedRustflags = $env:RUSTFLAGS
-$useLld = $false
-if ($Task -ne "bridge" -and -not $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER) {
+if (-not $NoLld -and $Task -ne "bridge" -and -not $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER) {
     $sysroot = (rustc --print sysroot 2>$null)
     if ($sysroot) {
         $lld = Join-Path $sysroot "lib\rustlib\x86_64-pc-windows-msvc\bin\rust-lld.exe"
         if (Test-Path $lld) {
             $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $lld
             $env:RUSTFLAGS = ("$savedRustflags -C linker-flavor=lld-link").Trim()
-            $useLld = $true
             Write-Host "[dev.ps1] Using rust-lld linker ($lld), -j $Jobs"
         }
     }
@@ -70,22 +69,13 @@ if ($Task -ne "bridge" -and -not $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER
 Push-Location $RsRoot
 try {
     $extra = @($ExtraArgs | ForEach-Object { $_ -split '\s+' } | Where-Object { $_ -ne '' })
-    $runCargo = {
-        switch ($Task) {
-            "bridge"  { & (Join-Path $RsRoot "scripts\build-bridge.ps1") }
-            "build"   { cargo build -j $Jobs @extra }
-            "fast"    { cargo build --profile release-fast -j $Jobs -p opendeck @extra }
-            "release" { cargo build --release -j $Jobs -p opendeck -p relay @extra }
-            "test"    { cargo test -j $Jobs --no-fail-fast @extra }
-            "run"     { cargo run -j $Jobs -p opendeck @extra }
-        }
-    }
-    & $runCargo
-    if ($LASTEXITCODE -ne 0 -and $useLld) {
-        Write-Warning "[dev.ps1] rust-lld link failed; falling back to MSVC link.exe..."
-        Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER -ErrorAction SilentlyContinue
-        $env:RUSTFLAGS = $savedRustflags
-        & $runCargo
+    switch ($Task) {
+        "bridge"  { & (Join-Path $RsRoot "scripts\build-bridge.ps1") }
+        "build"   { cargo build -j $Jobs @extra }
+        "fast"    { cargo build --profile release-fast -j $Jobs -p opendeck @extra }
+        "release" { cargo build --release -j $Jobs -p opendeck -p relay @extra }
+        "test"    { cargo test -j $Jobs --no-fail-fast @extra }
+        "run"     { cargo run -j $Jobs -p opendeck @extra }
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {

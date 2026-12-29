@@ -3,7 +3,9 @@
 pub mod ai;
 pub mod connect;
 pub mod data;
+pub mod diff_review;
 pub mod guide;
+pub mod skills;
 pub mod i18n;
 pub mod deckview;
 pub mod editview;
@@ -55,6 +57,8 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(c) = cloud::login_layer(a) { st = st.push(c); }
     if let Some(c) = mau::layer(a) { st = st.push(c); }
     if let Some(c) = kho::layer(a) { st = st.push(c); }
+    if let Some(sp) = diff_review::layer(a) { st = st.push(sp); }
+    if let Some(sk) = skills::layer(a) { st = st.push(sk); }
     if let Some(il) = i18n::layer(a) { st = st.push(il); }
     if let Some(vd) = video::layer(a) { st = st.push(vd); }
     if let Some(g) = guide::layer(a) { st = st.push(g); }
