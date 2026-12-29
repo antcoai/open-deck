@@ -15,7 +15,6 @@ use chromiumoxide::cdp::browser_protocol::page::{
 };
 use chromiumoxide::cdp::browser_protocol::target::CreateTargetParams;
 use chromiumoxide::cdp::js_protocol::runtime::EvaluateParams;
-use chromiumoxide::{Browser, BrowserConfig};
 use futures::StreamExt;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -330,7 +329,6 @@ pub async fn render_video<F>(opts: RenderOpts<'_>, on_progress: F) -> Result<(),
 where
     F: Fn(f64) + Send + Sync,
 {
-    let chrome_exe = capture::pick_working_chrome().await.map_err(|e| format!("Không tìm thấy Chrome hay Edge chụp được slide: {e}"))?;
     let (w, h) = opts.size;
     let k = (1920.0 / w.max(h) as f64).min(1.0);
     let ow = (((w as f64 * k) / 2.0).round() as u32 * 2).max(2);
@@ -358,184 +356,167 @@ where
     let total_frames: u64 = opts.plan.iter().map(|p| p.frames as u64).sum::<u64>().max(1);
     let srv = StageServer::start(opts.root, opts.size).await.map_err(|e| e.to_string())?;
 
-    let profile_dir = std::env::temp_dir().join(format!("opendeck-vid-chrome-{}-{:08x}", std::process::id(), rand::random::<u32>()));
-    std::fs::create_dir_all(&profile_dir).map_err(|e| e.to_string())?;
-
     let res: Result<(), String> = async {
-        let cfg = BrowserConfig::builder()
-            .chrome_executable(&chrome_exe)
-            .new_headless_mode()
-            .user_data_dir(&profile_dir)
-            .viewport(None)
-            .launch_timeout(Duration::from_secs(30))
-            .request_timeout(Duration::from_secs(30))
-            .arg(("autoplay-policy", "no-user-gesture-required"))
-            .arg("disable-gpu-sandbox")
-            .arg("no-default-browser-check")
-            .build()
-            .map_err(|e| format!("Cấu hình Chrome lỗi: {e}"))?;
-        let (mut browser, mut handler) = Browser::launch(cfg).await.map_err(|e| format!("Không mở được Chrome: {e}"))?;
-        if let Some(err) = browser.get_mut_child().and_then(|c| c.stderr.take()) {
-            let mut e = err.into_inner();
-            tokio::spawn(async move {
-                let _ = tokio::io::copy(&mut e, &mut tokio::io::sink()).await;
-            });
-        }
-        let htask = tokio::spawn(async move { while handler.next().await.is_some() {} });
-
-        let target = CreateTargetParams::builder().url("about:blank").new_window(true).build().map_err(|e| e.to_string())?;
-        let page = browser.new_page(target).await.map_err(|e| e.to_string())?;
-        page.execute(SetDeviceMetricsOverrideParams::new(w as i64, h as i64, 1.0, false)).await.map_err(|e| e.to_string())?;
-        page.execute(SetFocusEmulationEnabledParams::new(true)).await.map_err(|e| e.to_string())?;
-        page.execute(AddScriptToEvaluateOnNewDocumentParams::new(CLOCK_JS)).await.map_err(|e| e.to_string())?;
-
-        // Chỉ cho tải tài nguyên từ chính bộ slide
-        let mut paused = page.event_listener::<EventRequestPaused>().await.map_err(|e| e.to_string())?;
-        let pg_guard = page.clone();
-        let base_allow = srv.base.clone();
-        let guard_task = tokio::spawn(async move {
-            while let Some(ev) = paused.next().await {
-                if ev.request.url.starts_with(&base_allow) {
-                    let _ = pg_guard.execute(ContinueRequestParams::new(ev.request_id.clone())).await;
-                } else {
-                    let _ = pg_guard.execute(FailRequestParams::new(ev.request_id.clone(), ErrorReason::BlockedByClient)).await;
-                }
-            }
-        });
-        page.execute(fetch::EnableParams::builder().pattern(RequestPattern::builder().url_pattern("*").build()).build())
+        let cap = capture::Capturer::launch(capture::LaunchOpts::default())
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| format!("Không tìm thấy Chrome hay Edge chụp được slide: {e}"))?;
+        let mut guard_task: Option<tokio::task::JoinHandle<()>> = None;
 
-        let mut loaded = page.event_listener::<EventLoadEventFired>().await.map_err(|e| e.to_string())?;
-        page.execute(NavigateParams::new(&srv.base)).await.map_err(|e| e.to_string())?;
-        let _ = tokio::time::timeout(Duration::from_secs(10), loaded.next()).await;
+        let inner_res: Result<(), String> = async {
+            let target = CreateTargetParams::builder().url("about:blank").new_window(true).build().map_err(|e| e.to_string())?;
+            let page = cap.browser().new_page(target).await.map_err(|e| e.to_string())?;
+            page.execute(SetDeviceMetricsOverrideParams::new(w as i64, h as i64, 1.0, false)).await.map_err(|e| e.to_string())?;
+            page.execute(SetFocusEmulationEnabledParams::new(true)).await.map_err(|e| e.to_string())?;
+            page.execute(AddScriptToEvaluateOnNewDocumentParams::new(CLOCK_JS)).await.map_err(|e| e.to_string())?;
 
-        let has_voice = opts.slides.iter().any(|s| s.pcm.is_some());
-        let mut ff = Command::new(opts.ffmpeg);
-        no_window(&mut ff);
-        ff.args([
-            "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
-            "-f", "image2pipe", "-framerate", &FPS.to_string(), "-c:v", "mjpeg", "-i", "-",
-            "-f", "s16le", "-ar", &SAMPLE_RATE.to_string(), "-ac", "1", "-i",
-        ])
-        .arg(&pcm_path)
-        .args([
-            "-vf", &format!("scale={ow}:{oh}:flags=lanczos:in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p"),
-            "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
-        ]);
-        if has_voice {
-            ff.args(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]);
-        }
-        ff.args(["-ar", &SAMPLE_RATE.to_string(), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4"])
-            .arg(opts.out_mp4)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped());
-
-        let mut child = ff.spawn().map_err(|e| format!("Không chạy được ffmpeg: {e}"))?;
-        let mut stdin = child.stdin.take().ok_or_else(|| "Không mở được stdin của ffmpeg.".to_string())?;
-        let stderr_handle = child.stderr.take().map(|mut s| {
-            tokio::spawn(async move {
-                let mut buf = Vec::new();
-                let _ = s.read_to_end(&mut buf).await;
-                String::from_utf8_lossy(&buf).into_owned()
-            })
-        });
-
-        let shot_params = CaptureScreenshotParams::builder()
-            .format(CaptureScreenshotFormat::Jpeg)
-            .quality(90)
-            .clip(Viewport { x: 0.0, y: 0.0, width: w as f64, height: h as f64, scale: 1.0 })
-            .build();
-
-        let mut last_jpeg: Vec<u8> = Vec::new();
-        let mut done_frames: u64 = 0;
-
-        let loop_res: Result<(), String> = async {
-            for (i, (p, s)) in opts.plan.iter().zip(opts.slides.iter()).enumerate() {
-                if opts.cancel.is_cancelled() {
-                    return Err("Đã dừng".into());
+            // Chỉ cho tải tài nguyên từ chính bộ slide
+            let mut paused = page.event_listener::<EventRequestPaused>().await.map_err(|e| e.to_string())?;
+            let pg_guard = page.clone();
+            let base_allow = srv.base.clone();
+            guard_task = Some(tokio::spawn(async move {
+                while let Some(ev) = paused.next().await {
+                    if ev.request.url.starts_with(&base_allow) {
+                        let _ = pg_guard.execute(ContinueRequestParams::new(ev.request_id.clone())).await;
+                    } else {
+                        let _ = pg_guard.execute(FailRequestParams::new(ev.request_id.clone(), ErrorReason::BlockedByClient)).await;
+                    }
                 }
-                let mode = if s.transition.is_empty() { "fade" } else { s.transition.as_str() };
-                let default_dur = if mode == "fade" { 0.45 } else { 0.6 };
-                let dur = s.transition_duration.filter(|d| *d > 0.0).unwrap_or(default_dur);
-                let tf = if i == 0 || mode == "none" {
-                    1u32
-                } else {
-                    p.frames.min(((dur * FPS as f64).round() as u32).max(2))
-                };
+            }));
+            page.execute(fetch::EnableParams::builder().pattern(RequestPattern::builder().url_pattern("*").build()).build())
+                .await
+                .map_err(|e| e.to_string())?;
 
-                let load_js = format!("hpLoad({})", serde_json::to_string(&srv.url(&s.file)).unwrap_or_default());
-                let ev = EvaluateParams::builder().expression(load_js).await_promise(true).return_by_value(true).build().map_err(|e| e.to_string())?;
-                page.execute(ev).await.map_err(|e| format!("Nạp slide {} lỗi: {e}", i + 1))?;
+            let mut loaded = page.event_listener::<EventLoadEventFired>().await.map_err(|e| e.to_string())?;
+            page.execute(NavigateParams::new(&srv.base)).await.map_err(|e| e.to_string())?;
+            let _ = tokio::time::timeout(Duration::from_secs(10), loaded.next()).await;
 
-                for f in 0..p.frames {
+            let has_voice = opts.slides.iter().any(|s| s.pcm.is_some());
+            let mut ff = Command::new(opts.ffmpeg);
+            no_window(&mut ff);
+            ff.args([
+                "-hide_banner", "-loglevel", "error", "-nostdin", "-y",
+                "-f", "image2pipe", "-framerate", &FPS.to_string(), "-c:v", "mjpeg", "-i", "-",
+                "-f", "s16le", "-ar", &SAMPLE_RATE.to_string(), "-ac", "1", "-i",
+            ])
+            .arg(&pcm_path)
+            .args([
+                "-vf", &format!("scale={ow}:{oh}:flags=lanczos:in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p"),
+                "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv",
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "19",
+            ]);
+            if has_voice {
+                ff.args(["-af", "loudnorm=I=-16:TP=-1.5:LRA=11"]);
+            }
+            ff.args(["-ar", &SAMPLE_RATE.to_string(), "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-f", "mp4"])
+                .arg(opts.out_mp4)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped());
+
+            let mut child = ff.spawn().map_err(|e| format!("Không chạy được ffmpeg: {e}"))?;
+            let mut stdin = child.stdin.take().ok_or_else(|| "Không mở được stdin của ffmpeg.".to_string())?;
+            let stderr_handle = child.stderr.take().map(|mut s| {
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let _ = s.read_to_end(&mut buf).await;
+                    String::from_utf8_lossy(&buf).into_owned()
+                })
+            });
+
+            let shot_params = CaptureScreenshotParams::builder()
+                .format(CaptureScreenshotFormat::Jpeg)
+                .quality(90)
+                .clip(Viewport { x: 0.0, y: 0.0, width: w as f64, height: h as f64, scale: 1.0 })
+                .build();
+
+            let mut last_jpeg: Vec<u8> = Vec::new();
+            let mut done_frames: u64 = 0;
+
+            let loop_res: Result<(), String> = async {
+                for (i, (p, s)) in opts.plan.iter().zip(opts.slides.iter()).enumerate() {
                     if opts.cancel.is_cancelled() {
                         return Err("Đã dừng".into());
                     }
-                    let t = f as f64 / FPS as f64;
-                    let sub = if opts.subtitles {
-                        p.cues.iter().find(|c| t >= c.from && t < c.to).map(|c| c.text.as_str()).unwrap_or("")
+                    let mode = if s.transition.is_empty() { "fade" } else { s.transition.as_str() };
+                    let default_dur = if mode == "fade" { 0.45 } else { 0.6 };
+                    let dur = s.transition_duration.filter(|d| *d > 0.0).unwrap_or(default_dur);
+                    let tf = if i == 0 || mode == "none" {
+                        1u32
                     } else {
-                        ""
+                        p.frames.min(((dur * FPS as f64).round() as u32).max(2))
                     };
-                    let dt = if f == 0 { 0.0 } else { 1000.0 / FPS as f64 };
-                    let k_tr = ((f + 1) as f64 / tf as f64).min(1.0);
-                    let frame_js = format!(
-                        "hpFrame({dt},{k_tr},{},{})",
-                        serde_json::to_string(mode).unwrap_or_default(),
-                        serde_json::to_string(sub).unwrap_or_default(),
-                    );
-                    let ev = EvaluateParams::builder().expression(frame_js).await_promise(true).return_by_value(true).build().map_err(|e| e.to_string())?;
-                    let r = page.execute(ev).await.map_err(|e| e.to_string())?;
-                    let busy = r.result.result.value.as_ref().and_then(|v| v.as_bool()).unwrap_or(true);
-                    if busy || last_jpeg.is_empty() || f < 4 {
-                        last_jpeg = page.screenshot(shot_params.clone()).await.map_err(|e| format!("Chụp khung hình lỗi: {e}"))?;
-                    }
-                    stdin.write_all(&last_jpeg).await.map_err(|e| format!("Ghi khung hình sang ffmpeg lỗi: {e}"))?;
-                    if i == 0 && f == (p.frames.saturating_sub(1)).min(80) {
-                        if let Some(poster) = opts.poster_jpg {
-                            let _ = std::fs::write(poster, &last_jpeg);
+
+                    let load_js = format!("hpLoad({})", serde_json::to_string(&srv.url(&s.file)).unwrap_or_default());
+                    let ev = EvaluateParams::builder().expression(load_js).await_promise(true).return_by_value(true).build().map_err(|e| e.to_string())?;
+                    page.execute(ev).await.map_err(|e| format!("Nạp slide {} lỗi: {e}", i + 1))?;
+
+                    for f in 0..p.frames {
+                        if opts.cancel.is_cancelled() {
+                            return Err("Đã dừng".into());
+                        }
+                        let t = f as f64 / FPS as f64;
+                        let sub = if opts.subtitles {
+                            p.cues.iter().find(|c| t >= c.from && t < c.to).map(|c| c.text.as_str()).unwrap_or("")
+                        } else {
+                            ""
+                        };
+                        let dt = if f == 0 { 0.0 } else { 1000.0 / FPS as f64 };
+                        let k_tr = ((f + 1) as f64 / tf as f64).min(1.0);
+                        let frame_js = format!(
+                            "hpFrame({dt},{k_tr},{},{})",
+                            serde_json::to_string(mode).unwrap_or_default(),
+                            serde_json::to_string(sub).unwrap_or_default(),
+                        );
+                        let ev = EvaluateParams::builder().expression(frame_js).await_promise(true).return_by_value(true).build().map_err(|e| e.to_string())?;
+                        let r = page.execute(ev).await.map_err(|e| e.to_string())?;
+                        let busy = r.result.result.value.as_ref().and_then(|v| v.as_bool()).unwrap_or(true);
+                        if busy || last_jpeg.is_empty() || f < 4 {
+                            last_jpeg = page.screenshot(shot_params.clone()).await.map_err(|e| format!("Chụp khung hình lỗi: {e}"))?;
+                        }
+                        stdin.write_all(&last_jpeg).await.map_err(|e| format!("Ghi khung hình sang ffmpeg lỗi: {e}"))?;
+                        if i == 0 && f == (p.frames.saturating_sub(1)).min(80) {
+                            if let Some(poster) = opts.poster_jpg {
+                                let _ = std::fs::write(poster, &last_jpeg);
+                            }
+                        }
+                        done_frames += 1;
+                        if done_frames % 10 == 0 || done_frames == total_frames {
+                            on_progress(done_frames as f64 / total_frames as f64);
                         }
                     }
-                    done_frames += 1;
-                    if done_frames % 10 == 0 || done_frames == total_frames {
-                        on_progress(done_frames as f64 / total_frames as f64);
-                    }
                 }
+                Ok(())
+            }
+            .await;
+
+            drop(stdin);
+            let status = if loop_res.is_ok() {
+                child.wait().await.map_err(|e| format!("ffmpeg lỗi: {e}"))?
+            } else {
+                let _ = child.kill().await;
+                let _ = child.wait().await;
+                return loop_res;
+            };
+            if !status.success() {
+                let err = match stderr_handle {
+                    Some(h) => h.await.unwrap_or_default(),
+                    None => String::new(),
+                };
+                return Err(format!("ffmpeg xuất video lỗi: {}", err.lines().last().unwrap_or("không rõ")));
             }
             Ok(())
         }
         .await;
 
-        drop(stdin);
-        let status = if loop_res.is_ok() {
-            child.wait().await.map_err(|e| format!("ffmpeg lỗi: {e}"))?
-        } else {
-            let _ = child.kill().await;
-            let _ = child.wait().await;
-            guard_task.abort();
-            let _ = browser.close().await;
-            htask.abort();
-            return loop_res;
-        };
-        guard_task.abort();
-        let _ = browser.close().await;
-        htask.abort();
-        if !status.success() {
-            let err = match stderr_handle {
-                Some(h) => h.await.unwrap_or_default(),
-                None => String::new(),
-            };
-            return Err(format!("ffmpeg xuất video lỗi: {}", err.lines().last().unwrap_or("không rõ")));
+        if let Some(gt) = guard_task {
+            gt.abort();
         }
-        Ok(())
+        cap.close().await;
+        inner_res
     }
     .await;
 
     let _ = std::fs::remove_file(&pcm_path);
-    let _ = std::fs::remove_dir_all(&profile_dir);
     res
 }
 
