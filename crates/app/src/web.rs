@@ -8,7 +8,8 @@ use iced::{window, Task};
 use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::sync::{mpsc, Arc, RwLock};
+use std::path::PathBuf;
+use std::sync::{mpsc, Arc, OnceLock, RwLock};
 use wry::raw_window_handle::{HandleError, HasWindowHandle, WindowHandle};
 use wry::{dpi, http, Rect, WebView, WebViewBuilder};
 
@@ -48,6 +49,24 @@ impl Slot {
 
 thread_local! {
     static VIEWS: RefCell<HashMap<Slot, WebView>> = RefCell::new(HashMap::new());
+    #[cfg(target_os = "windows")]
+    static WEB_CTX: RefCell<Option<wry::WebContext>> = const { RefCell::new(None) };
+}
+
+static CACHE_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Đặt thư mục dữ liệu riêng cho WebView2 (trên Windows), giữ tách biệt khi dùng OPENDECK_HOME
+/// và tránh lỗi quyền ghi khi cài trong Program Files.
+pub fn set_cache_dir(dir: PathBuf) {
+    let _ = CACHE_DIR.set(dir);
+}
+
+/// Gốc URL của giao thức `deck`: WebView2 (Windows) ánh xạ sang `http://deck.localhost`.
+pub fn deck_origin() -> &'static str {
+    #[cfg(target_os = "windows")]
+    { "http://deck.localhost" }
+    #[cfg(not(target_os = "windows"))]
+    { "deck://localhost" }
 }
 
 /// Trình sửa của bộ slide đang mở (crate `edit`); `?hpedit` phục vụ trang có đánh số phần tử.
@@ -70,7 +89,28 @@ fn respond(status: u16, ctype: &str, body: Cow<'static, [u8]>) -> http::Response
     http::Response::builder().status(status).header("content-type", ctype).header("cache-control", "no-store").body(body).unwrap()
 }
 
-fn serve(current: &Current, path: &str, query: Option<&str>) -> http::Response<Cow<'static, [u8]>> {
+/// Phân tích header HTTP `Range: bytes=...` cho `<video>`/`<audio>`.
+/// Trả về `Some((start, end))` bao gồm cả hai đầu; `None` nếu không hợp lệ hoặc ngoài phạm vi.
+pub fn parse_byte_range(hdr: &str, total: usize) -> Option<(usize, usize)> {
+    if total == 0 { return None; }
+    let spec = hdr.trim().strip_prefix("bytes=")?.trim();
+    if spec.is_empty() || spec.contains(',') { return None; }
+    let (a, b) = spec.split_once('-')?;
+    let (a, b) = (a.trim(), b.trim());
+    if a.is_empty() {
+        let suffix = b.parse::<usize>().ok()?;
+        if suffix == 0 { return None; }
+        Some((total.saturating_sub(suffix), total - 1))
+    } else {
+        let start = a.parse::<usize>().ok()?;
+        if start >= total { return None; }
+        let end = if b.is_empty() { total - 1 } else { b.parse::<usize>().ok()?.min(total - 1) };
+        if start > end { return None; }
+        Some((start, end))
+    }
+}
+
+fn serve(current: &Current, path: &str, query: Option<&str>, range: Option<&str>) -> http::Response<Cow<'static, [u8]>> {
     match path {
         "/__od/bridge.js" => return respond(200, "text/javascript", Cow::Borrowed(BRIDGE_JS)),
         "/__od/bridge_bg.wasm" => return respond(200, "application/wasm", Cow::Borrowed(BRIDGE_WASM)),
@@ -92,7 +132,37 @@ fn serve(current: &Current, path: &str, query: Option<&str>) -> http::Response<C
         }
     }
     match resolve(&deck.root, path).and_then(|f| std::fs::read(&f).ok().map(|b| (f, b))) {
-        Some((f, body)) => respond(200, mime(&f), Cow::Owned(body)),
+        Some((f, body)) => {
+            let ctype = mime(&f);
+            let total = body.len();
+            if let Some(r) = range {
+                return match parse_byte_range(r, total) {
+                    Some((start, end)) => http::Response::builder()
+                        .status(206)
+                        .header("content-type", ctype)
+                        .header("accept-ranges", "bytes")
+                        .header("content-range", format!("bytes {start}-{end}/{total}"))
+                        .header("content-length", (end - start + 1).to_string())
+                        .header("cache-control", "no-store")
+                        .body(Cow::Owned(body[start..=end].to_vec()))
+                        .unwrap(),
+                    None => http::Response::builder()
+                        .status(416)
+                        .header("content-range", format!("bytes */{total}"))
+                        .header("cache-control", "no-store")
+                        .body(Cow::Borrowed(&b""[..]))
+                        .unwrap(),
+                };
+            }
+            http::Response::builder()
+                .status(200)
+                .header("content-type", ctype)
+                .header("accept-ranges", "bytes")
+                .header("content-length", total.to_string())
+                .header("cache-control", "no-store")
+                .body(Cow::Owned(body))
+                .unwrap()
+        }
         None => respond(404, "text/plain", Cow::Borrowed(b"")),
     }
 }
@@ -115,24 +185,54 @@ fn percent_decode(s: &str) -> String {
 
 /// Tạo webview sân khấu cho `slot` trong cửa sổ `id`.
 pub fn create<M: Send + 'static>(id: window::Id, slot: Slot, current: Current, tx: mpsc::Sender<(Slot, String)>, size: (u32, u32), r: R, visible: bool, done: M) -> Task<M> {
+    let origin = deck_origin();
     let url = match slot {
-        Slot::Edit => format!("deck://localhost/__od/edit.html?w={}&h={}", size.0, size.1),
-        _ => format!("deck://localhost/__od/stage.html{}", slot.stage_query(size.0, size.1)),
+        Slot::Edit => format!("{origin}/__od/edit.html?w={}&h={}", size.0, size.1),
+        _ => format!("{origin}/__od/stage.html{}", slot.stage_query(size.0, size.1)),
     };
+    // đoạn nối tối thiểu để nạp gói WASM do wasm-bindgen sinh; đồng thời chuyển tiếp lỗi JS/WASM về log chẩn đoán
+    let init = format!(
+        "window.addEventListener('error',e=>window.ipc?.postMessage(JSON.stringify({{kind:'jserr',msg:String(e.message||e),src:String(e.filename||''),line:e.lineno||0}})));         window.addEventListener('unhandledrejection',e=>window.ipc?.postMessage(JSON.stringify({{kind:'jserr',msg:'rej: '+String(e.reason)}})));         import('{origin}/__od/bridge.js').then(async m => {{ await m.default(); window.__od = m; m.ready(); }}).catch(e=>window.ipc?.postMessage(JSON.stringify({{kind:'jserr',msg:'wasm: '+String(e)}})));"
+    );
+    crate::diag::log("WEB", &format!("create start slot={slot:?} win={id:?} rect=({:.0},{:.0},{:.0},{:.0}) vis={visible} url={url}", r.x, r.y, r.w, r.h));
     window::run(id, move |w| {
-        let v = WebViewBuilder::new()
-            .with_custom_protocol("deck".into(), move |_id, req| serve(&current, req.uri().path(), req.uri().query()))
-            // đoạn nối tối thiểu để nạp gói WASM do wasm-bindgen sinh; không chứa logic
-            .with_initialization_script("import('deck://localhost/__od/bridge.js').then(async m => { await m.default(); window.__od = m; m.ready(); })")
-            .with_ipc_handler(move |req| { let _ = tx.send((slot, req.body().clone())); })
-            .with_background_color(match slot { Slot::Preview => (0xec, 0xee, 0xf1, 255), Slot::Audience => (0, 0, 0, 255), Slot::Edit => (0xec, 0xee, 0xf1, 255), _ => (0x1b, 0x1b, 0x1b, 255) })
-            .with_url(url)
-            .with_bounds(rect(r))
-            .with_visible(visible)
-            .build_as_child(&H(w));
+        let bg = match slot { Slot::Preview => (0xec, 0xee, 0xf1, 255), Slot::Audience => (0, 0, 0, 255), Slot::Edit => (0xec, 0xee, 0xf1, 255), _ => (0x1b, 0x1b, 0x1b, 255) };
+        let build = |b: WebViewBuilder<'_>| {
+            b.with_custom_protocol("deck".into(), move |_id, req| {
+                let range = req.headers().get("range").and_then(|v| v.to_str().ok());
+                let resp = serve(&current, req.uri().path(), req.uri().query(), range);
+                if resp.status().as_u16() >= 400 {
+                    crate::diag::log("HTTP", &format!("{} {} -> {}", slot_name(slot), req.uri().path(), resp.status().as_u16()));
+                }
+                resp
+            })
+                .with_initialization_script(&init)
+                .with_ipc_handler(move |req| { let _ = tx.send((slot, req.body().clone())); })
+                .with_background_color(bg)
+                .with_url(&url)
+                .with_bounds(rect(r))
+                .with_visible(visible)
+                .with_autoplay(true)
+                .with_focused(false)
+                .build_as_child(&H(w))
+        };
+        #[cfg(target_os = "windows")]
+        let v = WEB_CTX.with(|cell| {
+            let mut slot_ctx = cell.borrow_mut();
+            let ctx = slot_ctx.get_or_insert_with(|| wry::WebContext::new(CACHE_DIR.get().cloned()));
+            build(WebViewBuilder::new_with_web_context(ctx))
+        });
+        #[cfg(not(target_os = "windows"))]
+        let v = build(WebViewBuilder::new());
         match v {
-            Ok(v) => VIEWS.with(|m| { m.borrow_mut().insert(slot, v); }),
-            Err(e) => eprintln!("Không tạo được webview: {e}"),
+            Ok(v) => {
+                crate::diag::log("WEB", &format!("create ok slot={slot:?} win={id:?}"));
+                VIEWS.with(|m| { m.borrow_mut().insert(slot, v); });
+            }
+            Err(e) => {
+                crate::diag::log("ERR", &format!("Không tạo được webview {slot:?}: {e}"));
+                eprintln!("Không tạo được webview: {e}");
+            }
         }
         done
     })
@@ -141,6 +241,20 @@ pub fn create<M: Send + 'static>(id: window::Id, slot: Slot, current: Current, t
 /// Chạy `f` với webview của `slot` (nếu có) trong cửa sổ `id`.
 pub fn with<M: Send + 'static>(id: window::Id, slot: Slot, done: M, f: impl FnOnce(&WebView) + Send + 'static) -> Task<M> {
     window::run(id, move |_| { VIEWS.with(|m| { if let Some(v) = m.borrow().get(&slot) { f(v) } }); done })
+}
+
+/// Trả quyền nhận bàn phím (Win32 `SetFocus`) từ WebView2 con về cửa sổ Iced chính.
+#[allow(dead_code)]
+pub fn focus_host<M: Send + 'static>(id: window::Id, done: M) -> Task<M> {
+    window::run(id, move |_| {
+        VIEWS.with(|m| {
+            let map = m.borrow();
+            if let Some(v) = [Slot::Edit, Slot::Preview, Slot::Cur, Slot::Next].iter().find_map(|s| map.get(s)) {
+                let _ = v.focus_parent();
+            }
+        });
+        done
+    })
 }
 
 /// Gọi một hàm của sân khấu: `__od.<name>(args...)`; tham số đã mã hoá JSON.
@@ -152,14 +266,20 @@ pub fn call(name: &str, args: &[serde_json::Value]) -> String {
 /// Gỡ webview TRƯỚC khi đóng cửa sổ chứa nó (gọi trên luồng chính, trong update).
 /// Nếu cửa sổ cha bị huỷ trước, GTK huỷ cửa sổ con sau đó sẽ gặp lỗi X11 BadWindow và dừng app.
 pub fn drop_slot(slot: Slot) {
+    crate::diag::log("WEB", &format!("drop_slot {slot:?}"));
     VIEWS.with(|m| { m.borrow_mut().remove(&slot); });
     flush();
 }
 
 /// Gỡ mọi webview (trước khi thoát app).
 pub fn drop_all() {
+    crate::diag::log("WEB", "drop_all");
     VIEWS.with(|m| m.borrow_mut().clear());
     flush();
+}
+
+fn slot_name(s: Slot) -> &'static str {
+    match s { Slot::Preview => "Preview", Slot::Cur => "Cur", Slot::Next => "Next", Slot::Audience => "Audience", Slot::Edit => "Edit" }
 }
 
 /// Cho GTK xử lý hết việc đang chờ và đồng bộ với X server.
@@ -188,5 +308,25 @@ mod tests {
     fn stage_queries() {
         assert!(Slot::Next.stage_query(1920, 1080).contains("mode=final&fade=0&freeze=1"));
         assert!(Slot::Preview.stage_query(1280, 720).starts_with("?w=1280&h=720&look=home"));
+    }
+    #[test]
+    fn deck_origin_matches_os() {
+        if cfg!(target_os = "windows") {
+            assert_eq!(deck_origin(), "http://deck.localhost");
+        } else {
+            assert_eq!(deck_origin(), "deck://localhost");
+        }
+    }
+    #[test]
+    fn parse_byte_range_cases() {
+        assert_eq!(parse_byte_range("bytes=0-", 100), Some((0, 99)));
+        assert_eq!(parse_byte_range("bytes=10-19", 100), Some((10, 19)));
+        assert_eq!(parse_byte_range("bytes=-5", 100), Some((95, 99)));
+        assert_eq!(parse_byte_range("bytes=0-9999", 100), Some((0, 99)));
+        assert_eq!(parse_byte_range("bytes=100-", 100), None);
+        assert_eq!(parse_byte_range("bytes=0-1, 2-3", 100), None);
+        assert_eq!(parse_byte_range("bytes=0-10", 0), None);
+        assert_eq!(parse_byte_range("bytes=20-10", 100), None);
+        assert_eq!(parse_byte_range("bytes=-0", 100), None);
     }
 }

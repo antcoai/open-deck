@@ -375,6 +375,18 @@ impl App {
             gtk::init().expect("Không khởi động được GTK");
         }
         let dirs = Dirs::detect();
+        let _log_file = crate::diag::init(&dirs.data);
+        crate::diag::log("BOOT", &format!(
+            "os={} arch={} data={} ICED_BACKEND={:?} WGPU_BACKEND={:?} ICED_PRESENT_MODE={:?} monitors={:?}",
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+            dirs.data.display(),
+            std::env::var("ICED_BACKEND").ok(),
+            std::env::var("WGPU_BACKEND").ok(),
+            std::env::var("ICED_PRESENT_MODE").ok(),
+            monitors::list(),
+        ));
+        web::set_cache_dir(dirs.cache.join("webview2"));
         let bin_dir = dirs.data.join("bin");
         let (ai_data, ai_decks) = (dirs.data.clone(), dirs.decks.clone());
         let (gm_data, gm_decks) = (dirs.data.clone(), dirs.decks.clone());
@@ -546,10 +558,27 @@ impl App {
                 }
             }
             if bounds.is_none() && visible.is_none() && js.is_empty() { continue }
+            let js_head: Vec<&str> = js.iter().map(|s| s.split('(').next().unwrap_or(s.as_str())).collect();
+            crate::diag::log("WEB", &format!(
+                "sync slot={slot:?} win={win:?} bounds={:?} vis={visible:?} js={js_head:?}",
+                bounds.map(|b| (b.x.round() as i32, b.y.round() as i32, b.w.round() as i32, b.h.round() as i32))
+            ));
             t.push(web::with(win, slot, Msg::Ignore, move |v| {
-                if let Some(r) = bounds { let _ = v.set_bounds(web::rect(r)); }
-                if let Some(b) = visible { let _ = v.set_visible(b); }
-                for s in js { let _ = v.evaluate_script(&s); }
+                if let Some(r) = bounds {
+                    if let Err(e) = v.set_bounds(web::rect(r)) {
+                        crate::diag::log("ERR", &format!("set_bounds slot={slot:?}: {e}"));
+                    }
+                }
+                if let Some(b) = visible {
+                    if let Err(e) = v.set_visible(b) {
+                        crate::diag::log("ERR", &format!("set_visible slot={slot:?} b={b}: {e}"));
+                    }
+                }
+                for s in js {
+                    if let Err(e) = v.evaluate_script(&s) {
+                        crate::diag::log("ERR", &format!("eval slot={slot:?}: {e}"));
+                    }
+                }
             }));
         }
         Task::batch(t)
@@ -954,7 +983,10 @@ impl App {
         let ms = monitors::list();
         let target = monitors::pick(&ms, self.prefs.audience_display().as_deref(), self.prefs.swapped());
         let position = match target {
-            Some(m) => window::Position::Specific(iced::Point::new(m.x as f32 + 40.0, m.y as f32 + 40.0)),
+            Some(m) => {
+                let k = monitors::primary_scale();
+                window::Position::Specific(iced::Point::new((m.x as f32 + 40.0) / k, (m.y as f32 + 40.0) / k))
+            }
             // tự kiểm tra trên màn ảo không có trình quản lý cửa sổ: đặt cạnh cửa sổ chính để chụp được cả hai
             None if self.selftest.is_some() => window::Position::Specific(iced::Point::new(self.size.width + 20.0, 0.0)),
             None => window::Position::Centered,
@@ -996,8 +1028,9 @@ impl App {
                 self.prefs.set_swapped(!self.prefs.swapped());
                 self.save_prefs();
                 if let Some(m) = monitors::pick(&monitors::list(), self.prefs.audience_display().as_deref(), self.prefs.swapped()) {
+                    let k = if cfg!(target_os = "windows") { self.scales.get(&id).copied().unwrap_or_else(monitors::primary_scale) } else { 1.0 };
                     t.push(window::set_mode(id, window::Mode::Windowed));
-                    t.push(window::move_to(id, iced::Point::new(m.x as f32 + 40.0, m.y as f32 + 40.0)));
+                    t.push(window::move_to(id, iced::Point::new((m.x as f32 + 40.0) / k, (m.y as f32 + 40.0) / k)));
                     t.push(window::set_mode(id, window::Mode::Fullscreen));
                 }
             }
@@ -1083,10 +1116,19 @@ impl App {
         let Ok(v) = serde_json::from_str::<serde_json::Value>(s) else { return Task::none() };
         if slot == Slot::Edit { return self.edit_msg(&v) }
         match v["kind"].as_str() {
+            Some("jserr") => {
+                crate::diag::log("JSERR", &format!("slot={slot:?} msg={} src={} line={}", v["msg"].as_str().unwrap_or(""), v["src"].as_str().unwrap_or(""), v["line"].as_u64().unwrap_or(0)));
+                Task::none()
+            }
             Some("stage-ready") => {
+                crate::diag::log("WEB", &format!("stage-ready slot={slot:?}"));
                 let st = self.views.entry(slot).or_default();
                 *st = ViewSt { ready: true, rect: st.rect, visible: st.visible, ..Default::default() };
                 self.sync()
+            }
+            Some("shown") => {
+                crate::diag::log("WEB", &format!("shown slot={slot:?} file={} ms={}", v["file"].as_str().unwrap_or(""), v["ms"].as_f64().unwrap_or(0.0)));
+                Task::none()
             }
             Some("key") => self.key(v["key"].as_str().unwrap_or(""), v["mods"].as_bool().unwrap_or(false)),
             Some("steps") if slot == Slot::Audience => self.show_cmd(Cmd::StepTotal(v["n"].as_u64().unwrap_or(0) as u32)),
@@ -1121,20 +1163,33 @@ impl App {
 
     pub fn update(&mut self, m: Msg) -> Task<Msg> {
         match m {
-            Msg::MainOpened(_) => { self.main_ready = true; self.sync() }
+            Msg::MainOpened(_) => {
+                crate::diag::log("WIN", &format!("MainOpened id={:?} size=({:.0},{:.0}) scale={:?}", self.main, self.size.width, self.size.height, self.scales.get(&self.main)));
+                self.main_ready = true;
+                self.sync()
+            }
             Msg::Scale(id, k, size) => {
+                crate::diag::log("WIN", &format!("Scale id={id:?} k={k} size=({:.0},{:.0})", size.width, size.height));
                 self.scales.insert(id, k);
                 if id == self.main { self.size = size } else if let Some(s) = self.showing.as_mut().filter(|s| s.audience == id) { s.audience_size = size }
                 self.sync()
             }
-            Msg::Resized(id, size) if id == self.main => { self.size = size; self.sync() }
+            Msg::Resized(id, size) if id == self.main => {
+                crate::diag::log("WIN", &format!("Resized main size=({:.0},{:.0})", size.width, size.height));
+                if size.width < 1.0 || size.height < 1.0 { return Task::none() }
+                self.size = size;
+                self.sync()
+            }
             Msg::Resized(id, size) => {
+                crate::diag::log("WIN", &format!("Resized other id={id:?} size=({:.0},{:.0})", size.width, size.height));
+                if size.width < 1.0 || size.height < 1.0 { return Task::none() }
                 if let Some(s) = self.showing.as_mut().filter(|s| s.audience == id) { s.audience_size = size; }
                 self.sync()
             }
             Msg::AudienceOpened(id) => {
                 let Some(s) = self.showing.as_mut().filter(|s| s.audience == id) else { return Task::none() };
                 s.audience_ready = true;
+                crate::diag::log("WIN", &format!("AudienceOpened id={id:?} size=({:.0},{:.0})", s.audience_size.width, s.audience_size.height));
                 // màn ảo khi tự kiểm tra không có trình quản lý cửa sổ: toàn màn hình sẽ kéo cửa sổ về góc
                 let full = if self.selftest.is_some() { Task::none() } else { window::set_mode(id, window::Mode::Fullscreen) };
                 Task::batch([full, window::gain_focus(id), self.sync()])
@@ -1164,6 +1219,7 @@ impl App {
             Msg::Dropped(p) | Msg::Open(p) => self.open(p),
             Msg::Page(p) => {
                 if p == Page::Deck && self.deck.is_none() { return Task::none() }
+                crate::diag::log("PAGE", &format!("{:?} -> {p:?}", self.page));
                 if self.page == Page::Edit { self.save_notes() }
                 self.page = p; self.menu = None; self.confirm_remove = None;
                 if p != Page::Deck { self.refresh_library() }
@@ -1697,8 +1753,9 @@ impl App {
                 if let Some(s) = &self.showing {
                     if let Some(m) = monitors::pick(&monitors::list(), self.prefs.audience_display().as_deref(), false) {
                         let id = s.audience;
+                        let k = if cfg!(target_os = "windows") { self.scales.get(&id).copied().unwrap_or_else(monitors::primary_scale) } else { 1.0 };
                         t.push(window::set_mode(id, window::Mode::Windowed));
-                        t.push(window::move_to(id, iced::Point::new(m.x as f32 + 40.0, m.y as f32 + 40.0)));
+                        t.push(window::move_to(id, iced::Point::new((m.x as f32 + 40.0) / k, (m.y as f32 + 40.0) / k)));
                         t.push(window::set_mode(id, window::Mode::Fullscreen));
                     }
                 }
