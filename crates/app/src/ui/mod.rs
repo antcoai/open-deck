@@ -13,7 +13,9 @@ pub mod engage;
 pub mod forms;
 pub mod share;
 pub mod cloud;
+pub mod collab;
 pub mod mau;
+pub mod vault;
 pub mod kho;
 pub mod icons;
 pub mod presenter;
@@ -39,21 +41,28 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
         Page::Deck if a.deck.is_some() => deckview::view(a),
         Page::Edit if a.deck.is_some() => editview::view(a),
         Page::Cloud => cloud::page(a),
+        Page::Vault => vault::page_view(a),
         Page::Data => data::view(a),
         _ => start::view(a),
     };
-    // màn sửa không có thanh biểu tượng bên trái (editor.html)
+    let p = style::pal();
+    // màn sửa không có thanh biểu tượng (editor.html); các màn khác tôn trọng rail Trái/Phải
     let base = if a.page == Page::Edit && a.deck.is_some() {
         column![shell::header(a), container(page).width(Length::Fill).height(Length::Fill)]
+    } else if a.rail_right {
+        column![shell::header(a), row![container(page).width(Length::Fill).height(Length::Fill), shell::rail(a)]]
     } else {
         column![shell::header(a), row![shell::rail(a), container(page).width(Length::Fill).height(Length::Fill)]]
     };
-    let mut st = stack![container(base).width(Length::Fill).height(Length::Fill).style(style::fill(iced::Color::WHITE))];
+    let mut st = stack![container(base).width(Length::Fill).height(Length::Fill).style(style::fill(p.bg))];
     if let Some(m) = shell::menu_layer(a) { st = st.push(m); }
     if let Some(x) = shell::export_layer(a) { st = st.push(x); }
     if let Some(c) = connect::layer(a) { st = st.push(c); }
     if let Some(c) = share::layer(a) { st = st.push(c); }
     if let Some(c) = cloud::layer(a) { st = st.push(c); }
+    if let Some(cb) = collab::layer(a) { st = st.push(cb); }
+    if let Some(vt) = vault::layer(a) { st = st.push(vt); }
+    if let Some(ss) = shell::settings_layer(a) { st = st.push(ss); }
     if let Some(c) = cloud::login_layer(a) { st = st.push(c); }
     if let Some(c) = mau::layer(a) { st = st.push(c); }
     if let Some(c) = kho::layer(a) { st = st.push(c); }

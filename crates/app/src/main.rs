@@ -6,6 +6,7 @@
 mod aictl;
 mod app;
 mod clonemode;
+mod collabctl;
 mod diag;
 mod formsctl;
 mod i18nctl;
@@ -27,13 +28,14 @@ mod web;
 use app::App;
 
 fn theme(_: &App, _: iced::window::Id) -> iced::Theme {
+    let p = ui::style::pal();
     iced::Theme::custom("OpenDeck", iced::theme::Palette {
-        background: iced::Color::WHITE,
-        text: ui::style::INK,
-        primary: ui::style::BLUE,
-        success: ui::style::P_OK,
+        background: p.bg,
+        text: p.ink,
+        primary: p.acc,
+        success: p.ok,
         warning: ui::style::rgb(0xf5a623),
-        danger: ui::style::RED,
+        danger: p.danger,
     })
 }
 

@@ -10,6 +10,8 @@ pub mod accounts;
 pub mod api;
 pub mod ask;
 pub mod attach;
+pub mod brandkit;
+pub mod brandkit_ai;
 pub mod context;
 pub mod copilot;
 pub mod deckops;
@@ -30,6 +32,7 @@ pub mod service;
 pub mod spell;
 pub mod tools;
 pub mod util;
+pub mod vault_suggest;
 
 pub use deckops::{changed_slides, DeckOps, DeckView, FileDeck, NoScreens, Screenshotter};
 pub use service::{AiConfig, AiEvent, AiService, SendArgs, UiEvent};

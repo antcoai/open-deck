@@ -113,6 +113,16 @@ impl Prefs {
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
     /// Máy chủ phòng: địa chỉ, token quản trị, phòng đang dùng.
+    pub fn ui_theme(&self) -> String { self.raw.get("uiTheme").and_then(Value::as_str).unwrap_or("paper").to_string() }
+    pub fn set_ui_theme(&mut self, id: &str) { self.raw.insert("uiTheme".into(), json!(id)); }
+    pub fn rail_width(&self) -> f32 {
+        self.raw.get("railWidth").and_then(Value::as_f64).unwrap_or(crate::layout::RAIL as f64).clamp(crate::layout::RAIL_MIN as f64, crate::layout::RAIL_MAX as f64) as f32
+    }
+    pub fn set_rail_width(&mut self, w: f32) {
+        self.raw.insert("railWidth".into(), json!(w.clamp(crate::layout::RAIL_MIN, crate::layout::RAIL_MAX).round()));
+    }
+    pub fn rail_right(&self) -> bool { self.raw.get("railRight").and_then(Value::as_bool).unwrap_or(false) }
+    pub fn set_rail_right(&mut self, right: bool) { self.raw.insert("railRight".into(), json!(right)); }
     pub fn ai_slot_strong(&self) -> Option<String> { self.raw.get("aiSlotStrong").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) }
     pub fn set_ai_slot_strong(&mut self, v: Option<&str>) {
         match v.map(str::trim).filter(|s| !s.is_empty()) {

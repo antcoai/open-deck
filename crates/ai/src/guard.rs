@@ -208,6 +208,27 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
     Ok(warn)
 }
 
+/// Kiểm tra an toàn cho đoạn SVG/HTML rời lưu vào Kho tài sản cá nhân (chặn `<script>`, event handler, `<foreignObject>`…).
+pub fn check_vault_fragment(kind: &str, content: &str) -> Result<(), String> {
+    let trimmed = content.trim();
+    if trimmed.is_empty() {
+        return Err("Nội dung SVG/HTML đang trống.".into());
+    }
+    let lo = trimmed.to_ascii_lowercase();
+    if kind.eq_ignore_ascii_case("svg") && !lo.contains("<svg") {
+        return Err("File SVG phải chứa thẻ <svg> hợp lệ.".into());
+    }
+    if lo.contains("<foreignobject") {
+        return Err("Không cho phép <foreignObject> trong tài sản Kho offline.".into());
+    }
+    let s = scan(trimmed);
+    if !s.active.is_empty() {
+        let list = s.active.iter().take(4).map(String::as_str).collect::<Vec<_>>().join("; ");
+        return Err(format!("Kho tài sản từ chối nội dung không an toàn: {}", head(&list, 260)));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

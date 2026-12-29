@@ -14,6 +14,9 @@ impl R {
 pub const HEADER: f32 = 36.0;
 /// Rail biểu tượng bên trái (--rail)
 pub const RAIL: f32 = 56.0;
+pub const RAIL_MIN: f32 = 56.0;
+pub const RAIL_MAX: f32 = 220.0;
+pub const RAIL_LABEL_THRESHOLD: f32 = 110.0;
 /// Khay ghi chú dưới slide (header.css: 150px)
 pub const NOTES: f32 = 150.0;
 
@@ -22,8 +25,14 @@ pub fn side(win_w: f32) -> f32 { (win_w * 0.177).clamp(230.0, 260.0) }
 
 /// Vùng slide xem trước ở màn bộ slide (webview phủ cả vùng, sân khấu tự chừa lề 28px).
 pub fn deck_preview(win_w: f32, win_h: f32, side_shown: bool) -> R {
-    let x = RAIL + if side_shown { side(win_w) } else { 0.0 };
-    R { x, y: HEADER, w: (win_w - x).max(1.0), h: (win_h - HEADER - NOTES).max(1.0) }
+    deck_preview_at(win_w, win_h, side_shown, RAIL, false)
+}
+
+pub fn deck_preview_at(win_w: f32, win_h: f32, side_shown: bool, rail_w: f32, rail_right: bool) -> R {
+    let side_w = if side_shown { side(win_w) } else { 0.0 };
+    let x = if rail_right { side_w } else { rail_w + side_w };
+    let w = (win_w - side_w - rail_w).max(1.0);
+    R { x, y: HEADER, w, h: (win_h - HEADER - NOTES).max(1.0) }
 }
 
 // ── màn sửa slide (editor.css) ──

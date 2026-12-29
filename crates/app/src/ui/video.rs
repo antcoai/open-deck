@@ -6,9 +6,6 @@ use crate::videoctl::VideoMsg;
 use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, stack, text, text_input, Column, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 
-const SURFACE2: Color = rgb(0xf7f8f9);
-const OK_GREEN: Color = rgb(0x15803d);
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct VoiceOpt {
     id: String,
@@ -25,22 +22,23 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     if !a.video.open {
         return None;
     }
+    let p = pal();
     let v = &a.video;
 
     let head = row![
         column![
-            text("Tạo video thuyết trình (MP4 1080p)").size(17).font(BOLD).color(INK),
+            text("Tạo video thuyết trình (MP4 1080p)").size(17).font(BOLD).color(p.ink),
             text(if v.has_ffmpeg {
                 "Giữ nguyên hiệu ứng slide, phụ đề WebVTT · để trống lời đọc nếu muốn xuất video không tiếng"
             } else {
                 "⚠ Chưa tìm thấy ffmpeg — cài qua `winget install Gyan.FFmpeg` để xuất video"
             })
             .size(12)
-            .color(if v.has_ffmpeg { MUTED } else { RED }),
+            .color(if v.has_ffmpeg { p.muted } else { p.danger }),
         ]
         .spacing(2)
         .width(Length::Fill),
-        button(text("×").size(18).color(MUTED)).padding([2, 10]).style(flat).on_press(Msg::Video(VideoMsg::Close)),
+        button(text("×").size(18).color(p.muted)).padding([2, 10]).style(flat).on_press(Msg::Video(VideoMsg::Close)),
     ]
     .align_y(Alignment::Center);
 
@@ -48,17 +46,17 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
 
     if !v.error.is_empty() {
         body = body.push(
-            container(text(v.error.clone()).size(12).color(RED))
+            container(text(v.error.clone()).size(12).color(p.danger))
                 .width(Length::Fill)
                 .padding([7, 10])
-                .style(panel(SURFACE2, 8.0, Some(RED))),
+                .style(panel(p.danger_bg, 8.0, Some(p.danger_line))),
         );
     } else if !v.status.is_empty() {
         body = body.push(
-            container(text(v.status.clone()).size(12).color(OK_GREEN))
+            container(text(v.status.clone()).size(12).color(p.ok))
                 .width(Length::Fill)
                 .padding([6, 10])
-                .style(panel(SURFACE2, 8.0, Some(LINE))),
+                .style(panel(p.ok_bg, 8.0, Some(p.ok_line))),
         );
     }
 
@@ -123,9 +121,10 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             pick_list(voice_opts, cur_voice, |o| Msg::Video(VideoMsg::Voice(o.id)))
                 .width(Length::Fill)
                 .padding([6, 10])
-                .text_size(12.5),
+                .text_size(12.5)
+                .menu_style(menu_style),
             row![speed_btn("0.8×", 0.8), speed_btn("1.0×", 1.0), speed_btn("1.15×", 1.15), speed_btn("1.3×", 1.3)].spacing(4),
-            button(text(if v.busy_narrate { "Đang soạn…" } else { "✨ Viết lời bằng AI" }).size(12).font(SEMI).color(BLUE))
+            button(text(if v.busy_narrate { "Đang soạn…" } else { "✨ Viết lời bằng AI" }).size(12).font(SEMI).color(p.blue))
                 .padding([6, 12])
                 .style(outline)
                 .on_press(Msg::Video(VideoMsg::NarrateAi)),
@@ -142,7 +141,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 column![
                     row![
                         checkbox(*on).on_toggle(move |b| Msg::Video(VideoMsg::SlideToggle(idx, b))).size(15),
-                        text(format!("Slide {} — {}", idx + 1, s.title)).size(12.5).font(SEMI).color(INK).width(Length::Fill),
+                        text(format!("Slide {} — {}", idx + 1, s.title)).size(12.5).font(SEMI).color(p.ink).width(Length::Fill),
                     ]
                     .spacing(8)
                     .align_y(Alignment::Center),
@@ -156,14 +155,14 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             )
             .width(Length::Fill)
             .padding(10)
-            .style(panel(SURFACE2, 9.0, Some(LINE))),
+            .style(panel(p.surface2, 9.0, Some(p.line))),
         );
     }
     body = body.push(list);
 
     let sel_count = v.slides.iter().filter(|(on, _)| *on).count();
     let foot = row![
-        text(format!("Đã chọn {sel_count}/{} slide", v.slides.len())).size(12).color(MUTED).width(Length::Fill),
+        text(format!("Đã chọn {sel_count}/{} slide", v.slides.len())).size(12).color(p.muted).width(Length::Fill),
         button(text("Huỷ").size(13)).padding([7, 16]).style(outline).on_press(Msg::Video(VideoMsg::Close)),
         button(text("Tạo video").size(13).font(SEMI)).padding([7, 20]).style(ink_pill).on_press(Msg::Video(VideoMsg::Start)),
     ]
@@ -173,16 +172,16 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let modal = container(
         column![
             head,
-            container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
+            container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
             container(scrollable(body)).max_height(460.0),
-            container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
+            container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
             foot,
         ]
         .spacing(12)
         .width(740),
     )
     .padding(20)
-    .style(pop(Color::WHITE, LINE));
+    .style(pop(p.surface, p.line));
 
     let bg = mouse_area(
         container(Space::new())
