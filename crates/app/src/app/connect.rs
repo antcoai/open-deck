@@ -26,6 +26,7 @@ pub enum Ac {
     RouterStrong(Option<String>),
     RouterFast(Option<String>),
     RouterAuto(bool),
+    VisionMode(String),
     CodeInput(String, String),
     CodeSubmit(String),
     Model(String, String),
@@ -206,6 +207,7 @@ impl App {
             Ac::RouterStrong(v) => { self.prefs.set_ai_slot_strong(v.as_deref()); self.save_prefs(); Task::none() }
             Ac::RouterFast(v) => { self.prefs.set_ai_slot_fast(v.as_deref()); self.save_prefs(); Task::none() }
             Ac::RouterAuto(on) => { self.prefs.set_ai_auto_route(on); self.save_prefs(); Task::none() }
+            Ac::VisionMode(v) => { self.prefs.set_ai_vision_mode(&v); self.save_prefs(); Task::none() }
             Ac::CodeInput(id, v) => { c.codes.insert(id, v); Task::none() }
             Ac::CodeSubmit(id) => {
                 let v = c.codes.remove(&id).map(|s| s.trim().to_string()).unwrap_or_default();

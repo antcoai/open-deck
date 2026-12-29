@@ -27,4 +27,4 @@ Nheo mắt nhìn: thứ đầu tiên thấy có phải ý chính không? Thườ
 | Lời khách hàng | trich-dan |
 | Có ảnh | anh-chu |
 
-Giữ nguyên chữ và số của người dùng. Phải cắt chữ thì chuyển vào ghi chú và nói ra. Xong: check_deck rồi view_slides, sửa tới khi không còn lỗi. Chỉ sửa trang được yêu cầu.
+Giữ nguyên chữ và số của người dùng. Phải cắt chữ thì chuyển vào ghi chú và nói ra. Xong: `check_deck` rồi `view_slides` 1 lần cuối để xác nhận (tối đa 1 vòng chỉnh nếu có lỗi tràn/chồng rõ; bỏ qua ảnh nếu chế độ kiểm ảnh đang tắt). Chỉ sửa trang được yêu cầu.

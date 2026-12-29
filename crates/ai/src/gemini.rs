@@ -278,6 +278,9 @@ pub async fn run_gemini(
                     }
                 }
             }
+            if !pics.is_empty() {
+                compress_old_gemini_images(&mut contents);
+            }
             back.extend(pics);
             contents.push(json!({ "role": "user", "parts": back }));
         }
@@ -446,6 +449,24 @@ pub async fn complete_gemini_json(
     Ok(text)
 }
 
+fn compress_old_gemini_images(contents: &mut [Value]) {
+    for c in contents.iter_mut() {
+        if c.get("role").and_then(Value::as_str) != Some("user") {
+            continue;
+        }
+        let Some(parts) = c.get_mut("parts").and_then(Value::as_array_mut) else { continue };
+        let has_fn = parts.iter().any(|p| p.get("functionResponse").is_some());
+        if !has_fn {
+            continue;
+        }
+        for p in parts.iter_mut() {
+            if p.get("inlineData").is_some() {
+                *p = json!({ "text": "[đã xem ảnh slide ở bước trước]" });
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -459,5 +480,19 @@ mod tests {
         }
         got.extend(s.finish());
         assert_eq!(got, vec!["{\"a\":\"Đã\"}", "{\"b\":1}", "{\"c\":2}"]);
+    }
+
+    #[test]
+    fn nen_anh_gemini_cu() {
+        let mut contents = vec![json!({
+            "role": "user",
+            "parts": [
+                { "functionResponse": { "name": "view_slides", "response": { "result": "Slide 1:" } } },
+                { "inlineData": { "mimeType": "image/jpeg", "data": "AAA" } }
+            ]
+        })];
+        compress_old_gemini_images(&mut contents);
+        assert!(contents[0]["parts"][1].get("inlineData").is_none());
+        assert_eq!(contents[0]["parts"][1]["text"], "[đã xem ảnh slide ở bước trước]");
     }
 }

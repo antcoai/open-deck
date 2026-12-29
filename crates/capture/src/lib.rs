@@ -11,7 +11,7 @@ mod chrome;
 mod server;
 mod web;
 
-pub use chrome::find_chrome;
+pub use chrome::{find_chrome, find_chromes};
 pub use server::{encode_component, DeckServer};
 pub use web::{ip_public, PublicGuard, WebTab, UA};
 
@@ -25,11 +25,22 @@ use chromiumoxide::{Browser, BrowserConfig, Page};
 use deck::Deck;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 use tokio::task::JoinHandle;
+
+static VERIFIED_BROWSERS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+static BROKEN_BROWSERS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+
+fn verified_set() -> &'static Mutex<HashSet<PathBuf>> {
+    VERIFIED_BROWSERS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+fn broken_set() -> &'static Mutex<HashSet<PathBuf>> {
+    BROKEN_BROWSERS.get_or_init(|| Mutex::new(HashSet::new()))
+}
 
 /// Mã chạy trong slide: `hpSettle()` đợi slide yên, `hpText(W,H,giấu)` đọc chữ.
 pub const EXTRACT_JS: &str = include_str!("extract.js");
@@ -214,12 +225,8 @@ pub struct Capturer {
 }
 
 impl Capturer {
-    pub async fn launch(opts: LaunchOpts) -> Result<Self> {
-        let exe = match opts.chrome {
-            Some(p) => p,
-            None => find_chrome().ok_or(CaptureError::NoChrome)?,
-        };
-        let (dir, temp_dir) = match opts.user_data_dir {
+    async fn launch_exe(exe: PathBuf, user_data_dir: Option<PathBuf>, no_sandbox: bool) -> Result<Self> {
+        let (dir, temp_dir) = match user_data_dir {
             Some(d) => (d, None),
             None => {
                 let d = std::env::temp_dir().join(format!("opendeck-chrome-{}-{:08x}", std::process::id(), rand::random::<u32>()));
@@ -237,7 +244,7 @@ impl Capturer {
             .arg(("autoplay-policy", "no-user-gesture-required"))
             .arg("disable-gpu-sandbox")
             .arg("no-default-browser-check");
-        if opts.no_sandbox {
+        if no_sandbox {
             b = b.no_sandbox();
         }
         let cfg = b.build().map_err(CaptureError::Launch)?;
@@ -252,6 +259,84 @@ impl Capturer {
         }
         let handler = tokio::spawn(async move { while handler.next().await.is_some() {} });
         Ok(Self { browser, handler, temp_dir, pid })
+    }
+
+    async fn probe_screenshot(&self) -> Result<()> {
+        let target = CreateTargetParams::builder().url("about:blank").new_window(true).build().map_err(CaptureError::Cdp)?;
+        let page = self.browser.new_page(target).await.map_err(cdp)?;
+        let res = async {
+            page.execute(SetDeviceMetricsOverrideParams::new(320, 180, 1.0, false)).await.map_err(cdp)?;
+            page.execute(SetFocusEmulationEnabledParams::new(true)).await.map_err(cdp)?;
+            let mut loaded = page.event_listener::<EventLoadEventFired>().await.map_err(cdp)?;
+            page.execute(NavigateParams::new("data:text/html,<body style='margin:0;background:%230d3;color:%23fff'>ok</body>")).await.map_err(cdp)?;
+            let _ = tokio::time::timeout(Duration::from_secs(5), loaded.next()).await;
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            let mut p = CaptureScreenshotParams::builder()
+                .format(CaptureScreenshotFormat::Jpeg)
+                .clip(Viewport { x: 0.0, y: 0.0, width: 320.0, height: 180.0, scale: 1.0 })
+                .build();
+            p.quality = Some(60);
+            let r = tokio::time::timeout(Duration::from_secs(10), page.execute(p)).await
+                .map_err(|_| CaptureError::Cdp("Quá thời gian kiểm tra chụp ảnh.".into()))?
+                .map_err(cdp)?;
+            if AsRef::<str>::as_ref(&r.result.data).is_empty() {
+                return Err(CaptureError::Empty);
+            }
+            Ok(())
+        }
+        .await;
+        let _ = tokio::time::timeout(Duration::from_secs(3), page.close()).await;
+        res
+    }
+
+    pub async fn launch(opts: LaunchOpts) -> Result<Self> {
+        if let Some(exe) = opts.chrome {
+            return Self::launch_exe(exe, opts.user_data_dir, opts.no_sandbox).await;
+        }
+        let cands = find_chromes();
+        if cands.is_empty() {
+            return Err(CaptureError::NoChrome);
+        }
+        let (verified, broken) = {
+            let v = verified_set().lock().unwrap().clone();
+            let b = broken_set().lock().unwrap().clone();
+            (v, b)
+        };
+        let mut ordered = Vec::with_capacity(cands.len());
+        ordered.extend(cands.iter().filter(|e| verified.contains(*e)).cloned());
+        ordered.extend(cands.iter().filter(|e| !verified.contains(*e) && !broken.contains(*e)).cloned());
+        ordered.extend(cands.iter().filter(|e| broken.contains(*e)).cloned());
+        let multi = ordered.len() > 1;
+        let mut last_err = None;
+        for (idx, exe) in ordered.into_iter().enumerate() {
+            // Chỉ dùng user_data_dir truyền vào cho lần thử đầu để tránh hồ sơ Chrome bị lỗi làm kẹt Edge
+            let profile = if idx == 0 { opts.user_data_dir.clone() } else { None };
+            let cap = match Self::launch_exe(exe.clone(), profile, opts.no_sandbox).await {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("[capture] Không mở được {:?}: {e}", exe);
+                    broken_set().lock().unwrap().insert(exe);
+                    last_err = Some(e);
+                    continue;
+                }
+            };
+            if !multi || verified.contains(&exe) {
+                return Ok(cap);
+            }
+            match cap.probe_screenshot().await {
+                Ok(()) => {
+                    verified_set().lock().unwrap().insert(exe);
+                    return Ok(cap);
+                }
+                Err(e) => {
+                    eprintln!("[capture] {:?} lỗi chụp ({e}), chuyển sang trình duyệt dự phòng...", exe);
+                    cap.close().await;
+                    broken_set().lock().unwrap().insert(exe);
+                    last_err = Some(e);
+                }
+            }
+        }
+        Err(last_err.unwrap_or(CaptureError::NoChrome))
     }
 
     /// PID tiến trình Chrome chính (để theo dõi/dọn).

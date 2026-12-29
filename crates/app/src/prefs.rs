@@ -167,6 +167,22 @@ impl Prefs {
     }
     pub fn ai_auto_route(&self) -> bool { self.raw.get("aiAutoRoute").and_then(Value::as_bool).unwrap_or(true) }
     pub fn set_ai_auto_route(&mut self, on: bool) { self.raw.insert("aiAutoRoute".into(), json!(on)); }
+    /// Chế độ tự kiểm hình ảnh `view_slides`: `off` | `once` (mặc định) | `thorough`.
+    pub fn ai_vision_mode(&self) -> String {
+        match self.raw.get("aiVisionMode").and_then(Value::as_str) {
+            Some("off") => "off".into(),
+            Some("thorough") => "thorough".into(),
+            _ => "once".into(),
+        }
+    }
+    pub fn set_ai_vision_mode(&mut self, mode: &str) {
+        let m = match mode {
+            "off" => "off",
+            "thorough" => "thorough",
+            _ => "once",
+        };
+        self.raw.insert("aiVisionMode".into(), json!(m));
+    }
     pub fn low_spec_mode(&self) -> bool { self.raw.get("lowSpecMode").and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_low_spec_mode(&mut self, on: bool) { self.raw.insert("lowSpecMode".into(), json!(on)); }
     pub fn ai_confirm_threshold(&self) -> usize {
