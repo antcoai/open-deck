@@ -7,11 +7,6 @@ use iced::widget::{button, column, container, pick_list, row, scrollable, text, 
 use iced::{Alignment, Border, Color, Element, Length};
 use serde_json::Value;
 
-const ACC2: Color = rgb(0x2563eb);
-const ACC3: Color = rgb(0xeef3fe);
-const OK: Color = rgb(0x15803d);
-const BAD: Color = rgb(0xb42318);
-
 const SUG: [&str; 4] = ["Làm bài trình bày 10 slide về: ", "Làm đẹp lại slide này, giữ nguyên nội dung", "Viết ghi chú người nói cho mọi slide", "Rút gọn chữ ở các slide quá nhiều chữ"];
 const QUICK: [(&str, &str); 4] = [
     ("Làm đẹp", "Làm đẹp lại slide này, giữ nguyên nội dung."),
@@ -192,6 +187,237 @@ fn queue(a: &App) -> Option<Element<'_, Msg>> {
     Some(container(c).padding([4, 6]).style(panel(p.surface2, 8.0, None)).into())
 }
 
+fn truncate_chars(s: &str, max: usize) -> String {
+    let mut chars = s.chars();
+    let out: String = chars.by_ref().take(max).collect();
+    if chars.next().is_some() { format!("{out}…") } else { out }
+}
+
+/// Tìm vị trí dấu `/` mở lệnh kỹ năng ở cuối chuỗi nhập (tránh nhận nhầm URL hoặc đường dẫn file).
+fn slash_token_start(t: &str) -> Option<usize> {
+    let s = t.trim_end_matches(['\r', '\n']);
+    let pos = s.rfind('/')?;
+    if pos > 0 && !s[..pos].chars().next_back().is_some_and(char::is_whitespace) {
+        return None;
+    }
+    let rest = &s[pos + 1..];
+    if rest.chars().any(|c| c.is_whitespace() || c == '/') {
+        return None;
+    }
+    Some(pos)
+}
+
+/// Trả về từ khoá lọc sau dấu `/` nếu người dùng đang gõ lệnh kỹ năng.
+pub(crate) fn slash_query(t: &str) -> Option<&str> {
+    let s = t.trim_end_matches(['\r', '\n']);
+    let pos = slash_token_start(s)?;
+    Some(&s[pos + 1..])
+}
+
+/// Xoá đoạn `/...` đang gõ dở khỏi chuỗi nhập (giữ lại phần câu lệnh phía trước nếu có).
+pub(crate) fn strip_slash_token(t: &str) -> String {
+    let s = t.trim_end_matches(['\r', '\n']);
+    match slash_token_start(s) {
+        Some(0) => String::new(),
+        Some(pos) => s[..pos].to_string(),
+        None => t.to_string(),
+    }
+}
+
+/// Khớp lệnh `/chinh-ta` (mở hộp thoại Rà soát chính tả offline 0 token).
+pub(crate) fn matches_spell_slash(q: &str) -> bool {
+    if q.is_empty() { return true }
+    let ql = q.to_lowercase();
+    ["chinh-ta", "chính tả", "chinh ta", "spell", "kiem-tra-chinh-ta", "kiểm tra chính tả", "ra-soat", "rà soát", "loi", "lỗi"]
+        .iter()
+        .any(|k| k.contains(&ql) || ql.contains(k))
+}
+
+/// Menu gợi ý nhanh kỹ năng khi người dùng gõ `/` trong ô chat AI hoặc ô Tạo slide trang chủ.
+pub(crate) fn slash_popup<'a>(a: &'a App, q: &str, include_spell: bool) -> Element<'a, Msg> {
+    let p = pal();
+    let ql = q.to_lowercase();
+    let show_spell = include_spell && a.deck.is_some() && matches_spell_slash(q);
+    let src_list = if a.skills.list.is_empty() { a.ai.svc.skills_list() } else { a.skills.list.clone() };
+    let hits: Vec<_> = src_list
+        .into_iter()
+        .filter(|s| {
+            s.on && (ql.is_empty()
+                || s.id.to_lowercase().contains(&ql)
+                || s.name.to_lowercase().contains(&ql)
+                || s.desc.to_lowercase().contains(&ql)
+                || s.group.to_lowercase().contains(&ql))
+        })
+        .collect();
+    let count = hits.len() + usize::from(show_spell);
+    if count == 0 {
+        return container(
+            row![
+                text(format!("Không có kỹ năng nào đang bật khớp “/{q}”.")).size(11.5).color(p.muted2).width(Length::Fill),
+                button(text("Quản lý kỹ năng…").size(11.0).font(SEMI).color(p.acc)).padding([2, 8]).style(chip_style).on_press(Msg::Skill(crate::ui::skills::SkillMsg::Open)),
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+        )
+        .padding([7, 10])
+        .width(Length::Fill)
+        .style(panel(p.surface, 8.0, Some(p.hair)))
+        .into();
+    }
+    let mut m = Column::new().spacing(2);
+    if show_spell {
+        let badge = container(text("0 token offline").size(10.0).font(SEMI).color(p.acc))
+            .padding([1, 6])
+            .style(panel(p.acc_soft, 999.0, Some(p.acc)));
+        let sub = if !a.multi_slides.is_empty() {
+            format!("Quét {} slide đang chọn · tiêu đề, nội dung, ghi chú", a.multi_slides.len())
+        } else {
+            "Quét chính tả, lặp từ, ghi chú (hỗ trợ chọn nhiều slide)".to_string()
+        };
+        let body = column![
+            row![
+                text("/chinh-ta").size(11.5).font(SEMI).color(p.acc),
+                text("Rà soát chính tả & nội dung").size(12.5).font(SEMI).color(p.ink),
+                Space::new().width(Length::Fill),
+                badge,
+            ]
+            .spacing(6)
+            .align_y(Alignment::Center),
+            text(sub).size(11.0).color(p.muted2).wrapping(iced::widget::text::Wrapping::None),
+        ]
+        .spacing(1);
+        m = m.push(
+            button(body)
+                .width(Length::Fill)
+                .padding([6, 8])
+                .style(|_, st| {
+                    let pp = pal();
+                    let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
+                    button::Style {
+                        background: Some(if hov { pp.surface2 } else { pp.acc_soft }.into()),
+                        text_color: pp.ink,
+                        border: Border { color: pp.acc, width: if hov { 1.0 } else { 0.6 }, radius: 7.0.into() },
+                        ..Default::default()
+                    }
+                })
+                .on_press(Msg::AiSlashSpell),
+        );
+    }
+    for s in hits {
+        let id_pick = s.id.clone();
+        let picked = a.ai.picked_skills.contains(&s.id);
+        let desc = truncate_chars(&s.desc, 58);
+        let badge = container(text(if s.inline_ready { "≤4KB" } else { "Lazy" }).size(10.0).font(SEMI).color(p.muted2))
+            .padding([1, 6])
+            .style(panel(p.surface2, 999.0, None));
+        let mut top = row![
+            text(format!("/{}", s.id)).size(11.5).font(SEMI).color(p.blue),
+            text(s.name).size(12.5).font(SEMI).color(p.ink),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center);
+        if picked {
+            top = top.push(text("✓").size(11.5).font(BOLD).color(p.ok));
+        }
+        top = top.push(Space::new().width(Length::Fill)).push(badge);
+        let body = column![top, text(desc).size(11.0).color(p.muted2).wrapping(iced::widget::text::Wrapping::None)].spacing(1);
+        m = m.push(
+            button(body)
+                .width(Length::Fill)
+                .padding([6, 8])
+                .style(|_, st| {
+                    let pp = pal();
+                    let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
+                    button::Style {
+                        background: hov.then(|| pp.hov.into()),
+                        text_color: pp.ink,
+                        border: Border { radius: 7.0.into(), ..Default::default() },
+                        ..Default::default()
+                    }
+                })
+                .on_press(Msg::Skill(crate::ui::skills::SkillMsg::PickForChat(id_pick))),
+        );
+    }
+    let head = row![
+        text(format!("Kỹ năng & lệnh khả dụng ({count})")).size(11.0).font(BOLD).color(p.muted),
+        Space::new().width(Length::Fill),
+        text("Gõ tên để lọc · Cuộn xem thêm").size(10.5).color(p.muted2),
+    ]
+    .padding([2, 6])
+    .align_y(Alignment::Center);
+    container(
+        column![
+            head,
+            container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
+            container(scrollable(m.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 2.0, left: 0.0 }))).max_height(220.0),
+        ]
+        .spacing(4),
+    )
+    .padding(6)
+    .width(Length::Fill)
+    .style(|_| {
+        let pp = pal();
+        container::Style {
+            background: Some(pp.surface.into()),
+            border: Border { color: pp.line2, width: 1.0, radius: 10.0.into() },
+            shadow: iced::Shadow {
+                color: rgba(0x000000, if pp.dark { 0.35 } else { 0.10 }),
+                offset: iced::Vector::new(0.0, 4.0),
+                blur_radius: 12.0,
+            },
+            ..Default::default()
+        }
+    })
+    .into()
+}
+
+/// Thẻ lối tắt Rà soát chính tả offline ở đầu khung Trợ lý AI.
+fn spell_card(a: &App) -> Option<Element<'_, Msg>> {
+    let deck = a.deck.as_ref()?;
+    let p = pal();
+    let count = deck.slides.len();
+    let sub = if !a.multi_slides.is_empty() {
+        format!("Quét {} slide đang chọn · Hoặc gõ /chinh-ta", a.multi_slides.len())
+    } else {
+        format!("Quét {count} slide · Hoặc gõ /chinh-ta")
+    };
+    let badge = container(text("0 token offline").size(10.5).font(SEMI).color(p.acc))
+        .padding([2, 7])
+        .style(panel(p.surface, 999.0, Some(p.acc)));
+    let body = row![
+        container(icon(ic::BPREVIEW, 16.0, p.acc)).center(28).style(panel(p.surface, 8.0, Some(p.acc))),
+        column![
+            row![
+                text("Rà soát chính tả").size(12.5).font(BOLD).color(p.ink),
+                Space::new().width(Length::Fill),
+                badge,
+            ]
+            .align_y(Alignment::Center)
+            .spacing(4),
+            text(sub).size(11.0).color(p.muted),
+        ]
+        .spacing(1)
+        .width(Length::Fill),
+    ]
+    .spacing(8)
+    .align_y(Alignment::Center);
+    let card_btn = button(body)
+        .width(Length::Fill)
+        .padding([8, 10])
+        .style(|_, s| {
+            let pp = pal();
+            let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
+            button::Style {
+                background: Some(if hov { pp.surface } else { pp.acc_soft }.into()),
+                text_color: pp.ink,
+                border: Border { color: pp.acc, width: if hov { 1.4 } else { 1.0 }, radius: 10.0.into() },
+                ..Default::default()
+            }
+        })
+        .on_press(Msg::Spell(crate::ui::diff_review::SpellMsg::Open));
+    Some(container(card_btn).padding(iced::Padding { top: 8.0, right: 10.0, bottom: 2.0, left: 10.0 }).into())
+}
+
 fn input_box(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let ai = &a.ai;
@@ -242,6 +468,12 @@ fn input_box(a: &App) -> Element<'_, Msg> {
         );
         has = true;
     }
+    for sid in &ai.picked_skills {
+        let lbl = a.skills.list.iter().find(|s| &s.id == sid).map(|s| truncate_chars(&s.name, 26)).unwrap_or_else(|| sid.clone());
+        let id_rm = sid.clone();
+        chips = chips.push(button(text(format!("Kỹ năng: {lbl}  ×")).size(11.5)).padding([2, 9]).style(chip_style).on_press(Msg::Skill(crate::ui::skills::SkillMsg::UnpickForChat(id_rm))));
+        has = true;
+    }
     for (i, f) in ai.files.iter().enumerate() {
         chips = chips.push(button(text(format!("{}  ×", f["name"].as_str().unwrap_or(""))).size(11.5)).padding([2, 9]).style(chip_style).on_press(Msg::AiUnfile(i)));
         has = true;
@@ -277,9 +509,13 @@ fn input_box(a: &App) -> Element<'_, Msg> {
             c = c.push(container(column![act_row, container(scrollable(pills.wrap().vertical_spacing(4))).max_height(88.0)].spacing(5)).padding([6, 8]).style(panel(p.surface2, 8.0, Some(p.line))));
         }
     }
-    let ph = if ai.running { "Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…" } else { "Nhờ AI sửa trang này…" };
+    let cur_txt = ai.input.text();
+    if let Some(q) = slash_query(&cur_txt) {
+        c = c.push(slash_popup(a, q, true));
+    }
+    let ph = if ai.running { "Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…" } else { "Nhờ AI sửa trang này… (gõ / chọn kỹ năng, /chinh-ta)" };
     c = c.push(text_editor(&ai.input).placeholder(ph).on_action(Msg::AiInput).size(14).height(Length::Shrink).min_height(26).max_height(180).padding([2, 4]).style(editor_plain));
-    // thanh dưới: đính kèm · tài khoản · cài đặt · cuộc mới · gửi/dừng
+    // thanh dưới: đính kèm · kỹ năng · tài khoản · cài đặt · cuộc mới · gửi/dừng
     let opts: Vec<Opt> = ai.accounts.iter().map(|x| {
         let ok = x["status"]["loggedIn"].as_bool().unwrap_or(false) || x["status"]["pending"].as_bool().unwrap_or(false);
         Opt { id: x["id"].as_str().unwrap_or("").into(), label: format!("{}{}", x["label"].as_str().unwrap_or(""), if ok { "" } else { " · chưa kết nối" }) }
@@ -294,8 +530,24 @@ fn input_box(a: &App) -> Element<'_, Msg> {
             button::Style { background: Some(if matches!(s, button::Status::Hovered) { p.acc2 } else { p.acc }.into()), border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }
         })
         .on_press(Msg::AiSend);
+    let skill_lbl = if ai.picked_skills.is_empty() { "Kỹ năng".into() } else { format!("Kỹ năng ({})", ai.picked_skills.len()) };
+    let has_skills = !ai.picked_skills.is_empty();
+    let skill_btn = button(text(skill_lbl).size(11.5).font(SEMI).color(if has_skills { p.acc } else { p.muted }))
+        .padding([3, 8])
+        .style(move |_, s| {
+            let pp = pal();
+            let hov = matches!(s, button::Status::Hovered);
+            button::Style {
+                background: Some(if has_skills { pp.acc_soft } else { pp.surface }.into()),
+                text_color: if has_skills { pp.acc } else if hov { pp.ink } else { pp.muted },
+                border: Border { color: if has_skills || hov { pp.acc } else { pp.line2 }, width: 1.0, radius: 12.0.into() },
+                ..Default::default()
+            }
+        })
+        .on_press(Msg::Skill(crate::ui::skills::SkillMsg::Open));
     let bar = row![
         ib(ic::AICLIP, "Đính kèm ảnh, PDF, Word, PowerPoint, Excel", Some(Msg::AiFiles)),
+        skill_btn,
         dot,
         pick_list(opts, cur, |o: Opt| Msg::AiAccount(o.id)).text_size(12).padding([3, 4]).width(Length::Fill).placeholder("Tài khoản AI")
             .menu_style(menu_style)
@@ -310,9 +562,33 @@ fn input_box(a: &App) -> Element<'_, Msg> {
 
 pub fn chat(a: &App) -> Element<'_, Msg> {
     let mut c = Column::new().height(Length::Fill);
+    if let Some(sc) = spell_card(a) { c = c.push(sc) }
     if let Some(ch) = chats(a) { c = c.push(ch) }
     if let Some(m) = memory(a) { c = c.push(m) }
     c = c.push(container(log(a)).height(Length::Fill));
     c = c.push(input_box(a));
     c.into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slash_helpers_work() {
+        assert_eq!(slash_query("/"), Some(""));
+        assert_eq!(slash_query("/chinh"), Some("chinh"));
+        assert_eq!(slash_query("Sửa slide 2 /lam"), Some("lam"));
+        assert_eq!(slash_query("/lam\n"), Some("lam"));
+        assert_eq!(slash_query("/lam "), None);
+        assert_eq!(slash_query("https://example.com"), None);
+        assert_eq!(slash_query("slides/01.html"), None);
+        assert_eq!(strip_slash_token("/chinh"), "");
+        assert_eq!(strip_slash_token("Sửa slide 2 /lam"), "Sửa slide 2 ");
+        assert!(matches_spell_slash(""));
+        assert!(matches_spell_slash("chinh"));
+        assert!(matches_spell_slash("spell"));
+        assert!(matches_spell_slash("chính"));
+        assert!(!matches_spell_slash("bieu-do"));
+    }
 }

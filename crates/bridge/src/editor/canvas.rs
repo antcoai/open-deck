@@ -240,13 +240,16 @@ pub(crate) fn play_enter(t: &str, dur: Option<f64>) {
     let t = if t.is_empty() { "fade" } else { t };
     if t == "none" { return }
     let frame = st(|s| s.frame.clone());
-    let ms = (dur.unwrap_or(if t == "slide" || t == "zoom" { 0.6 } else { 0.45 }) * 1000.0).round();
+    let anims = js_call(&frame, "getAnimations", &[]);
+    if let Some(arr) = anims.dyn_ref::<js_sys::Array>() {
+        for a in arr.iter() { let _ = js_call(&a, "cancel", &[]); }
+    }
     let kf = |pairs: &[(&str, &str)]| { let o = js_sys::Object::new(); for (k, v) in pairs { js_set(&o, k, (*v).into()); } JsValue::from(o) };
-    let ks = match t {
-        "slide" => js_sys::Array::of2(&kf(&[("transform", "translateX(12%)"), ("opacity", "0")]), &kf(&[("transform", "none"), ("opacity", "1")])),
-        "zoom" => js_sys::Array::of2(&kf(&[("transform", "scale(1.12)"), ("opacity", "0")]), &kf(&[("transform", "none"), ("opacity", "1")])),
-        _ => js_sys::Array::of2(&kf(&[("opacity", "0")]), &kf(&[("opacity", "1")])),
+    let (ks, def_s) = match crate::stage::moves(t) {
+        Some((k_new, _)) => (js_sys::Array::of2(&kf(k_new[0]), &kf(k_new[1])), 0.65),
+        None => (js_sys::Array::of2(&kf(&[("opacity", "0")]), &kf(&[("opacity", "1")])), 0.45),
     };
+    let ms = (dur.unwrap_or(def_s) * 1000.0).round();
     let o = js_sys::Object::new();
     js_set(&o, "duration", ms.into());
     js_set(&o, "easing", "cubic-bezier(.2,.7,.2,1)".into());

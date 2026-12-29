@@ -183,7 +183,12 @@ nav button{{width:34px;height:34px;border:0;border-radius:9px;background:none;co
     let data = serde_json::json!({
         "title": deck.title,
         "size": [sw, sh],
-        "slides": deck.slides.iter().map(|s| serde_json::json!({ "file": s.file, "title": if s.title.is_empty() { &deck.title } else { &s.title } })).collect::<Vec<_>>(),
+        "slides": deck.slides.iter().map(|s| serde_json::json!({
+            "file": s.file,
+            "title": if s.title.is_empty() { &deck.title } else { &s.title },
+            "transition": s.transition,
+            "transitionDuration": s.transition_duration,
+        })).collect::<Vec<_>>(),
         "files": map,
         "shim": func(SHIM_SRC),
     });

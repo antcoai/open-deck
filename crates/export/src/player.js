@@ -24,16 +24,58 @@ function player(DECK) {
     const s = '<style>aside.notes{display:none!important}</style><script>(' + DECK.shim + ')(' + JSON.stringify(dir) + ',' + JSON.stringify(file) + ')<\/script>';
     return /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, m => m + s) : s + h;
   };
+  const MOVES = {
+    'fade-black': [[{ opacity: 0, filter: 'brightness(0)' }, { opacity: 1, filter: 'brightness(1)' }], [{ filter: 'brightness(1)', opacity: 1 }, { filter: 'brightness(0)', opacity: 0 }]],
+    'slide': [[{ transform: 'translateX(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateX(-30%)', opacity: 0 }]],
+    'slide-right': [[{ transform: 'translateX(-100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateX(30%)', opacity: 0 }]],
+    'slide-up': [[{ transform: 'translateY(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateY(-25%)', opacity: 0 }]],
+    'slide-down': [[{ transform: 'translateY(-100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateY(25%)', opacity: 0 }]],
+    'push': [[{ transform: 'translateY(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateY(-40%) scale(.94)', opacity: .4 }]],
+    'push-left': [[{ transform: 'translateX(100%)' }, { transform: 'none' }], [{ transform: 'none' }, { transform: 'translateX(-100%)' }]],
+    'cover': [[{ transform: 'translateX(100%)' }, { transform: 'none' }], [{ transform: 'none', filter: 'brightness(1)' }, { transform: 'scale(.94)', filter: 'brightness(.72)' }]],
+    'zoom': [[{ transform: 'scale(1.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], [{ opacity: 1 }, { opacity: 0 }]],
+    'zoom-in': [[{ transform: 'scale(.82)', opacity: 0 }, { transform: 'none', opacity: 1 }], [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.14)', opacity: 0 }]],
+    'blur': [[{ filter: 'blur(22px)', transform: 'scale(1.03)', opacity: 0 }, { filter: 'blur(0px)', transform: 'none', opacity: 1 }], [{ filter: 'blur(0px)', opacity: 1 }, { filter: 'blur(14px)', opacity: 0 }]],
+    'wipe': [[{ clipPath: 'polygon(0 0,0 0,-25% 100%,-25% 100%)' }, { clipPath: 'polygon(0 0,125% 0,100% 100%,-25% 100%)' }], [{ transform: 'none' }, { transform: 'scale(1.06)' }]],
+    'wipe-right': [[{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], [{ transform: 'none', opacity: 1 }, { transform: 'scale(1.03)', opacity: .85 }]],
+    'wipe-up': [[{ clipPath: 'inset(100% 0 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], [{ transform: 'none', opacity: 1 }, { transform: 'translateY(-4%)', opacity: .85 }]],
+    'iris': [[{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }], [{ transform: 'none' }, { transform: 'scale(.96)' }]],
+    'curtain': [[{ clipPath: 'inset(0 50% 0 50%)' }, { clipPath: 'inset(0 0 0 0)' }], [{ transform: 'none', opacity: 1 }, { transform: 'scale(.97)', opacity: .7 }]],
+    'flip-x': [[{ transform: 'perspective(1600px) rotateY(75deg) scale(.92)', opacity: 0 }, { transform: 'perspective(1600px) rotateY(0deg) scale(1)', opacity: 1 }], [{ transform: 'perspective(1600px) rotateY(0deg)', opacity: 1 }, { transform: 'perspective(1600px) rotateY(-65deg) scale(.92)', opacity: 0 }]],
+    'cube': [[{ transform: 'perspective(1800px) translateX(48%) rotateY(55deg) scale(.9)', opacity: .2 }, { transform: 'perspective(1800px) translateX(0) rotateY(0deg) scale(1)', opacity: 1 }], [{ transform: 'perspective(1800px) translateX(0) rotateY(0deg) scale(1)', opacity: 1 }, { transform: 'perspective(1800px) translateX(-48%) rotateY(-55deg) scale(.9)', opacity: 0 }]],
+  };
   let cur = -1, frame = null, gen = 0;
   const fit = () => { const s = Math.min(innerWidth / W, innerHeight / H); $('st').style.transform = `translate(${(innerWidth - W * s) / 2}px,${(innerHeight - H * s) / 2}px) scale(${s})`; };
   const show = (n, push = true) => {
     n = Math.max(0, Math.min(DECK.slides.length - 1, n)); if (n === cur) return; cur = n; const g = ++gen;
-    $('no').textContent = (n + 1) + ' / ' + DECK.slides.length; document.title = DECK.slides[n].title + ' — ' + DECK.title;
+    const sl = DECK.slides[n];
+    $('no').textContent = (n + 1) + ' / ' + DECK.slides.length; document.title = sl.title + ' — ' + DECK.title;
     if (push) { try { history.replaceState(null, '', '#' + (n + 1)); } catch { /* vài trình duyệt chặn khi mở từ file */ } }
     [...$('st').children].forEach(f => { if (f !== frame) f.remove(); });
-    const f = document.createElement('iframe'), old = frame; let done = false; f.allow = 'autoplay; fullscreen'; f.title = DECK.slides[n].title;
-    const ready = () => { if (done || g !== gen) return; done = true; frame = f; f.classList.add('on'); try { f.contentWindow.postMessage({ deck: 'play' }, '*'); } catch { /* khung đã đóng */ } f.contentWindow.focus(); if (old) setTimeout(() => old.remove(), 450); };
-    f._ready = ready; f.onload = () => setTimeout(ready, 600); f.srcdoc = doc(DECK.slides[n].file); $('st').append(f);
+    const f = document.createElement('iframe'), old = frame; let done = false; f.allow = 'autoplay; fullscreen'; f.title = sl.title;
+    const ready = () => {
+      if (done || g !== gen) return; done = true; frame = f;
+      const tr = sl.transition || '';
+      const mv = MOVES[tr];
+      const ms = tr === 'none' ? 0 : Math.round(((sl.transitionDuration > 0 ? Math.min(sl.transitionDuration, 5) : (mv ? 0.7 : 0.35))) * 1000);
+      if (old && tr === 'none') {
+        f.style.transition = 'none'; old.style.transition = 'none'; f.classList.add('on'); old.remove();
+      } else if (old && mv && f.animate) {
+        f.style.transition = 'none'; old.style.transition = 'none'; f.classList.add('on'); f.style.opacity = '1'; old.style.opacity = '1'; old.style.zIndex = '0'; f.style.zIndex = '1';
+        const o1 = { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)' };
+        const o2 = { duration: ms, easing: 'cubic-bezier(.2,.7,.2,1)', fill: 'forwards' };
+        f.animate(mv[0], o1);
+        old.animate(mv[1], o2);
+        setTimeout(() => { old.remove(); f.style.zIndex = ''; }, ms + 40);
+      } else {
+        if (ms > 0) f.style.transition = `opacity ${ms}ms ease`;
+        f.classList.add('on');
+        if (old) setTimeout(() => old.remove(), Math.max(ms, 450) + 40);
+      }
+      try { f.contentWindow.postMessage({ deck: 'play' }, '*'); } catch { /* khung đã đóng */ }
+      f.contentWindow.focus();
+    };
+    f._ready = ready; f.onload = () => setTimeout(ready, 600); f.srcdoc = doc(sl.file); $('st').append(f);
   };
   window.hpKey = e => {
     if (e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return false;
