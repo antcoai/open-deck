@@ -695,6 +695,18 @@ impl AiService {
         Ok(models(&a, self.inner.cfg.gemini_base.as_deref()).await)
     }
 
+    /// Hỏi nhanh AI không công cụ (tái dùng cho tính năng Viết lời đọc video…).
+    pub async fn ask_text(&self, message: &str, system: &str, account_id: Option<&str>) -> R<String> {
+        let mcp = self.inner.asker_mcp().await?;
+        let asker = Asker {
+            accounts: &self.inner.accounts,
+            data_dir: &self.inner.cfg.data_dir,
+            gemini_base: self.inner.cfg.gemini_base.as_deref(),
+            mcp: &mcp,
+        };
+        ask(&asker, message, system, account_id).await
+    }
+
     /// { brief, text }
     pub fn brief(&self) -> Value {
         let i = &self.inner;

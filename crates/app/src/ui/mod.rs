@@ -17,6 +17,7 @@ pub mod presenter;
 pub mod shell;
 pub mod start;
 pub mod style;
+pub mod video;
 
 use crate::app::{App, Msg, Page};
 use iced::widget::{column, container, row, stack};
@@ -48,6 +49,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(c) = cloud::login_layer(a) { st = st.push(c); }
     if let Some(c) = mau::layer(a) { st = st.push(c); }
     if let Some(c) = kho::layer(a) { st = st.push(c); }
+    if let Some(vd) = video::layer(a) { st = st.push(vd); }
     if let Some(g) = guide::layer(a) { st = st.push(g); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
     resize_edges(st.into())

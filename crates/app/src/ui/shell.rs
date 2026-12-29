@@ -83,7 +83,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     if in_deck {
         left = left.push(menu_btn("Tệp", Msg::Menu(Some(Menu::File)), a.menu == Some(Menu::File)));
         left = left.push(menu_btn("Chỉnh sửa", Msg::EditOpen, false));
-        left = left.push(menu_btn("Tạo video", Msg::Soon("Tạo video"), false));
+        left = left.push(menu_btn("Tạo video", Msg::Video(crate::videoctl::VideoMsg::OpenCreate), false));
         left = left.push(menu_btn("Xuất", Msg::Menu(Some(Menu::Export)), a.menu == Some(Menu::Export)));
         left = left.push(button(icon(ic::BADD, 18.0, ICO)).padding([5, 7]).style(if a.menu == Some(Menu::Add) { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::Add))));
     }
@@ -165,7 +165,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     let (x, body): (f32, Column<Msg>) = match m {
         Menu::File => (190.0, column![
             item(Some(ic::BOPEN), "Mở bộ slide…", Some("Ctrl O"), Msg::PickFolder),
-            item(Some(ic::BZIP), "Mở file .zip…", None, Msg::PickFile),
+            item(Some(ic::BZIP), "Mở .zip / .pptx…", None, Msg::PickFile),
             sep(),
             item(None, "Mở thư mục gói", None, Msg::RevealDeck),
             item(None, "Tải lại gói", Some("Ctrl R"), Msg::ReloadDeck),

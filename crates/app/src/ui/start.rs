@@ -233,7 +233,7 @@ fn slides(a: &App) -> Element<'_, Msg> {
     col = col.push(ai_box(a));
     col = col.push(container(row![
         icon(ic::BOPEN, 18.0, ICO),
-        text("Kéo thả thư mục gói slide hoặc file .zip vào đây").size(14).color(ICO),
+        text("Kéo thả thư mục slide, .zip hoặc PowerPoint (.pptx, .ppt) vào đây").size(14).color(ICO),
         text("hoặc").size(14).color(ICO),
         button(text("chọn từ máy…").size(14).font(MEDIUM).color(BLUE)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::PickFolder),
         text("·").size(14).color(ICO),
@@ -284,7 +284,7 @@ fn video_card<'a>(a: &'a App, v: &'a VideoItem, cw: f32) -> Element<'a, Msg> {
     let status: Element<Msg> = match v.status.as_str() {
         "done" => row![
             button(text("Tải về").size(13)).padding([5, 12]).style(small).on_press(Msg::VideoSave(v.dir.clone(), v.title.clone())),
-            button(text("Chỉnh sửa").size(13)).padding([5, 12]).style(small).on_press(Msg::Soon("Chỉnh sửa video")),
+            button(text("Chỉnh sửa").size(13)).padding([5, 12]).style(small).on_press(Msg::Video(crate::videoctl::VideoMsg::OpenEdit(v.id.clone()))),
             Space::new().width(Length::Fill),
             if a.confirm_video.as_ref() == Some(&v.dir) {
                 button(text("Bấm lần nữa để xoá").size(13).color(RED)).padding([5, 12]).style(small).on_press(Msg::VideoRemove(v.dir.clone()))
@@ -292,8 +292,19 @@ fn video_card<'a>(a: &'a App, v: &'a VideoItem, cw: f32) -> Element<'a, Msg> {
                 button(text("Xoá").size(13)).padding([5, 12]).style(small).on_press(Msg::VideoRemove(v.dir.clone()))
             },
         ].spacing(6).into(),
-        "error" => text(if v.error.is_empty() { "Lỗi khi làm video".to_string() } else { v.error.clone() }).size(12).color(RED).into(),
-        s => text(format!("{} · {:.0}%", if s == "draft" { "Bản nháp" } else { "Đang làm" }, v.progress * 100.0)).size(12).color(MUTED2).into(),
+        "error" => column![
+            text(if v.error.is_empty() { "Lỗi khi làm video".to_string() } else { v.error.clone() }).size(12).color(RED),
+            row![
+                button(text("Làm lại").size(12.5)).padding([4, 10]).style(small).on_press(Msg::Video(crate::videoctl::VideoMsg::Retry(v.id.clone()))),
+                button(text("Chỉnh sửa").size(12.5)).padding([4, 10]).style(small).on_press(Msg::Video(crate::videoctl::VideoMsg::OpenEdit(v.id.clone()))),
+                Space::new().width(Length::Fill),
+                button(text("Xoá").size(12.5)).padding([4, 10]).style(small).on_press(Msg::VideoRemove(v.dir.clone())),
+            ].spacing(6),
+        ].spacing(5).into(),
+        s => row![
+            text(format!("{} · {:.0}%", if s == "wait" { "Đang chờ" } else if s == "draft" { "Bản nháp" } else { "Đang làm" }, v.progress * 100.0)).size(12).color(MUTED2).width(Length::Fill),
+            button(text("Dừng").size(12)).padding([4, 10]).style(small).on_press(Msg::Video(crate::videoctl::VideoMsg::Cancel(v.id.clone()))),
+        ].spacing(6).align_y(Alignment::Center).into(),
     };
     container(column![
         poster,

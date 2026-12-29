@@ -169,6 +169,7 @@ pub struct App {
     pub cloud: crate::cloudctl::CloudUi,
     pub mau: crate::mauctl::MauUi,
     pub kho: crate::khoctl::KhoUi,
+    pub video: crate::videoctl::VideoState,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -230,7 +231,7 @@ pub enum Msg {
     VideoSave(PathBuf, String),
     VideoSaveTo(PathBuf, Option<PathBuf>),
     VideoRemove(PathBuf),
-    Soon(&'static str),
+    Video(crate::videoctl::VideoMsg),
     /// trang web: xem thử trên điện thoại (true) / máy tính (false)
     WebPhone(bool),
     /// trang web: mở bản ghép đầy đủ trong trình duyệt
@@ -390,6 +391,7 @@ impl App {
         let bin_dir = dirs.data.join("bin");
         let (ai_data, ai_decks) = (dirs.data.clone(), dirs.decks.clone());
         let (gm_data, gm_decks) = (dirs.data.clone(), dirs.decks.clone());
+        let video = crate::videoctl::VideoState::new(&dirs.data, &dirs.videos());
         let prefs = Prefs::load(&dirs.data.join("prefs.json"));
         let gm_sel = prefs.home_gen_gamma();
         let (tx, rx) = mpsc::channel();
@@ -410,7 +412,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -1231,7 +1233,7 @@ impl App {
             Msg::ToggleSide => { self.side = !self.side; self.prefs.set_bool("noSide", !self.side); self.save_prefs(); self.sync() }
             Msg::PickFolder => { self.menu = None; Task::batch([self.sync(), Task::perform(async { rfd::AsyncFileDialog::new().set_title("Mở thư mục bộ slide").pick_folder().await.map(|h| h.path().to_path_buf()) }, Msg::Picked)]) }
             Msg::PickFile => { self.menu = None; Task::batch([self.sync(), Task::perform(async {
-                rfd::AsyncFileDialog::new().set_title("Mở bộ slide").add_filter("Gói slide (.zip, .hpdeck)", &["zip", "hpdeck"]).pick_file().await.map(|h| h.path().to_path_buf())
+                rfd::AsyncFileDialog::new().set_title("Mở bộ slide").add_filter("Bộ slide (.zip, .hpdeck, .pptx, .ppt, .odp)", &["zip", "hpdeck", "pptx", "ppt", "odp"]).pick_file().await.map(|h| h.path().to_path_buf())
             }, Msg::Picked)]) }
             Msg::Picked(Some(p)) => self.open(p),
             Msg::Picked(None) => Task::none(),
@@ -1335,7 +1337,7 @@ impl App {
                     Err(e) => Msg::Toast(format!("Không mở được trang: {e}")),
                 })
             }
-            Msg::Soon(what) => { self.menu = None; self.toast(format!("{what}: đang chuyển sang bản Rust, sắp có.")); self.sync() }
+            Msg::Video(vm) => crate::videoctl::handle(self, vm),
             Msg::Select(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
                 self.idx = i.min(last);
@@ -1781,6 +1783,7 @@ impl App {
         t.push(self.ac_poll());
         t.push(self.cloud_tick());
         self.gamma_poll();
+        crate::videoctl::tick(self);
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
         // "Đã xuất xong" tự đóng sau 12 giây

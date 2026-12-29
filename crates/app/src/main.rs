@@ -20,6 +20,7 @@ mod cloudctl;
 mod mauctl;
 mod khoctl;
 mod ui;
+mod videoctl;
 mod web;
 
 use app::App;

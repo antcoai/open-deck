@@ -1,0 +1,24 @@
+[package]
+name = "video"
+version = "0.0.0"
+edition.workspace = true
+description = "Tạo video MP4 1080p từ bộ slide HTML: lời đọc Blaze TTS, phụ đề VTT, quay slide đồng hồ ảo qua Chrome/Edge + ffmpeg."
+
+[dependencies]
+deck = { path = "../deck" }
+capture = { path = "../capture" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+chromiumoxide = { version = "0.9", default-features = false }
+futures = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "fs", "time", "sync", "process"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+sha1 = "0.10"
+hex = "0.4"
+rand = "0.9"
+base64 = "0.22"
+
+[dev-dependencies]
+tempfile = "3"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"] }
