@@ -1,34 +1,51 @@
-//! Màu, cỡ, 5 theme sáng/tối (paper, ocean, emerald, midnight, sunset) và kiểu nút
-//! lấy theo CSS của bản Electron (`app.css`, `header.css`, `home.css`, `presenter.css`).
+//! Màu, cỡ, 8 theme sáng/tối (paper, ocean, emerald, nordic, midnight, graphite, sunset, obsidian)
+//! làm nguồn chân lý duy nhất cho cả Iced 0.14 và WebView2 (`edit.html`, `stage.html`).
 
-use iced::widget::{button, container, overlay, svg, text_editor, text_input};
+use iced::widget::{button, container, overlay, pick_list, svg, text_editor, text_input};
 use iced::{border, Background, Border, Color, Font, Shadow, Theme, Vector};
 use std::sync::atomic::{AtomicU8, Ordering};
 
 pub const fn rgb(hex: u32) -> Color { Color::from_rgb8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8) }
 pub const fn rgba(hex: u32, a: f32) -> Color { let c = rgb(hex); Color { a, ..c } }
 
-// ── 5 theme sáng/tối (đồng bộ với src/ui/app.css & theme.js) ──
+// ── 8 theme sáng/tối (4 Sáng + 4 Tối) ──
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ThemeId {
     #[default]
     Paper,
     Ocean,
     Emerald,
+    Nordic,
     Midnight,
+    Graphite,
     Sunset,
+    Obsidian,
 }
 
 impl ThemeId {
-    pub const ALL: [ThemeId; 5] = [ThemeId::Paper, ThemeId::Ocean, ThemeId::Emerald, ThemeId::Midnight, ThemeId::Sunset];
+    pub const LIGHT: [ThemeId; 4] = [ThemeId::Paper, ThemeId::Ocean, ThemeId::Emerald, ThemeId::Nordic];
+    pub const DARK: [ThemeId; 4] = [ThemeId::Midnight, ThemeId::Graphite, ThemeId::Sunset, ThemeId::Obsidian];
+    pub const ALL: [ThemeId; 8] = [
+        ThemeId::Paper,
+        ThemeId::Ocean,
+        ThemeId::Emerald,
+        ThemeId::Nordic,
+        ThemeId::Midnight,
+        ThemeId::Graphite,
+        ThemeId::Sunset,
+        ThemeId::Obsidian,
+    ];
 
     pub fn id(self) -> &'static str {
         match self {
             ThemeId::Paper => "paper",
             ThemeId::Ocean => "ocean",
             ThemeId::Emerald => "emerald",
+            ThemeId::Nordic => "nordic",
             ThemeId::Midnight => "midnight",
+            ThemeId::Graphite => "graphite",
             ThemeId::Sunset => "sunset",
+            ThemeId::Obsidian => "obsidian",
         }
     }
 
@@ -36,8 +53,11 @@ impl ThemeId {
         match s {
             "ocean" => ThemeId::Ocean,
             "emerald" => ThemeId::Emerald,
+            "nordic" => ThemeId::Nordic,
             "midnight" => ThemeId::Midnight,
+            "graphite" => ThemeId::Graphite,
             "sunset" => ThemeId::Sunset,
+            "obsidian" => ThemeId::Obsidian,
             _ => ThemeId::Paper,
         }
     }
@@ -47,8 +67,11 @@ impl ThemeId {
             ThemeId::Paper => 0,
             ThemeId::Ocean => 1,
             ThemeId::Emerald => 2,
-            ThemeId::Midnight => 3,
-            ThemeId::Sunset => 4,
+            ThemeId::Nordic => 3,
+            ThemeId::Midnight => 4,
+            ThemeId::Graphite => 5,
+            ThemeId::Sunset => 6,
+            ThemeId::Obsidian => 7,
         }
     }
 
@@ -56,8 +79,11 @@ impl ThemeId {
         match v {
             1 => ThemeId::Ocean,
             2 => ThemeId::Emerald,
-            3 => ThemeId::Midnight,
-            4 => ThemeId::Sunset,
+            3 => ThemeId::Nordic,
+            4 => ThemeId::Midnight,
+            5 => ThemeId::Graphite,
+            6 => ThemeId::Sunset,
+            7 => ThemeId::Obsidian,
             _ => ThemeId::Paper,
         }
     }
@@ -73,6 +99,7 @@ pub struct Palette {
     pub acc: Color,
     pub acc2: Color,
     pub acc_soft: Color,
+    pub on_acc: Color,
     pub bg: Color,
     pub card: Color,
     pub surface: Color,
@@ -97,6 +124,11 @@ pub struct Palette {
     pub ok: Color,
     pub ok_bg: Color,
     pub ok_line: Color,
+    pub warn: Color,
+    pub warn_bg: Color,
+    pub warn_line: Color,
+    pub scrim: Color,
+    pub dot: Color,
     pub sw_bg: Color,
     pub sw_acc: Color,
 }
@@ -106,35 +138,41 @@ pub const fn palette(id: ThemeId) -> Palette {
         ThemeId::Paper => Palette {
             id,
             name: "Sáng ấm",
-            desc: "Tinh tế · Cam san hô",
+            desc: "Giấy ấm · Cam san hô",
             dark: false,
             acc: rgb(0xc43e1c),
             acc2: rgb(0xd9532f),
             acc_soft: rgb(0xfdf0ec),
-            bg: rgb(0xfbfaf9),
+            on_acc: Color::WHITE,
+            bg: rgb(0xf8f7f5),
             card: rgb(0xffffff),
             surface: rgb(0xffffff),
-            surface2: rgb(0xfaf9f8),
-            stage: rgb(0xeceef1),
-            tray: rgb(0xe3e6ea),
-            tray_line: rgb(0xd7dbe0),
-            hair: rgb(0xededed),
-            line: rgb(0xe6e5e4),
-            line2: rgb(0xd2d1d0),
-            hov: rgb(0xf1f1f2),
-            ink: rgb(0x17191e),
-            ico: rgb(0x5f646d),
-            muted: rgb(0x5a5f69),
-            muted2: rgb(0x7c828d),
-            sel: rgba(0xc43e1c, 0.10),
+            surface2: rgb(0xf4f2ef),
+            stage: rgb(0xeae8e4),
+            tray: rgb(0xf2f0ec),
+            tray_line: rgb(0xdfdcd6),
+            hair: rgb(0xeae8e4),
+            line: rgb(0xe4e1dc),
+            line2: rgb(0xcfcbc4),
+            hov: rgb(0xefede9),
+            ink: rgb(0x18181b),
+            ico: rgb(0x57534e),
+            muted: rgb(0x57534e),
+            muted2: rgb(0x78716c),
+            sel: rgba(0xc43e1c, 0.11),
             blue: rgb(0x2563eb),
             blue_soft: rgb(0xeef3fe),
-            danger: rgb(0xb3261e),
-            danger_bg: rgb(0xfde7e9),
-            danger_line: rgb(0xf5c2c0),
+            danger: rgb(0xb91c1c),
+            danger_bg: rgb(0xfef2f2),
+            danger_line: rgb(0xfecaca),
             ok: rgb(0x15803d),
-            ok_bg: rgb(0xe7f4ea),
-            ok_line: rgb(0xbfe3d4),
+            ok_bg: rgb(0xecfdf5),
+            ok_line: rgb(0xa7f3d0),
+            warn: rgb(0xb45309),
+            warn_bg: rgb(0xfffbeb),
+            warn_line: rgb(0xfde68a),
+            scrim: rgba(0x0f172a, 0.42),
+            dot: rgba(0x18181b, 0.08),
             sw_bg: rgb(0xfffaf7),
             sw_acc: rgb(0xc43e1c),
         },
@@ -143,141 +181,383 @@ pub const fn palette(id: ThemeId) -> Palette {
             name: "Biển xanh",
             desc: "Trong trẻo · Xanh lam",
             dark: false,
-            acc: rgb(0x1e5fe0),
-            acc2: rgb(0x3b7cff),
+            acc: rgb(0x1d5ee0),
+            acc2: rgb(0x3b7bff),
             acc_soft: rgb(0xeaf2ff),
-            bg: rgb(0xf6f9ff),
+            on_acc: Color::WHITE,
+            bg: rgb(0xf4f8ff),
             card: rgb(0xffffff),
             surface: rgb(0xffffff),
-            surface2: rgb(0xf2f6fc),
-            stage: rgb(0xe6edf7),
-            tray: rgb(0xdde6f3),
-            tray_line: rgb(0xc7d4e8),
-            hair: rgb(0xdde6f3),
-            line: rgb(0xdde6f3),
-            line2: rgb(0xc7d4e8),
-            hov: rgb(0xedf2fa),
-            ink: rgb(0x121b2d),
-            ico: rgb(0x4c5c75),
-            muted: rgb(0x4c5c75),
-            muted2: rgb(0x71829c),
-            sel: rgba(0x1e5fe0, 0.10),
-            blue: rgb(0x1e5fe0),
+            surface2: rgb(0xedf3fc),
+            stage: rgb(0xe3ecf8),
+            tray: rgb(0xebf1fa),
+            tray_line: rgb(0xcddbf0),
+            hair: rgb(0xe0e9f6),
+            line: rgb(0xd6e2f3),
+            line2: rgb(0xbdd0ea),
+            hov: rgb(0xe8f0fc),
+            ink: rgb(0x0f1b2e),
+            ico: rgb(0x475b78),
+            muted: rgb(0x475b78),
+            muted2: rgb(0x6d819e),
+            sel: rgba(0x1d5ee0, 0.11),
+            blue: rgb(0x1d5ee0),
             blue_soft: rgb(0xeaf2ff),
-            danger: rgb(0xb3261e),
-            danger_bg: rgb(0xfde7e9),
-            danger_line: rgb(0xf5c2c0),
+            danger: rgb(0xb91c1c),
+            danger_bg: rgb(0xfef2f2),
+            danger_line: rgb(0xfecaca),
             ok: rgb(0x15803d),
-            ok_bg: rgb(0xe7f4ea),
-            ok_line: rgb(0xbfe3d4),
+            ok_bg: rgb(0xecfdf5),
+            ok_line: rgb(0xa7f3d0),
+            warn: rgb(0xb45309),
+            warn_bg: rgb(0xfffbeb),
+            warn_line: rgb(0xfde68a),
+            scrim: rgba(0x0f172a, 0.42),
+            dot: rgba(0x1e3a8a, 0.08),
             sw_bg: rgb(0xf2f7ff),
-            sw_acc: rgb(0x1e5fe0),
+            sw_acc: rgb(0x1d5ee0),
         },
         ThemeId::Emerald => Palette {
             id,
             name: "Rừng xanh",
             desc: "Tươi mát · Ngọc lục bảo",
             dark: false,
-            acc: rgb(0x0f7a5a),
-            acc2: rgb(0x149970),
-            acc_soft: rgb(0xe7f6f0),
-            bg: rgb(0xf6fbf8),
+            acc: rgb(0x0d7a5a),
+            acc2: rgb(0x119870),
+            acc_soft: rgb(0xe6f6f0),
+            on_acc: Color::WHITE,
+            bg: rgb(0xf4faf7),
             card: rgb(0xffffff),
             surface: rgb(0xffffff),
-            surface2: rgb(0xf2f8f5),
-            stage: rgb(0xe4efe9),
-            tray: rgb(0xdcebe3),
-            tray_line: rgb(0xc5dbd0),
+            surface2: rgb(0xecf5f1),
+            stage: rgb(0xe1eee7),
+            tray: rgb(0xeaf3ee),
+            tray_line: rgb(0xc6ded2),
             hair: rgb(0xdcebe3),
-            line: rgb(0xdcebe3),
-            line2: rgb(0xc5dbd0),
-            hov: rgb(0xeaf3ee),
-            ink: rgb(0x10231b),
-            ico: rgb(0x496357),
-            muted: rgb(0x496357),
-            muted2: rgb(0x6e887c),
-            sel: rgba(0x0f7a5a, 0.10),
-            blue: rgb(0x0f7a5a),
-            blue_soft: rgb(0xe7f6f0),
-            danger: rgb(0xb3261e),
-            danger_bg: rgb(0xfde7e9),
-            danger_line: rgb(0xf5c2c0),
-            ok: rgb(0x0f7a5a),
-            ok_bg: rgb(0xe7f4ea),
-            ok_line: rgb(0xbfe3d4),
+            line: rgb(0xd2e5db),
+            line2: rgb(0xb8d5c6),
+            hov: rgb(0xe6f2ec),
+            ink: rgb(0x0f241b),
+            ico: rgb(0x446255),
+            muted: rgb(0x446255),
+            muted2: rgb(0x69877a),
+            sel: rgba(0x0d7a5a, 0.11),
+            blue: rgb(0x0d7a5a),
+            blue_soft: rgb(0xe6f6f0),
+            danger: rgb(0xb91c1c),
+            danger_bg: rgb(0xfef2f2),
+            danger_line: rgb(0xfecaca),
+            ok: rgb(0x0d7a5a),
+            ok_bg: rgb(0xe6f6f0),
+            ok_line: rgb(0xa7f3d0),
+            warn: rgb(0xb45309),
+            warn_bg: rgb(0xfffbeb),
+            warn_line: rgb(0xfde68a),
+            scrim: rgba(0x0f172a, 0.42),
+            dot: rgba(0x064e3b, 0.08),
             sw_bg: rgb(0xf2faf6),
-            sw_acc: rgb(0x0f7a5a),
+            sw_acc: rgb(0x0d7a5a),
+        },
+        ThemeId::Nordic => Palette {
+            id,
+            name: "Bắc Âu",
+            desc: "Tối giản · Xanh chàm",
+            dark: false,
+            acc: rgb(0x4f46e5),
+            acc2: rgb(0x6366f1),
+            acc_soft: rgb(0xeef2ff),
+            on_acc: Color::WHITE,
+            bg: rgb(0xf7f8fc),
+            card: rgb(0xffffff),
+            surface: rgb(0xffffff),
+            surface2: rgb(0xf1f3f9),
+            stage: rgb(0xe6e9f2),
+            tray: rgb(0xeef0f7),
+            tray_line: rgb(0xd4d9e8),
+            hair: rgb(0xe4e7f0),
+            line: rgb(0xdde1ec),
+            line2: rgb(0xc6ccd9),
+            hov: rgb(0xecedf5),
+            ink: rgb(0x111827),
+            ico: rgb(0x4b5563),
+            muted: rgb(0x4b5563),
+            muted2: rgb(0x6b7280),
+            sel: rgba(0x4f46e5, 0.11),
+            blue: rgb(0x4f46e5),
+            blue_soft: rgb(0xeef2ff),
+            danger: rgb(0xb91c1c),
+            danger_bg: rgb(0xfef2f2),
+            danger_line: rgb(0xfecaca),
+            ok: rgb(0x15803d),
+            ok_bg: rgb(0xecfdf5),
+            ok_line: rgb(0xa7f3d0),
+            warn: rgb(0xb45309),
+            warn_bg: rgb(0xfffbeb),
+            warn_line: rgb(0xfde68a),
+            scrim: rgba(0x0f172a, 0.42),
+            dot: rgba(0x312e81, 0.08),
+            sw_bg: rgb(0xf7f8fc),
+            sw_acc: rgb(0x4f46e5),
         },
         ThemeId::Midnight => Palette {
             id,
             name: "Đêm sâu",
-            desc: "Tối hiện đại · Đêm mượt",
+            desc: "Xanh đêm · Cam san hô",
             dark: true,
             acc: rgb(0xff6b4a),
-            acc2: rgb(0xff8266),
+            acc2: rgb(0xff8568),
             acc_soft: rgba(0xff6b4a, 0.18),
-            bg: rgb(0x0d1017),
-            card: rgb(0x141822),
-            surface: rgb(0x181d29),
-            surface2: rgb(0x1e2433),
-            stage: rgb(0x0b0e14),
-            tray: rgb(0x181d29),
-            tray_line: rgb(0x272e3f),
-            hair: rgb(0x272e3f),
-            line: rgb(0x272e3f),
-            line2: rgb(0x363f56),
-            hov: rgb(0x222938),
-            ink: rgb(0xedf1f8),
-            ico: rgb(0x9ea8bc),
-            muted: rgb(0x9ea8bc),
-            muted2: rgb(0x748099),
-            sel: rgba(0x60a5fa, 0.18),
+            on_acc: Color::WHITE,
+            bg: rgb(0x0f131c),
+            card: rgb(0x151a26),
+            surface: rgb(0x181e2c),
+            surface2: rgb(0x1f2637),
+            stage: rgb(0x090c12),
+            tray: rgb(0x141925),
+            tray_line: rgb(0x262f42),
+            hair: rgb(0x222a3b),
+            line: rgb(0x262f42),
+            line2: rgb(0x354159),
+            hov: rgb(0x242c3f),
+            ink: rgb(0xf1f5f9),
+            ico: rgb(0x9aa6bd),
+            muted: rgb(0x9aa6bd),
+            muted2: rgb(0x6e7b94),
+            sel: rgba(0xff6b4a, 0.18),
             blue: rgb(0x60a5fa),
             blue_soft: rgba(0x60a5fa, 0.16),
             danger: rgb(0xf87171),
             danger_bg: rgba(0xef4444, 0.16),
-            danger_line: rgba(0xf87171, 0.34),
+            danger_line: rgba(0xf87171, 0.36),
             ok: rgb(0x34d399),
             ok_bg: rgba(0x10b981, 0.16),
-            ok_line: rgba(0x34d399, 0.32),
-            sw_bg: rgb(0x121621),
+            ok_line: rgba(0x34d399, 0.34),
+            warn: rgb(0xfbbf24),
+            warn_bg: rgba(0xf59e0b, 0.16),
+            warn_line: rgba(0xfbbf24, 0.36),
+            scrim: rgba(0x000000, 0.60),
+            dot: rgba(0xcbd5e1, 0.09),
+            sw_bg: rgb(0x0f131c),
             sw_acc: rgb(0xff6b4a),
+        },
+        ThemeId::Graphite => Palette {
+            id,
+            name: "Than chì",
+            desc: "Studio trung tính · Xanh điện",
+            dark: true,
+            acc: rgb(0x3b82f6),
+            acc2: rgb(0x60a5fa),
+            acc_soft: rgba(0x3b82f6, 0.18),
+            on_acc: Color::WHITE,
+            bg: rgb(0x121316),
+            card: rgb(0x181a1e),
+            surface: rgb(0x1c1e23),
+            surface2: rgb(0x24272d),
+            stage: rgb(0x0b0c0e),
+            tray: rgb(0x16181c),
+            tray_line: rgb(0x2a2d35),
+            hair: rgb(0x252830),
+            line: rgb(0x2c2f38),
+            line2: rgb(0x3d414d),
+            hov: rgb(0x282b33),
+            ink: rgb(0xf3f4f6),
+            ico: rgb(0x9ca3af),
+            muted: rgb(0x9ca3af),
+            muted2: rgb(0x717684),
+            sel: rgba(0x3b82f6, 0.18),
+            blue: rgb(0x60a5fa),
+            blue_soft: rgba(0x3b82f6, 0.18),
+            danger: rgb(0xf87171),
+            danger_bg: rgba(0xef4444, 0.16),
+            danger_line: rgba(0xf87171, 0.36),
+            ok: rgb(0x34d399),
+            ok_bg: rgba(0x10b981, 0.16),
+            ok_line: rgba(0x34d399, 0.34),
+            warn: rgb(0xfbbf24),
+            warn_bg: rgba(0xf59e0b, 0.16),
+            warn_line: rgba(0xfbbf24, 0.36),
+            scrim: rgba(0x000000, 0.62),
+            dot: rgba(0xffffff, 0.08),
+            sw_bg: rgb(0x121316),
+            sw_acc: rgb(0x3b82f6),
         },
         ThemeId::Sunset => Palette {
             id,
             name: "Hoàng hôn",
-            desc: "Tối trầm ấm · Tím hồng",
+            desc: "Tím trầm · Hồng san hô",
             dark: true,
             acc: rgb(0xf05d7b),
-            acc2: rgb(0xff7894),
+            acc2: rgb(0xff7a96),
             acc_soft: rgba(0xf05d7b, 0.18),
-            bg: rgb(0x120d1a),
-            card: rgb(0x1a1326),
-            surface: rgb(0x1f172e),
-            surface2: rgb(0x271d38),
-            stage: rgb(0x0e0a15),
-            tray: rgb(0x1f172e),
-            tray_line: rgb(0x312546),
-            hair: rgb(0x312546),
-            line: rgb(0x312546),
-            line2: rgb(0x443461),
-            hov: rgb(0x2a203c),
-            ink: rgb(0xf5effa),
-            ico: rgb(0xb3a5c7),
-            muted: rgb(0xb3a5c7),
-            muted2: rgb(0x86779d),
-            sel: rgba(0xc084fc, 0.18),
+            on_acc: Color::WHITE,
+            bg: rgb(0x130e1c),
+            card: rgb(0x1b1428),
+            surface: rgb(0x201830),
+            surface2: rgb(0x291f3d),
+            stage: rgb(0x0c0813),
+            tray: rgb(0x181224),
+            tray_line: rgb(0x33274a),
+            hair: rgb(0x2c2140),
+            line: rgb(0x33274a),
+            line2: rgb(0x483868),
+            hov: rgb(0x2e2344),
+            ink: rgb(0xf6f0fc),
+            ico: rgb(0xb5a6cc),
+            muted: rgb(0xb5a6cc),
+            muted2: rgb(0x8776a3),
+            sel: rgba(0xf05d7b, 0.18),
             blue: rgb(0xc084fc),
-            blue_soft: rgba(0xc084fc, 0.16),
+            blue_soft: rgba(0xc084fc, 0.18),
             danger: rgb(0xfb7185),
             danger_bg: rgba(0xf43f5e, 0.18),
-            danger_line: rgba(0xfb7185, 0.34),
+            danger_line: rgba(0xfb7185, 0.36),
             ok: rgb(0x34d399),
             ok_bg: rgba(0x10b981, 0.16),
-            ok_line: rgba(0x34d399, 0.32),
-            sw_bg: rgb(0x161121),
+            ok_line: rgba(0x34d399, 0.34),
+            warn: rgb(0xfbbf24),
+            warn_bg: rgba(0xf59e0b, 0.16),
+            warn_line: rgba(0xfbbf24, 0.36),
+            scrim: rgba(0x08040f, 0.64),
+            dot: rgba(0xe9d5ff, 0.08),
+            sw_bg: rgb(0x130e1c),
             sw_acc: rgb(0xf05d7b),
         },
+        ThemeId::Obsidian => Palette {
+            id,
+            name: "Hổ phách",
+            desc: "Đen ngọc · Vàng hổ phách",
+            dark: true,
+            acc: rgb(0xf59e0b),
+            acc2: rgb(0xfbbf24),
+            acc_soft: rgba(0xf59e0b, 0.18),
+            on_acc: rgb(0x14120e),
+            bg: rgb(0x0e1114),
+            card: rgb(0x14191e),
+            surface: rgb(0x181e24),
+            surface2: rgb(0x20272f),
+            stage: rgb(0x080a0c),
+            tray: rgb(0x13181d),
+            tray_line: rgb(0x28313a),
+            hair: rgb(0x222a32),
+            line: rgb(0x28313a),
+            line2: rgb(0x394552),
+            hov: rgb(0x242c35),
+            ink: rgb(0xf4f6f8),
+            ico: rgb(0x9aa7b4),
+            muted: rgb(0x9aa7b4),
+            muted2: rgb(0x6f7c8a),
+            sel: rgba(0xf59e0b, 0.18),
+            blue: rgb(0x38bdf8),
+            blue_soft: rgba(0x38bdf8, 0.16),
+            danger: rgb(0xf87171),
+            danger_bg: rgba(0xef4444, 0.16),
+            danger_line: rgba(0xf87171, 0.36),
+            ok: rgb(0x34d399),
+            ok_bg: rgba(0x10b981, 0.16),
+            ok_line: rgba(0x34d399, 0.34),
+            warn: rgb(0xfbbf24),
+            warn_bg: rgba(0xf59e0b, 0.16),
+            warn_line: rgba(0xfbbf24, 0.36),
+            scrim: rgba(0x000000, 0.64),
+            dot: rgba(0xfde68a, 0.08),
+            sw_bg: rgb(0x0e1114),
+            sw_acc: rgb(0xf59e0b),
+        },
+    }
+}
+
+pub fn color_rgba8(c: Color) -> (u8, u8, u8, u8) {
+    let ch = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    (ch(c.r), ch(c.g), ch(c.b), ch(c.a))
+}
+
+pub fn color_css(c: Color) -> String {
+    let (r, g, b, a) = color_rgba8(c);
+    if a >= 254 {
+        format!("#{r:02x}{g:02x}{b:02x}")
+    } else {
+        format!("rgba({r},{g},{b},{:.3})", c.a.clamp(0.0, 1.0))
+    }
+}
+
+/// Bộ biến CSS đồng bộ từ `Palette` sang WebView2 (`edit.html`, `stage.html`).
+pub fn webview_theme_pairs(p: Palette) -> Vec<(&'static str, String)> {
+    let (stage_shadow, stage_ring, shared_bg, shared_fg) = if p.dark {
+        (
+            "0 4px 14px rgba(0,0,0,.45),0 22px 58px rgba(0,0,0,.62)",
+            "rgba(255,255,255,.10)",
+            "rgba(167,139,250,.18)",
+            "#c4b5fd",
+        )
+    } else {
+        (
+            "0 2px 6px rgba(15,23,42,.08),0 18px 46px rgba(15,23,42,.13)",
+            "rgba(15,23,42,.08)",
+            "#f3eefe",
+            "#7c3aed",
+        )
+    };
+    vec![
+        ("--od-scheme", if p.dark { "dark" } else { "light" }.to_string()),
+        ("--od-bg", color_css(p.bg)),
+        ("--od-card", color_css(p.card)),
+        ("--od-surface", color_css(p.surface)),
+        ("--od-surface2", color_css(p.surface2)),
+        ("--od-stage", color_css(p.stage)),
+        ("--od-tray", color_css(p.tray)),
+        ("--od-hair", color_css(p.hair)),
+        ("--od-line", color_css(p.line)),
+        ("--od-line2", color_css(p.line2)),
+        ("--od-hov", color_css(p.hov)),
+        ("--od-ink", color_css(p.ink)),
+        ("--od-muted", color_css(p.muted)),
+        ("--od-muted2", color_css(p.muted2)),
+        ("--od-sel", color_css(p.sel)),
+        ("--od-acc", color_css(p.acc)),
+        ("--od-acc2", color_css(p.acc2)),
+        ("--od-acc-soft", color_css(p.acc_soft)),
+        ("--od-on-acc", color_css(p.on_acc)),
+        ("--od-blue", color_css(p.blue)),
+        ("--od-blue-soft", color_css(p.blue_soft)),
+        ("--od-danger", color_css(p.danger)),
+        ("--od-danger-bg", color_css(p.danger_bg)),
+        ("--od-ok", color_css(p.ok)),
+        ("--od-warn", color_css(p.warn)),
+        ("--od-dot", color_css(p.dot)),
+        ("--od-stage-shadow", stage_shadow.to_string()),
+        ("--od-stage-ring", stage_ring.to_string()),
+        ("--od-shared-bg", shared_bg.to_string()),
+        ("--od-shared-fg", shared_fg.to_string()),
+    ]
+}
+
+/// Chuỗi CSS `:root{...}` tiêm vào HTML của WebView2 lúc phục vụ trang (0 chớp trắng).
+pub fn webview_theme_css(p: Palette) -> String {
+    let mut s = String::from(":root{color-scheme:");
+    s.push_str(if p.dark { "dark" } else { "light" });
+    s.push(';');
+    for (k, v) in webview_theme_pairs(p) {
+        s.push_str(k);
+        s.push(':');
+        s.push_str(&v);
+        s.push(';');
+    }
+    s.push('}');
+    s
+}
+
+/// Script JS đẩy theme trực tiếp vào WebView2 đang mở (đổi tức thời không reload).
+pub fn webview_theme_script(p: Palette, right_px: Option<f32>) -> String {
+    let mut map = serde_json::Map::new();
+    for (k, v) in webview_theme_pairs(p) {
+        map.insert(k.to_string(), serde_json::Value::String(v));
+    }
+    let vars = serde_json::Value::Object(map);
+    match right_px {
+        Some(rw) if rw.is_finite() && rw >= 160.0 => {
+            format!("window.__odApplyTheme&&window.__odApplyTheme({vars},{});", rw.round() as i32)
+        }
+        _ => format!("window.__odApplyTheme&&window.__odApplyTheme({vars},null);"),
     }
 }
 
@@ -389,7 +669,7 @@ pub fn ink_pill(_t: &Theme, s: button::Status) -> button::Style {
     let off = matches!(s, button::Status::Disabled);
     button::Style {
         background: Some(Background::Color(if off { p.line2 } else if hovered(s) { p.acc2 } else { p.acc })),
-        text_color: Color::WHITE,
+        text_color: if off { p.muted2 } else { p.on_acc },
         border: border::rounded(999),
         ..Default::default()
     }
@@ -516,7 +796,7 @@ pub fn tip_box() -> impl Fn(&Theme) -> container::Style {
     }
 }
 
-/// Kiểu menu thả xuống của `pick_list` đồng bộ 5 theme sáng/tối, bo góc mềm và có bóng.
+/// Kiểu menu thả xuống của `pick_list` đồng bộ 8 theme sáng/tối, bo góc mềm và có bóng.
 pub fn menu_style(_t: &Theme) -> overlay::menu::Style {
     let p = pal();
     overlay::menu::Style {
@@ -531,6 +811,18 @@ pub fn menu_style(_t: &Theme) -> overlay::menu::Style {
             blur_radius: 18.0,
         },
     }
+}
+
+/// Kiểu nút dropdown `pick_list` đồng bộ với `input()` trên mọi theme sáng/tối.
+pub fn pick_style(t: &Theme, st: pick_list::Status) -> pick_list::Style {
+    let p = pal();
+    let mut x = pick_list::default(t, st);
+    x.background = Background::Color(if matches!(st, pick_list::Status::Hovered) { p.hov } else { p.surface2 });
+    x.border = Border { color: if matches!(st, pick_list::Status::Opened { .. }) { p.acc } else { p.line2 }, width: 1.0, radius: 8.0.into() };
+    x.text_color = p.ink;
+    x.placeholder_color = p.muted2;
+    x.handle_color = p.ico;
+    x
 }
 
 /// Biểu tượng SVG tô màu `c`, cỡ `size`.
@@ -584,16 +876,25 @@ mod tests {
 
     #[test]
     fn theme_roundtrip_and_dark_flags() {
-        assert_eq!(ThemeId::ALL.len(), 5);
+        assert_eq!(ThemeId::ALL.len(), 8);
+        assert_eq!(ThemeId::LIGHT.len(), 4);
+        assert_eq!(ThemeId::DARK.len(), 4);
         for t in ThemeId::ALL {
             assert_eq!(ThemeId::from_id(t.id()), t);
             let p = palette(t);
             assert_eq!(p.id, t);
             assert!(!p.name.is_empty() && !p.desc.is_empty());
+            let css = webview_theme_css(p);
+            assert!(css.contains("--od-stage:"));
+            assert!(css.contains(if p.dark { "color-scheme:dark" } else { "color-scheme:light" }));
+            let js = webview_theme_script(p, Some(320.0));
+            assert!(js.contains("__odApplyTheme"));
+            assert!(js.contains(",320);"));
         }
         assert_eq!(ThemeId::from_id("unknown"), ThemeId::Paper);
-        assert!(!palette(ThemeId::Paper).dark);
-        assert!(palette(ThemeId::Midnight).dark);
-        assert!(palette(ThemeId::Sunset).dark);
+        for t in ThemeId::LIGHT { assert!(!palette(t).dark); }
+        for t in ThemeId::DARK { assert!(palette(t).dark); }
+        // Obsidian dùng chữ tối trên nền vàng hổ phách để đảm bảo tương phản
+        assert_ne!(palette(ThemeId::Obsidian).on_acc, Color::WHITE);
     }
 }

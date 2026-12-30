@@ -6,7 +6,7 @@ use super::style::*;
 use crate::app::{App, Msg};
 use crate::collabctl::CollabMsg;
 use iced::widget::{button, checkbox, column, container, mouse_area, row, scrollable, stack, text, text_input, Column, Space};
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::{Alignment, Color, Element, Length};
 
 /// Huy hiệu nhỏ góc dưới-trái của ảnh thu nhỏ slide (tránh đè `✓` góc trên-trái và nút hover góc trên-phải).
 pub fn thumb_badges(a: &App, i: usize) -> Option<Element<'_, Msg>> {
@@ -27,7 +27,7 @@ pub fn thumb_badges(a: &App, i: usize) -> Option<Element<'_, Msg>> {
         } else {
             l.holder_name.chars().take(10).collect()
         };
-        let bg = if mine { p.ok } else { rgb(0xd97706) };
+        let bg = if mine { p.ok } else { p.warn };
         r = r.push(
             container(text(lbl).size(9.5).font(BOLD).color(Color::WHITE))
                 .padding([1, 5])
@@ -292,11 +292,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba8(0, 0, 0, 0.35).into()),
-                border: Border::default(),
-                ..Default::default()
-            }),
+            .style(fill(p.scrim)),
     )
     .on_press(Msg::Collab(CollabMsg::Close));
     Some(stack![bg, container(modal).center_x(Length::Fill).center_y(Length::Fill)].into())

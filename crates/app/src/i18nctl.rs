@@ -4,7 +4,7 @@
 
 use crate::app::{App, Msg};
 use edit::i18n::{build_template, delete_lang, label_for_lang, list_langs, load_lang, sanitize_lang_code, save_lang, LangSummary};
-use edit::spell::extract_slide_text;
+use edit::spell::{extract_slide_text_with, ExtractOpts};
 use iced::Task;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
@@ -24,10 +24,12 @@ pub enum I18nMsg {
     SelectLang(Option<String>),
     ToggleAudienceOpen,
     ToggleAudienceLang(String),
+    ToggleSvgText(bool),
     TargetCode(String),
     TargetLabel(String),
     CreateTemplate,
     TranslateAi,
+    CancelAi,
     AiDone(Result<(edit::i18n::DeckTranslation, usize, String), String>),
     DeleteLang(String),
     EditLang(String),
@@ -47,6 +49,7 @@ pub struct I18nState {
     /// Danh sách mã ngôn ngữ được diễn giả MỞ cho khán giả.
     pub audience_allowed: BTreeSet<String>,
     pub audience_configured: bool,
+    pub include_svg_text: bool,
     pub langs: Vec<LangSummary>,
     pub stale_counts: HashMap<String, usize>,
     pub target_code: String,
@@ -57,6 +60,11 @@ pub struct I18nState {
     pub edit_dirty: bool,
     pub source_blocks: HashMap<String, Vec<edit::spell::TextBlock>>,
     pub busy: bool,
+    pub cancel: Option<ai::CancellationToken>,
+    pub ai_started: Option<std::time::Instant>,
+    pub ai_last_sec: u64,
+    pub ai_slide_count: usize,
+    pub ai_target_code: String,
     pub status: String,
     pub error: String,
 }
@@ -69,6 +77,7 @@ impl Default for I18nState {
             audience_open: true,
             audience_allowed: BTreeSet::new(),
             audience_configured: false,
+            include_svg_text: true,
             langs: Vec::new(),
             stale_counts: HashMap::new(),
             target_code: String::new(),
@@ -78,6 +87,11 @@ impl Default for I18nState {
             edit_dirty: false,
             source_blocks: HashMap::new(),
             busy: false,
+            cancel: None,
+            ai_started: None,
+            ai_last_sec: 0,
+            ai_slide_count: 0,
+            ai_target_code: String::new(),
             status: String::new(),
             error: String::new(),
         }
@@ -118,7 +132,7 @@ impl I18nState {
                 for sl in slides {
                     if let Some(str_tr) = tr.slides.get(&sl.file) {
                         if let Ok(raw) = std::fs::read_to_string(root.join(&sl.file)) {
-                            let cur = extract_slide_text(1, &sl.file, &raw, None, None);
+                            let cur = extract_slide_text_with(1, &sl.file, &raw, None, None, ExtractOpts { include_svg_text: self.include_svg_text });
                             if cur.hash != str_tr.hash {
                                 stale += 1;
                             }
@@ -155,20 +169,46 @@ impl I18nState {
         self.error.clear();
         self.status.clear();
         self.busy = false;
+        if let Some(c) = self.cancel.take() {
+            c.cancel();
+        }
+        self.ai_started = None;
+        self.ai_last_sec = 0;
+        self.ai_slide_count = 0;
+        self.ai_target_code.clear();
         crate::web::set_active_lang(None);
     }
 }
 
-fn extract_deck_slides(d: &deck::Deck) -> Vec<edit::spell::SlideText> {
+fn extract_deck_slides(d: &deck::Deck, include_svg_text: bool) -> Vec<edit::spell::SlideText> {
+    let opts = ExtractOpts { include_svg_text };
     let mut out = Vec::new();
     for (i, sl) in d.slides.iter().enumerate() {
         if let Ok(html) = std::fs::read_to_string(d.root.join(&sl.file)) {
             let meta_title = (!sl.title.trim().is_empty()).then_some(sl.title.as_str());
             let meta_notes = (!sl.notes.trim().is_empty()).then_some(sl.notes.as_str());
-            out.push(extract_slide_text(i + 1, &sl.file, &html, meta_title, meta_notes));
+            out.push(extract_slide_text_with(i + 1, &sl.file, &html, meta_title, meta_notes, opts));
         }
     }
     out
+}
+
+pub fn tick_status(a: &mut App) {
+    if !a.i18n.busy {
+        return;
+    }
+    if let Some(started) = a.i18n.ai_started {
+        let secs = started.elapsed().as_secs();
+        if secs != a.i18n.ai_last_sec {
+            a.i18n.ai_last_sec = secs;
+            a.i18n.status = format!(
+                "Đang dịch {} slide sang «{}»… {secs}s (tự chia lô, tối đa {}s/lô)",
+                a.i18n.ai_slide_count,
+                a.i18n.ai_target_code,
+                ai::spell::REQUEST_TIMEOUT_SECS,
+            );
+        }
+    }
 }
 
 pub fn handle(a: &mut App, m: I18nMsg) -> Task<Msg> {
@@ -226,6 +266,17 @@ pub fn handle(a: &mut App, m: I18nMsg) -> Task<Msg> {
             a.i18n.toggle_audience_lang(&code);
             a.sync()
         }
+        I18nMsg::ToggleSvgText(on) => {
+            a.i18n.include_svg_text = on;
+            if let Some(d) = &a.deck {
+                a.i18n.refresh(&d.root, &d.slides);
+                if a.i18n.editing.is_some() {
+                    let slides = extract_deck_slides(d, on);
+                    a.i18n.source_blocks = slides.into_iter().map(|s| (s.file, s.blocks)).collect();
+                }
+            }
+            Task::none()
+        }
         I18nMsg::TargetCode(s) => {
             let auto_lbl = sanitize_lang_code(&s).map(|c| label_for_lang(&c)).unwrap_or_default();
             if a.i18n.target_label.is_empty()
@@ -245,7 +296,7 @@ pub fn handle(a: &mut App, m: I18nMsg) -> Task<Msg> {
                 a.i18n.error = "Chưa mở bộ slide nào.".into();
                 return Task::none();
             };
-            let slides = extract_deck_slides(&d);
+            let slides = extract_deck_slides(&d, a.i18n.include_svg_text);
             let total_blocks: usize = slides.iter().map(|s| s.blocks.len()).sum();
             if total_blocks == 0 {
                 let err = "Không tìm thấy khối chữ nào trong bộ slide để tạo khung dịch.";
@@ -285,7 +336,7 @@ pub fn handle(a: &mut App, m: I18nMsg) -> Task<Msg> {
                 a.i18n.error = format!("Không đọc được gói i18n/{code}.json.");
                 return Task::none();
             };
-            let slides = extract_deck_slides(&d);
+            let slides = extract_deck_slides(&d, a.i18n.include_svg_text);
             a.i18n.source_blocks = slides.into_iter().map(|s| (s.file, s.blocks)).collect();
             a.i18n.edit_slide = a.idx.min(d.slides.len().saturating_sub(1));
             a.i18n.editing = Some(tr);
@@ -350,7 +401,7 @@ pub fn handle(a: &mut App, m: I18nMsg) -> Task<Msg> {
                 a.i18n.error = "Mã ngôn ngữ đích không hợp lệ (vd: en, ja, ko, zh, fr).".into();
                 return Task::none();
             };
-            let slides = extract_deck_slides(&d);
+            let slides = extract_deck_slides(&d, a.i18n.include_svg_text);
             if slides.is_empty() {
                 a.i18n.error = "Không tìm thấy chữ nào trong bộ slide.".into();
                 return Task::none();
@@ -360,8 +411,17 @@ pub fn handle(a: &mut App, m: I18nMsg) -> Task<Msg> {
             let lbl = (!a.i18n.target_label.trim().is_empty()).then(|| a.i18n.target_label.clone());
             let cancel = ai::CancellationToken::new();
             a.i18n.busy = true;
+            a.i18n.cancel = Some(cancel.clone());
+            a.i18n.ai_started = Some(std::time::Instant::now());
+            a.i18n.ai_last_sec = 0;
+            a.i18n.ai_slide_count = slides.len();
+            a.i18n.ai_target_code = code.clone();
             a.i18n.error.clear();
-            a.i18n.status = format!("Đang dịch {} slide sang «{code}»…", slides.len());
+            a.i18n.status = format!(
+                "Đang dịch {} slide sang «{code}»… 0s (tự chia lô, tối đa {}s/lô)",
+                slides.len(),
+                ai::spell::REQUEST_TIMEOUT_SECS,
+            );
             Task::perform(
                 async move {
                     svc.translate_deck(pref_acc.as_deref(), slides, code, lbl, cancel).await
@@ -369,8 +429,19 @@ pub fn handle(a: &mut App, m: I18nMsg) -> Task<Msg> {
                 |r| Msg::I18n(I18nMsg::AiDone(r)),
             )
         }
+        I18nMsg::CancelAi => {
+            if let Some(c) = a.i18n.cancel.take() {
+                c.cancel();
+            }
+            a.i18n.busy = false;
+            a.i18n.ai_started = None;
+            a.i18n.status = "Đã dừng dịch đa ngôn ngữ.".into();
+            Task::none()
+        }
         I18nMsg::AiDone(res) => {
             a.i18n.busy = false;
+            a.i18n.cancel = None;
+            a.i18n.ai_started = None;
             match res {
                 Ok((tr, blocks, model)) => {
                     if let Some(d) = a.deck.clone() {

@@ -143,7 +143,7 @@ impl App {
     pub(super) fn connect_update(&mut self, m: Ac) -> Task<Msg> {
         let c = &mut self.ai.conn;
         match m {
-            Ac::Open => { c.open = true; self.menu = None; Task::batch([self.ac_refresh(), self.sync()]) }
+            Ac::Open => { c.open = true; self.settings_open = false; self.menu = None; Task::batch([self.ac_refresh(), self.sync()]) }
             Ac::Close => { c.open = false; self.sync() }
             Ac::Use(id) => { self.ac_use(&id); Task::none() }
             Ac::Check(id) => self.ac_check(id),

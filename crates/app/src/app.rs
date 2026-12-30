@@ -24,9 +24,12 @@ use std::time::{Duration, Instant};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page { Start, Slides, Videos, Vault, Cloud, Deck, Edit, Data }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HomeFilter { #[default] All, Own, Recent }
+
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format }
+pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format, Theme }
 
 /// Popup trên thanh của màn người trình bày.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -149,8 +152,13 @@ pub struct App {
     pub videos: Vec<VideoItem>,
     pub confirm_remove: Option<PathBuf>,
     pub spec_open: bool,
+    pub home_search: String,
+    pub home_filter: HomeFilter,
     pub deck: Option<Arc<Deck>>,
     pub deck_path: Option<PathBuf>,
+    pub import_meta: Option<deck::import_html::ImportMeta>,
+    pub import_fonts_busy: bool,
+    pub import_headless_busy: bool,
     pub current: web::Current,
     pub idx: usize,
     pub thumbs: Vec<Option<image::Handle>>,
@@ -264,9 +272,16 @@ pub enum Msg {
     PickFile,
     Picked(Option<PathBuf>),
     Open(PathBuf),
+    SaveImportedDeck,
+    ImportFontsDone(PathBuf, Result<(usize, Vec<String>), String>),
+    RunImportHeadless,
+    ImportHeadlessDone(PathBuf, Result<usize, String>),
+    AiNormalizeSlide,
     AskRemove(Option<PathBuf>),
     Remove(PathBuf),
     SpecToggle,
+    HomeSearch(String),
+    HomeFilter(HomeFilter),
     AiEdit(text_editor::Action),
     AiAttach,
     AiAttached(Vec<PathBuf>),
@@ -491,8 +506,8 @@ impl App {
         let edit_right_ratio = prefs.edit_right_ratio();
         let notes_ratio = prefs.notes_ratio();
         let mut app = App {
-            main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
-            deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
+            main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_filter: HomeFilter::All,
+            deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
@@ -652,6 +667,11 @@ impl App {
                     if slot == Slot::Cur { if let Some(srv) = &self.remote.server { srv.broadcast_draw(serde_json::json!({"type": "clear"})) } }
                 }
             }
+            if !st.ready && bounds.is_none() && visible.is_none() { continue }
+            if st.ready && slot == Slot::Edit && bounds.is_some() {
+                let rw = layout::edit_right_w(self.size.width, self.edit_right_ratio);
+                js.push(crate::ui::style::webview_theme_script(crate::ui::style::pal(), Some(rw)));
+            }
             if bounds.is_none() && visible.is_none() && js.is_empty() { continue }
             let js_head: Vec<&str> = js.iter().map(|s| s.split('(').next().unwrap_or(s.as_str())).collect();
             crate::diag::log("WEB", &format!(
@@ -716,8 +736,12 @@ impl App {
                 self.ed.notes_file = None;
                 if let Some(srv) = &self.remote.server { srv.set_deck(Some(remotectl::remote_deck(&d))) }
                 if let Err(e) = deck::od::ensure_deck(&d) { eprintln!("od.js: {e}") }
+                let imeta = deck::import_html::read_import_meta(&d.root);
+                self.import_meta = imeta.clone();
+                self.import_fonts_busy = false;
+                self.import_headless_busy = false;
                 self.i18n.refresh(&d.root, &d.slides);
-                self.deck = Some(d);
+                self.deck = Some(d.clone());
                 self.deck_path = Some(p);
                 self.idx = 0;
                 self.multi_slides.clear();
@@ -731,6 +755,45 @@ impl App {
                     // sân khấu dựng theo cỡ slide: tạo lại
                     for s in [Slot::Preview, Slot::Cur, Slot::Next] {
                         if self.views.remove(&s).is_some() { t.push(web::with(self.main, s, Msg::Ignore, |v| { let _ = v.set_visible(false); })); web::drop_slot(s); }
+                    }
+                }
+                if let Some(m) = imeta {
+                    if m.fonts_status == "pending" && !m.google_fonts.is_empty() {
+                        let root_f = d.root.clone();
+                        let root_ret = d.root.clone();
+                        let fonts = m.google_fonts.clone();
+                        let slide_files: Vec<String> = d.slides.iter().map(|s| s.file.clone()).collect();
+                        self.import_fonts_busy = true;
+                        t.push(Task::perform(async move {
+                            let res = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+                                let mut ok_fonts = Vec::new();
+                                for fname in &fonts {
+                                    if ai::replica_fonts::embed(&root_f, fname).await.is_ok() {
+                                        ok_fonts.push(fname.clone());
+                                    }
+                                }
+                                if !ok_fonts.is_empty() {
+                                    let re = regex::Regex::new(r#"(?i)https?://fonts\.googleapis\.com/css2?\?[^"'<>\s)]+"#).unwrap();
+                                    for sf in &slide_files {
+                                        let fp = root_f.join(sf);
+                                        if let Ok(raw) = std::fs::read_to_string(&fp) {
+                                            if re.is_match(&raw) {
+                                                let next = re.replace_all(&raw, "../assets/fonts/google.css").into_owned();
+                                                let _ = std::fs::write(&fp, next.as_bytes());
+                                            }
+                                        }
+                                    }
+                                }
+                                (ok_fonts.len(), ok_fonts)
+                            }).await;
+                            match res {
+                                Ok(pair) => Ok(pair),
+                                Err(_) => Err("Hết thời gian chờ tải font offline (10s).".into()),
+                            }
+                        }, move |r| Msg::ImportFontsDone(root_ret, r)));
+                    }
+                    if m.needs_headless && !m.headless_used {
+                        t.push(Task::done(Msg::RunImportHeadless));
                     }
                 }
                 t.push(self.sync());
@@ -849,7 +912,12 @@ impl App {
 
     fn edit_msg(&mut self, v: &serde_json::Value) -> Task<Msg> {
         match v["kind"].as_str().unwrap_or("") {
-            "edit-ready" => { self.ed.ready = true; self.edit_load("") }
+            "edit-ready" => {
+                self.ed.ready = true;
+                let rw = layout::edit_right_w(self.size.width, self.edit_right_ratio);
+                let theme_js = crate::ui::style::webview_theme_script(crate::ui::style::pal(), Some(rw));
+                Task::batch([self.edit_js(theme_js), self.edit_load("")])
+            }
             "rpc" => {
                 let id = v["id"].as_u64().unwrap_or(0) as u32;
                 let name = v["name"].as_str().unwrap_or("").to_string();
@@ -1263,7 +1331,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_some() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1287,6 +1355,7 @@ impl App {
         if self.guide.is_some() {
             return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
         }
+        if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.settings_open { self.settings_open = false; return self.sync() }
         if name == "Escape" && self.collab.open { return crate::collabctl::handle(self, crate::collabctl::CollabMsg::Close) }
         if name == "Escape" && self.vault.open && self.page != Page::Vault { return crate::ui::vault::update(self, crate::ui::vault::VaultMsg::Close) }
@@ -1294,7 +1363,6 @@ impl App {
         if name == "Escape" && self.skills.open { return crate::ui::skills::update(self, crate::ui::skills::SkillMsg::Close) }
         if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
         if name == "Escape" && self.video.open { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
-        if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
         if name == "Escape" && self.mau.open { return self.update(Msg::Mau(crate::mauctl::Mau::Close)) }
         if name == "Escape" && self.kho.open { return self.update(Msg::Kho(crate::khoctl::Kho::Close)) }
@@ -1332,6 +1400,12 @@ impl App {
                 crate::diag::log("WEB", &format!("stage-ready slot={slot:?}"));
                 let st = self.views.entry(slot).or_default();
                 *st = ViewSt { ready: true, rect: st.rect, visible: st.visible, ..Default::default() };
+                if slot == Slot::Preview {
+                    return Task::batch([
+                        web::sync_theme(self.main, crate::ui::style::pal(), None, Msg::Ignore),
+                        self.sync(),
+                    ]);
+                }
                 self.sync()
             }
             Some("shown") => {
@@ -1449,10 +1523,95 @@ impl App {
             Msg::ToggleSide => { self.side = !self.side; self.prefs.set_bool("noSide", !self.side); self.save_prefs(); self.sync() }
             Msg::PickFolder => { self.menu = None; Task::batch([self.sync(), Task::perform(async { rfd::AsyncFileDialog::new().set_title("Mở thư mục bộ slide").pick_folder().await.map(|h| h.path().to_path_buf()) }, Msg::Picked)]) }
             Msg::PickFile => { self.menu = None; Task::batch([self.sync(), Task::perform(async {
-                rfd::AsyncFileDialog::new().set_title("Mở bộ slide").add_filter("Bộ slide (.zip, .hpdeck, .pptx, .ppt, .odp)", &["zip", "hpdeck", "pptx", "ppt", "odp"]).pick_file().await.map(|h| h.path().to_path_buf())
+                rfd::AsyncFileDialog::new().set_title("Mở bộ slide").add_filter("Bộ slide (.html, .zip, .hpdeck, .pptx, .ppt, .odp)", &["html", "htm", "zip", "hpdeck", "pptx", "ppt", "odp"]).pick_file().await.map(|h| h.path().to_path_buf())
             }, Msg::Picked)]) }
             Msg::Picked(Some(p)) => self.open(p),
             Msg::Picked(None) => Task::none(),
+            Msg::SaveImportedDeck => {
+                let Some(d) = self.deck.clone() else { return Task::none() };
+                let slug_raw: String = d.title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+                let slug = slug_raw.trim_matches('-').to_string();
+                let base = if slug.is_empty() { "imported-deck".to_string() } else { slug.chars().take(48).collect() };
+                let mut dest = self.dirs.decks.join(&base);
+                let mut n = 2usize;
+                while dest.exists() {
+                    dest = self.dirs.decks.join(format!("{base}-{n}"));
+                    n += 1;
+                }
+                match deck::import_html::copy_dir_clean(&d.root, &dest) {
+                    Ok(()) => {
+                        let _ = std::fs::remove_file(dest.join(deck::import_html::IMPORT_META_FILE));
+                        self.toast(format!("Đã lưu thành bộ OpenDeck: {}", dest.file_name().unwrap_or_default().to_string_lossy()));
+                        self.open(dest)
+                    }
+                    Err(e) => {
+                        self.toast(format!("Không lưu được bộ slide: {e}"));
+                        Task::none()
+                    }
+                }
+            }
+            Msg::ImportFontsDone(root, res) => {
+                self.import_fonts_busy = false;
+                if let Some(mut meta) = deck::import_html::read_import_meta(&root) {
+                    match &res {
+                        Ok((n, _)) if *n > 0 => {
+                            meta.fonts_status = "offline".into();
+                            let _ = deck::import_html::write_import_meta(&root, &meta);
+                            if self.deck.as_ref().is_some_and(|d| d.root == root) {
+                                self.import_meta = Some(meta);
+                                self.toast(format!("Đã tải offline {n} Google Font vào assets/fonts/"));
+                                self.reset_views();
+                                return self.sync();
+                            }
+                        }
+                        _ => {
+                            meta.fonts_status = "online_fallback".into();
+                            let _ = deck::import_html::write_import_meta(&root, &meta);
+                            if self.deck.as_ref().is_some_and(|d| d.root == root) {
+                                self.import_meta = Some(meta);
+                            }
+                        }
+                    }
+                }
+                Task::none()
+            }
+            Msg::RunImportHeadless => {
+                let (Some(d), Some(meta)) = (self.deck.clone(), self.import_meta.clone()) else { return Task::none() };
+                if self.import_headless_busy { return Task::none() }
+                let src = PathBuf::from(&meta.source_path);
+                if !src.is_file() {
+                    self.toast("Không tìm thấy file nguồn gốc để dựng lại bằng trình duyệt.");
+                    return Task::none();
+                }
+                let root = d.root.clone();
+                let root_ret = d.root.clone();
+                self.import_headless_busy = true;
+                self.toast("Đang dựng lại slide bằng trình duyệt ẩn…");
+                Task::perform(
+                    async move { ai::import_headless::import_headless(&src, &root).await },
+                    move |r| Msg::ImportHeadlessDone(root_ret, r),
+                )
+            }
+            Msg::ImportHeadlessDone(root, res) => {
+                self.import_headless_busy = false;
+                match res {
+                    Ok(count) => {
+                        self.toast(format!("Đã dựng lại {count} slide bằng trình duyệt ẩn."));
+                        if self.deck.as_ref().is_some_and(|d| d.root == root) {
+                            return self.open(root);
+                        }
+                    }
+                    Err(e) => self.toast(format!("Không dựng lại được: {e}")),
+                }
+                Task::none()
+            }
+            Msg::AiNormalizeSlide => {
+                if self.deck.is_none() { return Task::none() }
+                self.page = Page::Edit;
+                self.ed.right = RightTab::Ai;
+                let prompt = "Chuẩn hoá sâu cấu trúc HTML của slide hiện tại sang chuẩn .stage gọn sạch của OpenDeck (tối ưu lớp CSS và cấu trúc khối chữ để sửa kéo-thả & đa ngôn ngữ tốt hơn), GIỮ NGUYÊN 100% nội dung, màu sắc, font chữ và phong cách trình chiếu gốc.".to_string();
+                self.ai_send(prompt, false)
+            }
             Msg::AskRemove(p) => { self.confirm_remove = p; Task::none() }
             Msg::Remove(p) => {
                 self.confirm_remove = None;
@@ -1466,6 +1625,8 @@ impl App {
                 Task::none()
             }
             Msg::SpecToggle => { self.spec_open = !self.spec_open; Task::none() }
+            Msg::HomeSearch(s) => { self.home_search = s; Task::none() }
+            Msg::HomeFilter(f) => { self.home_filter = f; Task::none() }
             Msg::AiEdit(a) => { self.ai_text.perform(a); Task::none() }
             Msg::AiAttach => Task::perform(async {
                 rfd::AsyncFileDialog::new().set_title("Đính kèm").add_filter("Tài liệu, ảnh", &["pdf", "docx", "pptx", "xlsx", "txt", "md", "csv", "png", "jpg", "jpeg", "webp", "gif"])
@@ -1560,7 +1721,19 @@ impl App {
             Msg::Vault(vm) => crate::ui::vault::update(self, vm),
             Msg::Collab(cm) => crate::collabctl::handle(self, cm),
             Msg::SettingsOpen(on) => { self.settings_open = on; self.menu = None; self.sync() }
-            Msg::SetTheme(t) => { crate::ui::style::set_theme(t); self.prefs.set_ui_theme(t.id()); self.save_prefs(); Task::none() }
+            Msg::SetTheme(t) => {
+                crate::ui::style::set_theme(t);
+                self.prefs.set_ui_theme(t.id());
+                self.save_prefs();
+                let p = crate::ui::style::pal();
+                let rw = layout::edit_right_w(self.size.width, self.edit_right_ratio);
+                let mut tasks = vec![web::sync_theme(self.main, p, Some(rw), Msg::Ignore)];
+                if self.menu == Some(Menu::Theme) && self.deck.is_some() && matches!(self.page, Page::Deck | Page::Edit) {
+                    self.menu = None;
+                    tasks.push(self.sync());
+                }
+                Task::batch(tasks)
+            }
             Msg::SetRailSide(r) => { self.rail_right = r; self.prefs.set_rail_right(r); self.save_prefs(); self.sync() }
             Msg::SetRailWidth(w) => {
                 let w = w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
@@ -2013,7 +2186,7 @@ impl App {
                     if let Some(tr) = edit::i18n::load_lang(root, code) {
                         if let Some(st) = tr.slides.get(rel) {
                             let (patched, applied, _) = edit::i18n::apply_translation_to_html(raw, rel, None, st);
-                            if applied > 0 { return patched; }
+                            if applied > 0 { return edit::i18n::inject_overflow_guard(&patched, code); }
                         }
                     }
                     raw.to_string()
@@ -2231,6 +2404,7 @@ impl App {
         self.gamma_poll();
         crate::videoctl::tick(self);
         crate::ui::diff_review::tick_status(self);
+        crate::i18nctl::tick_status(self);
         t.push(crate::collabctl::tick(self));
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }

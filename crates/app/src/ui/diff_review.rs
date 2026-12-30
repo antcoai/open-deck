@@ -30,6 +30,7 @@ pub enum SpellMsg {
     Close,
     PickAccount(String),
     ToggleScope(bool),
+    ToggleSvgText(bool),
     SetDepth(ReviewDepth),
     TogglePicker,
     RangeInput(String),
@@ -51,7 +52,6 @@ pub enum SpellMsg {
     UndoLast,
 }
 
-#[derive(Default)]
 pub struct SpellState {
     pub open: bool,
     pub running_ai: bool,
@@ -73,6 +73,7 @@ pub struct SpellState {
     pub est_tokens: usize,
     pub saved_pct: usize,
     pub only_current: bool,
+    pub include_svg_text: bool,
     pub selected_slides: BTreeSet<usize>,
     pub last_pick_anchor: Option<usize>,
     pub drag_pick: Option<(usize, bool)>,
@@ -82,6 +83,43 @@ pub struct SpellState {
     pub ai_ran: bool,
     pub last_undo: Option<String>,
     pub cancel: Option<CancellationToken>,
+}
+
+impl Default for SpellState {
+    fn default() -> Self {
+        Self {
+            open: false,
+            running_ai: false,
+            ai_started: None,
+            ai_last_sec: 0,
+            ai_account_id: None,
+            ai_running_label: String::new(),
+            ai_running_est: 0,
+            ai_running_count: 0,
+            ai_running_depth: ReviewDepth::default(),
+            status: String::new(),
+            error: None,
+            deck_key: String::new(),
+            slides: Vec::new(),
+            hashes: HashMap::new(),
+            stale_slides: HashSet::new(),
+            issues: Vec::new(),
+            checked: Vec::new(),
+            est_tokens: 0,
+            saved_pct: 0,
+            only_current: false,
+            include_svg_text: true,
+            selected_slides: BTreeSet::new(),
+            last_pick_anchor: None,
+            drag_pick: None,
+            range_text: String::new(),
+            show_picker: false,
+            depth: ReviewDepth::default(),
+            ai_ran: false,
+            last_undo: None,
+            cancel: None,
+        }
+    }
 }
 
 impl SpellState {
@@ -154,7 +192,7 @@ fn persist_cache(a: &App) {
 }
 
 fn load_or_scan(a: &mut App) {
-    let Ok((cur_key, live_slides)) = a.ai.svc.current_deck_slides() else {
+    let Ok((cur_key, live_slides)) = a.ai.svc.current_deck_slides_opts(a.spell.include_svg_text) else {
         run_offline_into(a);
         return;
     };
@@ -327,14 +365,13 @@ pub fn tick_status(a: &mut App) {
         let secs = started.elapsed().as_secs();
         if secs != a.spell.ai_last_sec {
             a.spell.ai_last_sec = secs;
-            let mode = match a.spell.ai_running_depth {
-                ReviewDepth::Spell => "kiểm nhanh chính tả",
-                ReviewDepth::DeepLogic => "phân tích sâu logic bài",
+            let (mode, max_s) = match a.spell.ai_running_depth {
+                ReviewDepth::Spell => ("kiểm nhanh chính tả", ai::spell::REQUEST_TIMEOUT_SECS),
+                ReviewDepth::DeepLogic => ("phân tích sâu logic bài", ai::spell::DEEP_REQUEST_TIMEOUT_SECS),
             };
             a.spell.status = format!(
-                "Đang {mode} bằng {}… {secs}s / tối đa {}s (~{} token, {} slide)",
+                "Đang {mode} bằng {}… {secs}s / tối đa {max_s}s (~{} token, {} slide)",
                 a.spell.ai_running_label,
-                ai::spell::REQUEST_TIMEOUT_SECS,
                 a.spell.ai_running_est,
                 a.spell.ai_running_count
             );
@@ -390,6 +427,12 @@ pub fn update(a: &mut App, msg: SpellMsg) -> iced::Task<Msg> {
             a.spell.selected_slides.clear();
             a.spell.range_text.clear();
             a.spell.show_picker = false;
+            iced::Task::none()
+        }
+        SpellMsg::ToggleSvgText(on) => {
+            a.spell.include_svg_text = on;
+            a.spell.ai_ran = false;
+            run_offline_into(a);
             iced::Task::none()
         }
         SpellMsg::SetDepth(depth) => {
@@ -535,13 +578,12 @@ pub fn update(a: &mut App, msg: SpellMsg) -> iced::Task<Msg> {
             a.spell.ai_running_count = slides.len();
             a.spell.ai_running_depth = depth;
             a.spell.error = None;
-            let mode = match depth {
-                ReviewDepth::Spell => "kiểm nhanh chính tả",
-                ReviewDepth::DeepLogic => "phân tích sâu logic bài",
+            let (mode, max_s) = match depth {
+                ReviewDepth::Spell => ("kiểm nhanh chính tả", ai::spell::REQUEST_TIMEOUT_SECS),
+                ReviewDepth::DeepLogic => ("phân tích sâu logic bài", ai::spell::DEEP_REQUEST_TIMEOUT_SECS),
             };
             a.spell.status = format!(
-                "Đang {mode} bằng {used_label}… 0s / tối đa {}s (~{scope_est} token, {} slide)",
-                ai::spell::REQUEST_TIMEOUT_SECS,
+                "Đang {mode} bằng {used_label}… 0s / tối đa {max_s}s (~{scope_est} token, {} slide)",
                 slides.len()
             );
             let svc = a.ai.svc.clone();
@@ -630,7 +672,7 @@ pub fn update(a: &mut App, msg: SpellMsg) -> iced::Task<Msg> {
                 a.toast("Chưa chọn mục nào có thể sửa tự động.");
                 return iced::Task::none();
             }
-            match a.ai.svc.apply_review_patches(&patches, &a.spell.hashes) {
+            match a.ai.svc.apply_review_patches_opts(&patches, &a.spell.hashes, a.spell.include_svg_text) {
                 Ok((rep, undo_id)) => {
                     if rep.applied > 0 {
                         a.spell.last_undo = Some(undo_id);
@@ -668,16 +710,18 @@ pub fn update(a: &mut App, msg: SpellMsg) -> iced::Task<Msg> {
 }
 
 fn run_offline_into(a: &mut App) {
-    let key = a.ai.svc.current_deck_slides().map(|(k, _)| k).unwrap_or_default();
-    match a.ai.svc.review_offline() {
+    let inc_svg = a.spell.include_svg_text;
+    let key = a.ai.svc.current_deck_slides_opts(inc_svg).map(|(k, _)| k).unwrap_or_default();
+    match a.ai.svc.review_offline_opts(inc_svg) {
         Ok((slides, issues)) => {
             let n_slides = slides.len();
             let n_err = issues.len();
             a.spell.reset_results(key, slides, issues);
+            let svg_note = if inc_svg { "gồm chữ sơ đồ SVG" } else { "bỏ qua SVG" };
             a.spell.status = if n_err == 0 {
-                format!("Offline (0 token): không thấy lỗi quy tắc trên {n_slides} slide. Có thể bấm Phân tích sâu bằng AI.")
+                format!("Offline (0 token): không thấy lỗi quy tắc trên {n_slides} slide ({svg_note}). Có thể bấm Phân tích sâu bằng AI.")
             } else {
-                format!("Offline (0 token): thấy {n_err} điểm trên {n_slides} slide (đã quét Tiêu đề + Nội dung + Ghi chú, bỏ comment/CSS/SVG).")
+                format!("Offline (0 token): thấy {n_err} điểm trên {n_slides} slide (đã quét Tiêu đề + Nội dung + Ghi chú, {svg_note}).")
             };
             persist_cache(a);
         }
@@ -771,15 +815,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                     .text_size(12)
                     .padding([5, 9])
                     .menu_style(menu_style)
-                    .style(|t, st| {
-                        let pp = pal();
-                        let mut x = pick_list::default(t, st);
-                        x.background = pp.surface2.into();
-                        x.border = Border { color: pp.line2, width: 1.0, radius: 8.0.into() };
-                        x.text_color = pp.ink;
-                        x.handle_color = pp.muted;
-                        x
-                    }),
+                    .style(pick_style),
             );
         }
         let run_lbl = match sp.depth {
@@ -808,6 +844,11 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         .size(11.5)
         .color(p.muted2),
         Space::new().width(Length::Fill),
+        checkbox(sp.include_svg_text)
+            .label("Quét chữ trong sơ đồ SVG")
+            .size(14)
+            .text_size(11.5)
+            .on_toggle(|on| Msg::Spell(SpellMsg::ToggleSvgText(on))),
         button(text("Chọn mục sửa được").size(12).color(p.muted)).padding([3, 7]).style(flat).on_press(Msg::Spell(SpellMsg::SelectFixable)),
         button(text("Bỏ chọn").size(12).color(p.muted)).padding([3, 7]).style(flat).on_press(Msg::Spell(SpellMsg::SelectNone)),
     ]
@@ -823,7 +864,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 text(format!("{n}"))
                     .size(11.5)
                     .font(if on { BOLD } else { UI })
-                    .color(if on { Color::WHITE } else { p.muted }),
+                    .color(if on { p.on_acc } else { p.muted }),
             )
             .width(32)
             .height(26)
@@ -1019,11 +1060,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba8(0, 0, 0, 0.35).into()),
-                border: Border::default(),
-                ..Default::default()
-            }),
+            .style(fill(p.scrim)),
     )
     .on_press(Msg::Spell(SpellMsg::Close));
 

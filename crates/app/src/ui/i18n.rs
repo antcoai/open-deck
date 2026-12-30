@@ -5,8 +5,8 @@ use super::style::*;
 use crate::app::{App, Msg};
 use crate::i18nctl::I18nMsg;
 use edit::i18n::PRESET_LANGS;
-use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text, text_input, Column, Row, Space};
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::widget::{button, checkbox, column, container, mouse_area, row, scrollable, stack, text, text_input, Column, Row, Space};
+use iced::{Alignment, Border, Element, Length};
 
 pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     if !a.i18n.open {
@@ -70,10 +70,14 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 for b in src_blks {
                     let bid = b.id.clone();
                     let val = tr_map.and_then(|m| m.get(&b.id)).cloned().unwrap_or_default();
-                    let scope_lbl = match b.scope {
-                        edit::spell::TextScope::Title => "Tiêu đề",
-                        edit::spell::TextScope::Body => "Nội dung",
-                        edit::spell::TextScope::Notes => "Ghi chú",
+                    let scope_lbl = if b.id.starts_with('s') {
+                        "Sơ đồ SVG"
+                    } else {
+                        match b.scope {
+                            edit::spell::TextScope::Title => "Tiêu đề",
+                            edit::spell::TextScope::Body => "Nội dung",
+                            edit::spell::TextScope::Notes => "Ghi chú",
+                        }
                     };
                     rows = rows.push(
                         container(
@@ -280,13 +284,31 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                     ]
                     .spacing(8),
                     row![
-                        button(text("Tạo khung dịch (0 token)").size(12.5)).padding([7, 12]).style(outline).on_press(Msg::I18n(I18nMsg::CreateTemplate)),
-                        button(text(if st.busy { "Đang dịch…" } else { "✨ Dịch bằng AI nhanh" }).size(12.5).font(SEMI))
-                            .padding([7, 14])
-                            .style(ink_pill)
-                            .on_press_maybe((!st.busy).then_some(Msg::I18n(I18nMsg::TranslateAi))),
-                    ]
-                    .spacing(8),
+                        checkbox(st.include_svg_text)
+                            .label("Quét chữ trong sơ đồ SVG")
+                            .size(15)
+                            .text_size(12.0)
+                            .on_toggle(|on| Msg::I18n(I18nMsg::ToggleSvgText(on))),
+                    ],
+                    {
+                        let mut btns = row![
+                            button(text("Tạo khung dịch (0 token)").size(12.5)).padding([7, 12]).style(outline).on_press(Msg::I18n(I18nMsg::CreateTemplate)),
+                            button(text(if st.busy { "Đang dịch…" } else { "✨ Dịch bằng AI nhanh" }).size(12.5).font(SEMI))
+                                .padding([7, 14])
+                                .style(ink_pill)
+                                .on_press_maybe((!st.busy).then_some(Msg::I18n(I18nMsg::TranslateAi))),
+                        ]
+                        .spacing(8);
+                        if st.busy {
+                            btns = btns.push(
+                                button(text("Dừng").size(12.5).font(SEMI).color(p.danger))
+                                    .padding([7, 12])
+                                    .style(outline)
+                                    .on_press(Msg::I18n(I18nMsg::CancelAi)),
+                            );
+                        }
+                        btns
+                    },
                 ]
                 .spacing(8),
             )
@@ -312,10 +334,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba8(0, 0, 0, 0.35).into()),
-                ..Default::default()
-            }),
+            .style(fill(p.scrim)),
     )
     .on_press(Msg::I18n(I18nMsg::Close));
     Some(stack![bg, container(modal).center_x(Length::Fill).center_y(Length::Fill)].into())

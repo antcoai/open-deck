@@ -5,7 +5,7 @@ use crate::app::{App, Msg};
 use crate::videoctl::VideoMsg;
 use iced::widget::text::Wrapping;
 use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, stack, text, text_input, Column, Row, Space};
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::{Alignment, Border, Element, Length};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct OptItem {
@@ -109,13 +109,13 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         let code = s.lang.clone();
         let on = v.extra_langs.contains(&code);
         extra_pills = extra_pills.push(
-            button(text(format!("{} ✓", code.to_uppercase())).size(11.5).font(if on { SEMI } else { UI }).color(if on { Color::WHITE } else { p.ink }).wrapping(Wrapping::None))
+            button(text(format!("{} ✓", code.to_uppercase())).size(11.5).font(if on { SEMI } else { UI }).color(if on { p.on_acc } else { p.ink }).wrapping(Wrapping::None))
                 .padding([3, 9])
                 .style(move |_, _| {
                     let pp = pal();
                     button::Style {
                         background: Some(if on { pp.acc } else { pp.surface }.into()),
-                        text_color: if on { Color::WHITE } else { pp.ink },
+                        text_color: if on { pp.on_acc } else { pp.ink },
                         border: Border { color: if on { pp.acc } else { pp.line2 }, width: 1.0, radius: 999.0.into() },
                         ..Default::default()
                     }
@@ -130,13 +130,13 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         let c_str = code.to_string();
         let on = v.extra_langs.contains(&c_str);
         extra_pills = extra_pills.push(
-            button(text(code.to_uppercase()).size(11.5).font(if on { SEMI } else { UI }).color(if on { Color::WHITE } else { p.ink }).wrapping(Wrapping::None))
+            button(text(code.to_uppercase()).size(11.5).font(if on { SEMI } else { UI }).color(if on { p.on_acc } else { p.ink }).wrapping(Wrapping::None))
                 .padding([3, 9])
                 .style(move |_, _| {
                     let pp = pal();
                     button::Style {
                         background: Some(if on { pp.acc } else { pp.surface }.into()),
-                        text_color: if on { Color::WHITE } else { pp.ink },
+                        text_color: if on { pp.on_acc } else { pp.ink },
                         border: Border { color: if on { pp.acc } else { pp.line2 }, width: 1.0, radius: 999.0.into() },
                         ..Default::default()
                     }
@@ -154,7 +154,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                         .width(Length::Fill)
                         .padding([5, 9])
                         .text_size(12.5)
-                        .menu_style(menu_style),
+                        .menu_style(menu_style)
+                        .style(pick_style),
                 ]
                 .spacing(7)
                 .align_y(Alignment::Center)
@@ -165,7 +166,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                         .width(Length::Fill)
                         .padding([5, 9])
                         .text_size(12.5)
-                        .menu_style(menu_style),
+                        .menu_style(menu_style)
+                        .style(pick_style),
                 ]
                 .spacing(7)
                 .align_y(Alignment::Center)
@@ -254,7 +256,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 .width(Length::Fill)
                 .padding([6, 10])
                 .text_size(12.5)
-                .menu_style(menu_style),
+                .menu_style(menu_style)
+                .style(pick_style),
             row![speed_btn("0.8×", 0.8), speed_btn("1.0×", 1.0), speed_btn("1.15×", 1.15), speed_btn("1.3×", 1.3)].spacing(4),
             button(text(if v.busy_narrate { "Đang soạn…" } else { "✨ Viết lời AI" }).size(12).font(SEMI).color(p.blue).wrapping(Wrapping::None))
                 .padding([6, 12])
@@ -360,11 +363,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba8(0, 0, 0, 0.35).into()),
-                border: Border::default(),
-                ..Default::default()
-            }),
+            .style(fill(p.scrim)),
     )
     .on_press(Msg::Video(VideoMsg::Close));
     Some(stack![bg, container(modal).width(Length::Fill).height(Length::Fill).center(Length::Fill)].into())

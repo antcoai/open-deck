@@ -35,5 +35,7 @@ pub mod util;
 pub mod vault_suggest;
 
 pub use deckops::{changed_slides, DeckOps, DeckView, FileDeck, NoScreens, Screenshotter};
+pub use replica::fonts as replica_fonts;
+pub use replica::import_headless;
 pub use service::{AiConfig, AiEvent, AiService, SendArgs, UiEvent};
 pub use tokio_util::sync::CancellationToken;

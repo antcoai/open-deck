@@ -141,7 +141,7 @@ fn chats(a: &App) -> Option<Element<'_, Msg>> {
     if ai.chats.len() < 2 && ai.msgs.is_empty() { return None }
     let opts: Vec<Opt> = ai.chats.iter().map(|(id, t)| Opt { id: id.clone(), label: t.clone() }).collect();
     let cur = opts.iter().find(|o| o.id == ai.chat).cloned();
-    let pl = pick_list(opts, cur, |o: Opt| Msg::AiChatOpen(o.id)).text_size(12.5).padding([4, 8]).width(Length::Fill).menu_style(menu_style);
+    let pl = pick_list(opts, cur, |o: Opt| Msg::AiChatOpen(o.id)).text_size(12.5).padding([4, 8]).width(Length::Fill).menu_style(menu_style).style(pick_style);
     let mut r = row![pl].spacing(4).align_y(Alignment::Center);
     if !ai.msgs.is_empty() {
         let col = if ai.del_sure { p.danger } else { p.muted };
@@ -468,6 +468,15 @@ fn input_box(a: &App) -> Element<'_, Msg> {
         );
         has = true;
     }
+    if a.import_meta.is_some() {
+        chips = chips.push(
+            button(text("Chuẩn hoá sâu AI").size(11.5).font(SEMI).color(p.acc))
+                .padding([2, 9])
+                .style(chip_style)
+                .on_press(Msg::AiNormalizeSlide),
+        );
+        has = true;
+    }
     for sid in &ai.picked_skills {
         let lbl = a.skills.list.iter().find(|s| &s.id == sid).map(|s| truncate_chars(&s.name, 26)).unwrap_or_else(|| sid.clone());
         let id_rm = sid.clone();
@@ -485,13 +494,13 @@ fn input_box(a: &App) -> Element<'_, Msg> {
             for i in 0..d.slides.len() {
                 let on = a.multi_slides.contains(&i) || (a.multi_slides.is_empty() && i == a.idx);
                 pills = pills.push(
-                    button(text(format!("{}", i + 1)).size(11.5).font(if on { SEMI } else { UI }).color(if on { Color::WHITE } else { p.ink }))
+                    button(text(format!("{}", i + 1)).size(11.5).font(if on { SEMI } else { UI }).color(if on { p.on_acc } else { p.ink }))
                         .padding([2, 8])
                         .style(move |_, _| {
                             let p = pal();
                             button::Style {
                                 background: Some(if on { p.acc } else { p.surface }.into()),
-                                text_color: if on { Color::WHITE } else { p.ink },
+                                text_color: if on { p.on_acc } else { p.ink },
                                 border: Border { color: if on { p.acc } else { p.line2 }, width: 1.0, radius: 6.0.into() },
                                 ..Default::default()
                             }
@@ -524,7 +533,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
     let dot = container(Space::new()).width(8).height(8).style(panel(if ai.account_ok() { p.ok } else { p.line2 }, 4.0, None));
     let typed = !ai.input.text().trim().is_empty() || !ai.files.is_empty();
     let stop = ai.running && !typed;
-    let go = button(icon(if stop { ic::AISTOP } else { ic::AISEND }, 15.0, Color::WHITE)).padding(6)
+    let go = button(icon(if stop { ic::AISTOP } else { ic::AISEND }, 15.0, p.on_acc)).padding(6)
         .style(|_, s| {
             let p = pal();
             button::Style { background: Some(if matches!(s, button::Status::Hovered) { p.acc2 } else { p.acc }.into()), border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }

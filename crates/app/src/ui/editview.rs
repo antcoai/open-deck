@@ -12,7 +12,7 @@ use iced::{Alignment, Color, Element, Length};
 fn tab<'a>(label: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
     let p = pal();
     button(column![
-        container(text(label).size(12.0).font(SEMI).color(if on { p.ink } else { p.muted2 }).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill).padding([7, 2]),
+        container(text(label).size(11.0).font(SEMI).color(if on { p.ink } else { p.muted2 }).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill).padding([7, 1]),
         container(Space::new()).height(2).width(Length::Fill).style(fill(if on { p.acc } else { Color::TRANSPARENT })),
     ]).width(Length::Fill).padding(0).style(|_, _| button::Style::default()).on_press(m).into()
 }
@@ -20,7 +20,7 @@ fn tab<'a>(label: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
 fn tabs<'a>(items: Vec<Element<'a, Msg>>) -> Element<'a, Msg> {
     let p = pal();
     column![
-        container(iced::widget::Row::with_children(items).spacing(6)).padding(iced::Padding { top: 6.0, right: 6.0, bottom: 0.0, left: 6.0 }).height(EDIT_TABS - 1.0),
+        container(iced::widget::Row::with_children(items).spacing(2)).padding(iced::Padding { top: 6.0, right: 4.0, bottom: 0.0, left: 4.0 }).height(EDIT_TABS - 1.0),
         container(Space::new()).height(1).width(Length::Fill).style(fill(p.line)),
     ].into()
 }

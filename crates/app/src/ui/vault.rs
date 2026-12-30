@@ -1345,11 +1345,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba8(0, 0, 0, 0.35).into()),
-                border: Border::default(),
-                ..Default::default()
-            }),
+            .style(fill(p.scrim)),
     )
     .on_press(Msg::Vault(VaultMsg::Close));
 

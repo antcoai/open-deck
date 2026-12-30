@@ -66,7 +66,7 @@ pub async fn ask(a: &Asker<'_>, message: &str, system: &str, account_id: Option<
         if !a.accounts.status(&acc).await.logged_in {
             continue;
         }
-        let (err, out) = once(a, &acc, message, system, Duration::from_secs(240)).await;
+        let (err, out) = once(a, &acc, message, system, Duration::from_secs(300)).await;
         if err.is_none() && !out.trim().is_empty() {
             return Ok(out);
         }

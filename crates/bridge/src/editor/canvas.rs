@@ -18,15 +18,25 @@ thread_local! {
 
 pub(crate) fn is_root(e: &Element) -> bool {
     let t = e.tag_name().to_ascii_uppercase();
-    e.id() == "fit" || e.class_list().contains("stage") || t == "BODY" || t == "HTML"
+    e.id() == "fit"
+        || e.class_list().contains("stage")
+        || (e.has_attribute("data-slide") && e.class_list().contains("slide"))
+        || t == "BODY"
+        || t == "HTML"
 }
 
 pub(crate) fn stage_el() -> Option<Element> {
     let d = st(|s| s.doc.clone())?;
-    if let Ok(Some(e)) = d.query_selector(".stage[data-hp]") { return Some(e) }
+    for sel in [".stage[data-hp]", "main[data-hp]", "section.slide[data-hp]", "[data-slide][data-hp]"] {
+        if let Ok(Some(e)) = d.query_selector(sel) { return Some(e) }
+    }
     let b = d.body()?;
     let kids = b.children();
-    (0..kids.length()).filter_map(|i| kids.item(i)).find(|e| e.has_attribute("data-hp"))
+    if let Some(first) = (0..kids.length()).filter_map(|i| kids.item(i)).find(|e| e.has_attribute("data-hp")) {
+        return Some(first);
+    }
+    let bel: Element = b.into();
+    bel.has_attribute("data-hp").then_some(bel)
 }
 
 fn body_of(e: &Element) -> Option<Element> { e.owner_document().and_then(|d| d.body()).map(|b| b.into()) }

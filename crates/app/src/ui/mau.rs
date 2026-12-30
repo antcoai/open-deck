@@ -57,7 +57,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         scrollable(container(body).padding(iced::Padding { top: 0.0, right: 22.0, bottom: 22.0, left: 22.0 })).height(Length::Fill),
     ]).width(cw).height(a.size.height * 0.86).style(pop(p.surface, p.line));
     Some(iced::widget::stack![
-        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(Color::from_rgba8(15, 23, 42, 0.5)))).on_press(Msg::Mau(Mau::Close)),
+        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::Mau(Mau::Close)),
         container(card).center(Length::Fill),
     ].into())
 }

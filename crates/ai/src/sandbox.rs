@@ -5,7 +5,7 @@
 use crate::accounts::Account;
 use crate::guard::check_slide;
 use crate::library::RiskFlag;
-use crate::spell::{complete_text, estimate_tokens_text};
+use crate::spell::{complete_text_with_timeout, estimate_tokens_text, DEEP_REQUEST_TIMEOUT_SECS};
 use crate::util::hash;
 use edit::spell::{extract_slide_text, TextScope};
 use serde::{Deserialize, Serialize};
@@ -290,7 +290,7 @@ pub async fn run_sandbox_in_memory(
     let started = Instant::now();
     let (sys, user, mut tokens) = build_sandbox_prompts(&req.skill_name, &req.skill_body, req.slide_num, &req.slide_file, orig_html, &req.prompt);
     let disable_thinking = req.skill_body.chars().count() <= 4_000;
-    let raw = complete_text(account, bin, env, data_dir, gemini_base, mcp_url, mcp_token, &sys, &user, disable_thinking, cancel).await?;
+    let raw = complete_text_with_timeout(account, bin, env, data_dir, gemini_base, mcp_url, mcp_token, &sys, &user, disable_thinking, DEEP_REQUEST_TIMEOUT_SECS, cancel).await?;
     let elapsed_ms = started.elapsed().as_millis() as u64;
     let (summary, after_html) = parse_sandbox_output(&raw)?;
     tokens.output = estimate_tokens_html(&raw);

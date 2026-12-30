@@ -1,12 +1,13 @@
 <!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><title>OpenDeck</title>
 <style>
+/*__OD_THEME__*/
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#000;user-select:none;-webkit-user-select:none;font-family:system-ui,sans-serif}
-body.home{background:#eceef1}
+body.home{background-color:var(--od-stage,#eceef1);background-image:radial-gradient(circle,var(--od-dot,rgba(0,0,0,.08)) 1.1px,transparent 1.1px);background-size:20px 20px;background-position:10px 10px}
 body.presenter,body.next{background:#1b1b1b}
 #stage{position:absolute;left:0;top:0;transform-origin:0 0;overflow:hidden;background:#fff}
-body.home #stage{box-shadow:0 2px 6px rgba(0,0,0,.12),0 12px 32px rgba(0,0,0,.12)}
+body.home #stage{box-shadow:var(--od-stage-shadow,0 2px 6px rgba(0,0,0,.12),0 12px 32px rgba(0,0,0,.12));outline:1px solid var(--od-stage-ring,rgba(0,0,0,.06))}
 body.presenter #stage,body.next #stage{background:#000;box-shadow:0 0 0 1px #444,0 10px 30px rgba(0,0,0,.45)}
 body.audience #stage{background:#000}
 .sv-frame{position:absolute;inset:0;width:100%;height:100%;border:0;opacity:0;pointer-events:none;background:#fff}
@@ -140,5 +141,16 @@ body.audience .qrBtns{display:none}
 .drawLbl{font-size:22px;color:#fbbf24;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .drawName{margin-top:10px;font-size:72px;font-weight:800;line-height:1.1;animation:pop .6s cubic-bezier(.2,1.6,.4,1)}
 @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
-</style></head>
+</style>
+<script>
+window.__odApplyTheme = function(v) {
+  var r = document.documentElement.style;
+  if (v && typeof v === 'object') {
+    for (var k in v) {
+      if (Object.prototype.hasOwnProperty.call(v, k)) r.setProperty(k, v[k]);
+    }
+    if (v['--od-scheme']) r.colorScheme = v['--od-scheme'];
+  }
+};
+</script></head>
 <body><div id="stage"></div><div id="msg"></div><div id="jump"></div><div id="cover"></div></body></html>
