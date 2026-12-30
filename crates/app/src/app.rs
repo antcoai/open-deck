@@ -323,6 +323,7 @@ pub enum Msg {
     AiEv(Ai),
     AiAccounts(serde_json::Value),
     AiInput(text_editor::Action),
+    AiSlashSpell,
     AiSend,
     AiStop,
     AiQuick(String),
@@ -924,7 +925,11 @@ impl App {
                 args["pages"] = serde_json::json!([self.idx]);
             }
         }
+        if !self.ai.picked_skills.is_empty() {
+            args["skills"] = serde_json::json!(self.ai.picked_skills);
+        }
         self.ai.files.clear();
+        self.ai.picked_skills.clear();
         self.ai.input = text_editor::Content::new();
         self.ai_call(if fresh { "newDeck" } else { "send" }, vec![args])
     }
@@ -1734,9 +1739,15 @@ impl App {
                 self.update(Msg::Ac(Ac::Check(cur)))
             }
             Msg::AiInput(a) => {
-                // Enter gửi, Shift+Enter xuống dòng
+                // Enter gửi, Shift+Enter xuống dòng; riêng /chinh-ta mở ngay hộp kiểm tra chính tả offline
                 if let text_editor::Action::Edit(text_editor::Edit::Enter) = &a {
-                    if !self.shift { let t = self.ai.input.text(); return self.ai_send(t, false) }
+                    if !self.shift {
+                        let t = self.ai.input.text();
+                        if matches!(t.trim().to_lowercase().as_str(), "/chinh-ta" | "/chinh" | "/spell" | "/kiem-tra-chinh-ta") {
+                            return self.update(Msg::AiSlashSpell);
+                        }
+                        return self.ai_send(t, false);
+                    }
                 }
                 let clicked = matches!(a, text_editor::Action::Click(_));
                 self.ai.input.perform(a);
@@ -1744,6 +1755,14 @@ impl App {
                     return web::focus_host(self.main, Msg::Ignore);
                 }
                 Task::none()
+            }
+            Msg::AiSlashSpell => {
+                let cur = self.ai.input.text();
+                if crate::ui::ai::slash_query(&cur).is_some() {
+                    let next = crate::ui::ai::strip_slash_token(&cur);
+                    self.ai.input = text_editor::Content::with_text(&next);
+                }
+                crate::ui::diff_review::update(self, crate::ui::diff_review::SpellMsg::Open)
             }
             Msg::AiSend => {
                 let t = self.ai.input.text();

@@ -192,18 +192,27 @@ pub fn update(a: &mut App, msg: SkillMsg) -> iced::Task<Msg> {
                 }
                 a.ai.picked_skills.push(id);
             }
+            if a.skills.list.is_empty() {
+                a.skills.refresh(&a.ai.svc);
+            }
             // Xoá lệnh `/...` đang gõ dở nếu người dùng chọn kỹ năng từ menu gợi ý nhanh
-            let cur_txt = a.ai.input.text();
-            let trimmed = cur_txt.trim_end_matches(['\r', '\n']);
-            if let Some(rest) = trimmed.strip_prefix('/') {
-                if !rest.contains(' ') {
-                    a.ai.input = text_editor::Content::new();
-                }
+            let cur_ai = a.ai.input.text();
+            if crate::ui::ai::slash_query(&cur_ai).is_some() {
+                let next = crate::ui::ai::strip_slash_token(&cur_ai);
+                a.ai.input = text_editor::Content::with_text(&next);
+            }
+            let cur_home = a.ai_text.text();
+            if crate::ui::ai::slash_query(&cur_home).is_some() {
+                let next = crate::ui::ai::strip_slash_token(&cur_home);
+                a.ai_text = text_editor::Content::with_text(&next);
             }
             a.skills.open = false;
             a.skills.form = None;
             a.toast("Đã gắn kỹ năng vào khung Trợ lý AI.");
-            a.sync()
+            iced::Task::batch([
+                a.sync(),
+                crate::web::focus_host(a.main, Msg::Ignore),
+            ])
         }
         SkillMsg::UnpickForChat(id) => {
             a.ai.picked_skills.retain(|x| x != &id);

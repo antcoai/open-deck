@@ -66,16 +66,42 @@ pub fn parse_opts(q: &str) -> StageOpts {
 /// Kiểu chuyển cảnh có hoạt cảnh riêng: (khung mới, khung cũ), mỗi bên là danh sách keyframe CSS.
 pub fn moves(kind: &str) -> Option<([&'static [(&'static str, &'static str)]; 2], [&'static [(&'static str, &'static str)]; 2])> {
     Some(match kind {
+        "fade-black" => ([&[("opacity", "0"), ("filter", "brightness(0)")], &[("opacity", "1"), ("filter", "brightness(1)")]],
+                         [&[("filter", "brightness(1)"), ("opacity", "1")], &[("filter", "brightness(0)"), ("opacity", "0")]]),
         "slide" => ([&[("transform", "translateX(100%)")], &[("transform", "none")]],
                     [&[("transform", "none")], &[("transform", "translateX(-30%)"), ("opacity", "0")]]),
-        "zoom" => ([&[("transform", "scale(1.12)"), ("opacity", "0")], &[("transform", "none"), ("opacity", "1")]],
-                   [&[("opacity", "1")], &[("opacity", "0")]]),
+        "slide-right" => ([&[("transform", "translateX(-100%)")], &[("transform", "none")]],
+                          [&[("transform", "none")], &[("transform", "translateX(30%)"), ("opacity", "0")]]),
+        "slide-up" => ([&[("transform", "translateY(100%)")], &[("transform", "none")]],
+                       [&[("transform", "none")], &[("transform", "translateY(-25%)"), ("opacity", "0")]]),
+        "slide-down" => ([&[("transform", "translateY(-100%)")], &[("transform", "none")]],
+                         [&[("transform", "none")], &[("transform", "translateY(25%)"), ("opacity", "0")]]),
         "push" => ([&[("transform", "translateY(100%)")], &[("transform", "none")]],
                    [&[("transform", "none")], &[("transform", "translateY(-40%) scale(.94)"), ("opacity", ".4")]]),
+        "push-left" => ([&[("transform", "translateX(100%)")], &[("transform", "none")]],
+                        [&[("transform", "none")], &[("transform", "translateX(-100%)")]]),
+        "cover" => ([&[("transform", "translateX(100%)")], &[("transform", "none")]],
+                    [&[("transform", "none"), ("filter", "brightness(1)")], &[("transform", "scale(.94)"), ("filter", "brightness(.72)")]]),
+        "zoom" => ([&[("transform", "scale(1.12)"), ("opacity", "0")], &[("transform", "none"), ("opacity", "1")]],
+                   [&[("opacity", "1")], &[("opacity", "0")]]),
+        "zoom-in" => ([&[("transform", "scale(.82)"), ("opacity", "0")], &[("transform", "none"), ("opacity", "1")]],
+                      [&[("transform", "none"), ("opacity", "1")], &[("transform", "scale(1.14)"), ("opacity", "0")]]),
+        "blur" => ([&[("filter", "blur(22px)"), ("transform", "scale(1.03)"), ("opacity", "0")], &[("filter", "blur(0px)"), ("transform", "none"), ("opacity", "1")]],
+                   [&[("filter", "blur(0px)"), ("opacity", "1")], &[("filter", "blur(14px)"), ("opacity", "0")]]),
         "wipe" => ([&[("clipPath", "polygon(0 0,0 0,-25% 100%,-25% 100%)")], &[("clipPath", "polygon(0 0,125% 0,100% 100%,-25% 100%)")]],
                    [&[("transform", "none")], &[("transform", "scale(1.06)")]]),
+        "wipe-right" => ([&[("clipPath", "inset(0 100% 0 0)")], &[("clipPath", "inset(0 0 0 0)")]],
+                         [&[("transform", "none"), ("opacity", "1")], &[("transform", "scale(1.03)"), ("opacity", ".85")]]),
+        "wipe-up" => ([&[("clipPath", "inset(100% 0 0 0)")], &[("clipPath", "inset(0 0 0 0)")]],
+                      [&[("transform", "none"), ("opacity", "1")], &[("transform", "translateY(-4%)"), ("opacity", ".85")]]),
         "iris" => ([&[("clipPath", "circle(0% at 50% 50%)")], &[("clipPath", "circle(75% at 50% 50%)")]],
                    [&[("transform", "none")], &[("transform", "scale(.96)")]]),
+        "curtain" => ([&[("clipPath", "inset(0 50% 0 50%)")], &[("clipPath", "inset(0 0 0 0)")]],
+                      [&[("transform", "none"), ("opacity", "1")], &[("transform", "scale(.97)"), ("opacity", ".7")]]),
+        "flip-x" => ([&[("transform", "perspective(1600px) rotateY(75deg) scale(.92)"), ("opacity", "0")], &[("transform", "perspective(1600px) rotateY(0deg) scale(1)"), ("opacity", "1")]],
+                     [&[("transform", "perspective(1600px) rotateY(0deg)"), ("opacity", "1")], &[("transform", "perspective(1600px) rotateY(-65deg) scale(.92)"), ("opacity", "0")]]),
+        "cube" => ([&[("transform", "perspective(1800px) translateX(48%) rotateY(55deg) scale(.9)"), ("opacity", ".2")], &[("transform", "perspective(1800px) translateX(0) rotateY(0deg) scale(1)"), ("opacity", "1")]],
+                   [&[("transform", "perspective(1800px) translateX(0) rotateY(0deg) scale(1)"), ("opacity", "1")], &[("transform", "perspective(1800px) translateX(-48%) rotateY(-55deg) scale(.9)"), ("opacity", "0")]]),
         _ => return None,
     })
 }
@@ -871,8 +897,15 @@ mod tests {
         assert_eq!(transition_ms("fade", 99.0, true, 0.35), 5000);
         assert_eq!(transition_ms("zoom", 0.0, false, 0.35), 0);
         assert_eq!(transition_ms("none", 2.0, true, 0.35), 0);
-        for k in ["slide", "zoom", "push", "wipe", "iris"] { assert!(moves(k).is_some()) }
+        for k in [
+            "fade-black", "slide", "slide-right", "slide-up", "slide-down",
+            "push", "push-left", "cover", "zoom", "zoom-in", "blur",
+            "wipe", "wipe-right", "wipe-up", "iris", "curtain", "flip-x", "cube",
+        ] {
+            assert!(moves(k).is_some(), "missing transition {k}");
+        }
         assert!(moves("fade").is_none());
+        assert!(moves("").is_none());
     }
 
     #[test]

@@ -134,6 +134,19 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
         .placeholder(ph)
         .on_action(Msg::AiEdit).size(15.5).padding([12, 14]).height(92).style(editor_plain);
     let mut files = Row::new().spacing(6);
+    for sid in &a.ai.picked_skills {
+        let lbl = a.skills.list.iter().find(|s| &s.id == sid).map(|s| s.name.clone()).unwrap_or_else(|| sid.clone());
+        let id_rm = sid.clone();
+        files = files.push(
+            button(text(format!("Kỹ năng: {lbl}  ×")).size(12).color(p.acc))
+                .padding([3, 8])
+                .style(|_, _| {
+                    let pp = pal();
+                    button::Style { background: Some(pp.acc_soft.into()), text_color: pp.acc, border: iced::Border { color: pp.acc, width: 1.0, radius: 999.0.into() }, ..Default::default() }
+                })
+                .on_press(Msg::Skill(crate::ui::skills::SkillMsg::UnpickForChat(id_rm))),
+        );
+    }
     for (i, f) in a.ai_files.iter().enumerate() {
         let name = f.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
         files = files.push(container(row![text(name).size(12).color(p.ink), button(text("×").size(12).color(p.muted)).padding([0, 4]).style(flat).on_press(Msg::AiUnattach(i))].spacing(4).align_y(Alignment::Center))
@@ -147,12 +160,20 @@ fn ai_box(a: &App) -> Element<'_, Msg> {
     let mut bar = row![].spacing(6).align_y(Alignment::Center);
     if !a.gm.selected {
         bar = bar.push(button(row![icon(ic::AICLIP, 16.0, p.ico), text("Đính kèm").size(14).color(p.ico)].spacing(7).align_y(Alignment::Center)).padding([8, 12]).style(flat_muted).on_press(Msg::AiAttach));
+        let skill_lbl = if a.ai.picked_skills.is_empty() { "Kỹ năng".into() } else { format!("Kỹ năng ({})", a.ai.picked_skills.len()) };
+        let has_skills = !a.ai.picked_skills.is_empty();
+        bar = bar.push(button(text(skill_lbl).size(13.5).font(if has_skills { SEMI } else { MEDIUM }).color(if has_skills { p.acc } else { p.ico })).padding([6, 10]).style(flat_muted).on_press(Msg::Skill(crate::ui::skills::SkillMsg::Open)));
     }
     let mut bar = bar.push(picker);
     if !a.gm.selected { bar = bar.push(format_chip(a)) }
     let bar = bar.push(Space::new().width(Length::Fill)).push(go);
     let mut col = column![editor];
-    if !a.ai_files.is_empty() && !a.gm.selected { col = col.push(container(files).padding([0, 8])); }
+    if !a.gm.selected {
+        if let Some(q) = crate::ui::ai::slash_query(&a.ai_text.text()) {
+            col = col.push(crate::ui::ai::slash_popup(a, q, false));
+        }
+    }
+    if (!a.ai_files.is_empty() || !a.ai.picked_skills.is_empty()) && !a.gm.selected { col = col.push(container(files.wrap().vertical_spacing(6)).padding([0, 8])); }
     let mut col = col.push(bar);
     if a.format_open && !a.gm.selected {
         col = col.push(container(Space::new()).height(1).width(Length::Fill).style(fill(p.line))).push(format_panel(a));

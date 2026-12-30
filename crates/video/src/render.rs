@@ -119,9 +119,34 @@ async function hpLoad(url){{nu=document.createElement('iframe');nu.style.opacity
   try{{f.contentWindow.postMessage({{deck:'play'}},'*')}}catch{{}}
   await sleep(30);if(clock(f))await clock(f).step(0)}}
 async function hpFrame(dt,k,mode,sub){{let busy=false;
-  if(nu){{const e=1-Math.pow(1-k,3);
-    nu.style.opacity=mode==='slide'?1:k;nu.style.transform=mode==='slide'&&k<1?'translateX('+(1-e)*100+'%)':mode==='zoom'&&k<1?'scale('+(1.12-.12*e)+')':'';
-    if(k>=1){{if(cur)cur.remove();cur=nu;nu=null;cur.style.opacity=1;cur.style.transform=''}}busy=true}}
+  if(nu){{const e=1-Math.pow(1-k,3),r=1-e;
+    let op=k,tf='',cp='',fl='';
+    if(k<1){{
+      switch(mode){{
+        case 'none': op=1;break;
+        case 'fade-black': op=e;fl='brightness('+e+')';break;
+        case 'slide': op=1;tf='translateX('+(r*100)+'%)';break;
+        case 'slide-right': op=1;tf='translateX('+(-r*100)+'%)';break;
+        case 'slide-up': op=1;tf='translateY('+(r*100)+'%)';break;
+        case 'slide-down': op=1;tf='translateY('+(-r*100)+'%)';break;
+        case 'push': op=1;tf='translateY('+(r*100)+'%)';break;
+        case 'push-left': op=1;tf='translateX('+(r*100)+'%)';break;
+        case 'cover': op=1;tf='translateX('+(r*100)+'%)';break;
+        case 'zoom': op=e;tf='scale('+(1.12-.12*e)+')';break;
+        case 'zoom-in': op=e;tf='scale('+(.82+.18*e)+')';break;
+        case 'blur': op=e;tf='scale('+(1.03-.03*e)+')';fl='blur('+(22*r)+'px)';break;
+        case 'wipe': op=1;cp='polygon(0 0,'+(125*e)+'% 0,'+(125*e-25)+'% 100%,-25% 100%)';break;
+        case 'wipe-right': op=1;cp='inset(0 '+(r*100)+'% 0 0)';break;
+        case 'wipe-up': op=1;cp='inset('+(r*100)+'% 0 0 0)';break;
+        case 'iris': op=1;cp='circle('+(75*e)+'% at 50% 50%)';break;
+        case 'curtain': op=1;cp='inset(0 '+(50*r)+'% 0 '+(50*r)+'%)';break;
+        case 'flip-x': op=e;tf='perspective(1600px) rotateY('+(75*r)+'deg) scale('+(.92+.08*e)+')';break;
+        case 'cube': op=.2+.8*e;tf='perspective(1800px) translateX('+(48*r)+'%) rotateY('+(55*r)+'deg) scale('+(.9+.1*e)+')';break;
+        default: op=e;break;
+      }}
+    }}else{{op=1;}}
+    nu.style.opacity=op;nu.style.transform=tf;nu.style.clipPath=cp;nu.style.filter=fl;
+    if(k>=1){{if(cur)cur.remove();cur=nu;nu=null;cur.style.opacity=1;cur.style.transform='';cur.style.clipPath='';cur.style.filter=''}}busy=true}}
   const c=clock(nu||cur);if(c)busy=(await c.step(dt))||busy;
   const s=document.getElementById('sub');if((s._t||'')!==sub){{s._t=sub;s.textContent='';if(sub){{const x=document.createElement('span');x.textContent=sub;s.append(x)}}busy=true}}
   return busy}}
