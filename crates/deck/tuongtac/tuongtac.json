@@ -1,0 +1,136 @@
+{
+ "ghi_chu": "Kho công thức slide tương tác. Mỗi mục là một slide 1920×1080 chạy được ngay (khuôn chuẩn, od.js). Chép slide gần nhất với ý muốn rồi chỉ thay nội dung; giữ nguyên cú pháp data-od-*, thẻ khối và khối dữ liệu JSON. Mục can_script=true có code JS tự viết.",
+ "cong_thuc": [
+  {
+   "id": "the-lat",
+   "file": "the-lat.html",
+   "ten": "Thẻ bấm hiện ý nghĩa",
+   "kieu": "zones",
+   "mon": [
+    "mọi môn"
+   ],
+   "dung_khi": "Giới thiệu vài khái niệm/công thức, bấm từng thẻ để hiện giải thích (hỏi lớp trước khi hiện).",
+   "sua": "Số thẻ (lưới .row3), chữ trong .mon, công thức <od-math>, đoạn giải thích #y1..#yN (mỗi thẻ toggle đúng id của nó)."
+  },
+  {
+   "id": "hien-tung-buoc",
+   "file": "hien-tung-buoc.html",
+   "ten": "Lời giải từng bước",
+   "kieu": "zones",
+   "mon": [
+    "toán",
+    "lý",
+    "hoá"
+   ],
+   "dung_khi": "Bài giải, quy trình, chứng minh: hiện lần lượt từng bước bằng nút Bước tiếp / Làm lại.",
+   "sua": "Đề bài, các khối .b (bước thứ n có data-od-if=\"buoc>=n\")."
+  },
+  {
+   "id": "dien-dap-an",
+   "file": "dien-dap-an.html",
+   "ten": "Điền đáp án và kiểm tra",
+   "kieu": "zones",
+   "mon": [
+    "mọi môn"
+   ],
+   "dung_khi": "Câu hỏi có một đáp án ngắn (số, từ): học sinh gõ vào ô rồi bấm Kiểm tra.",
+   "sua": "Câu hỏi, khoá t1/kt1 (mỗi câu một cặp, khai trong data-od-init), đáp án trong data-od-if=\"t1==...\" và lời gợi ý."
+  },
+  {
+   "id": "trac-nghiem",
+   "file": "trac-nghiem.html",
+   "ten": "Trắc nghiệm có chấm điểm",
+   "kieu": "zones",
+   "mon": [
+    "mọi môn"
+   ],
+   "dung_khi": "Kiểm tra nhanh 1–3 câu, 4 lựa chọn, đúng thì cộng điểm, sai cho chọn lại.",
+   "sua": "Mỗi .cau: câu hỏi, 4 nút (nút đúng: set cN dung, add diem 1; nút sai: set cN sai), chữ đáp án đúng; tổng số câu ở .diem và data-od-if=\"diem>=N\"."
+  },
+  {
+   "id": "do-thi-tham-so",
+   "file": "do-thi-tham-so.html",
+   "ten": "Đồ thị hàm số kéo tham số",
+   "kieu": "zones",
+   "mon": [
+    "toán",
+    "lý"
+   ],
+   "dung_khi": "Khảo sát hàm số, ảnh hưởng của tham số, chuyển động (s(t), v(t)), dao động.",
+   "sua": "<od-graph> fn (nhiều hàm cách nhau ;), x, y, params=\"ten:min,max,dau,buoc; ...\", points; công thức và câu hỏi bên trái."
+  },
+  {
+   "id": "hinh-khoi-3d",
+   "file": "hinh-khoi-3d.html",
+   "ten": "Hình khối 3D xoay được",
+   "kieu": "zones",
+   "mon": [
+    "toán",
+    "lý",
+    "hoá",
+    "sinh"
+   ],
+   "dung_khi": "Hình học không gian, so sánh khối, mô hình .glb (phân tử, cơ thể, máy móc).",
+   "sua": "<od-model3d> shape (cube box sphere cone cylinder pyramid prism tetra octa torus) hoặc src=\"../assets/x.glb\", color, wireframe; công thức thể tích ẩn/hiện."
+  },
+  {
+   "id": "khoi-web",
+   "file": "khoi-web.html",
+   "ten": "Tổng hợp: công thức + đồ thị + 3D + điểm",
+   "kieu": "zones",
+   "mon": [
+    "toán",
+    "hoá"
+   ],
+   "dung_khi": "Một slide trình diễn nhiều khối cùng lúc; xem cách gắn điểm (data-od-text) và điều kiện (data-od-if).",
+   "sua": "Như từng khối riêng."
+  },
+  {
+   "id": "game-hung-dap-an",
+   "file": "game-hung-dap-an.html",
+   "ten": "Trò chơi: hứng đáp án đúng (bàn phím)",
+   "kieu": "full",
+   "mon": [
+    "mọi môn"
+   ],
+   "dung_khi": "Ôn tập nhanh nhiều câu hỏi ngắn có một đáp án đúng; điều khiển bằng ← → hoặc chuột.",
+   "sua": "Chỉ khối JSON: tieuDe, thoiGian (giây), cauHoi[{hoi, dung, sai[]}]. Khối <od-game type=\"hung-dap-an\">."
+  },
+  {
+   "id": "game-lat-the-ghep-cap",
+   "file": "game-lat-the-ghep-cap.html",
+   "ten": "Trò chơi: lật thẻ ghép cặp",
+   "kieu": "full",
+   "mon": [
+    "mọi môn",
+    "ngoại ngữ",
+    "hoá"
+   ],
+   "dung_khi": "Ghép cặp: công thức – tên chất, từ – nghĩa, sự kiện – năm, hình – tên. Chơi bằng chuột.",
+   "sua": "Chỉ khối JSON: tieuDe, cap[[mặt A, mặt B]] (tối đa 9 cặp; chuỗi có dấu \\ được vẽ bằng công thức, \\ce{} cho hoá). Khối <od-game type=\"ghep-cap\">."
+  },
+  {
+   "id": "game-ban-bong",
+   "file": "game-ban-bong.html",
+   "ten": "Trò chơi: bắn bong bóng đáp án (chuột)",
+   "kieu": "full",
+   "mon": [
+    "mọi môn"
+   ],
+   "dung_khi": "Phân loại nhanh: chọn những giá trị thoả điều kiện (số chia hết cho 3, từ loại danh từ, chất là axit…). Bấm trúng đúng +1, sai −1.",
+   "sua": "Chỉ khối JSON: tieuDe (nêu điều kiện), thoiGian, dung[], sai[] (chuỗi ngắn hoặc số). Khối <od-game type=\"ban-bong\">."
+  },
+  {
+   "id": "khung-game",
+   "file": "khung-game.html",
+   "ten": "Khung game tự viết (canvas, có code JS)",
+   "kieu": "full",
+   "mon": [
+    "mọi môn"
+   ],
+   "dung_khi": "Làm game mới chưa có trong <od-game>: chép khung này, giữ 6 quy tắc ①–⑥, thay luật chơi và hình vẽ. Cần viết <script>: chỉ khi viết tay hoặc dùng Claude Code; trợ lý trong app dùng <od-game>.",
+   "sua": "Khối JSON, hàm vong (luật chơi), ve (hình vẽ), sự kiện chuột/phím. Không bỏ các quy tắc ①–⑥.",
+   "can_script": true
+  }
+ ]
+}

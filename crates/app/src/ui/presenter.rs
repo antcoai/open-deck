@@ -11,16 +11,21 @@ use iced::{Alignment, Color, Element, Length, Padding};
 use present::{Cmd, Draw, Screen, TimerTone};
 use std::time::Instant;
 
-fn tip<'a>(e: impl Into<Element<'a, Msg>>, t: &'a str) -> Element<'a, Msg> {
-    tooltip(e, container(text(t).size(12).color(P_TXT)).padding([4, 8]).style(panel(P_POP, 6.0, Some(P_LINE2))), tooltip::Position::Top).into()
+/// Tooltip đặt phía dưới để không bị webview slide (Slot::Cur) hay mép trên cửa sổ che khuất.
+fn tip<'a>(e: impl Into<Element<'a, Msg>>, t: &'a str, pad: f32, gap: f32, vpad: u16) -> Element<'a, Msg> {
+    tooltip(e, container(text(t).size(12).color(P_TXT)).padding([vpad, 8]).style(panel(P_POP, 6.0, Some(P_LINE2))), tooltip::Position::Bottom)
+        .padding(pad)
+        .gap(gap)
+        .into()
 }
 
 fn ib<'a>(src: &'static str, t: &'a str, m: Msg) -> Element<'a, Msg> {
-    tip(button(icon(src, 18.0, P_MUT)).padding([6, 7]).style(p_ib).on_press(m), t)
+    // Thanh trên (52px) cách Slot::Cur 18px → chừa khoảng gọn để tooltip không chạm webview bên dưới
+    tip(button(icon(src, 18.0, P_MUT)).padding([6, 7]).style(p_ib).on_press(m), t, 0.0, 2.0, 3)
 }
 
 fn tool<'a>(src: &'static str, t: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
-    tip(button(container(icon(src, 18.0, if on { Color::WHITE } else { rgb(0xcfcfcf) })).center(Length::Fill)).width(38).height(34).padding(0).style(p_tool(on)).on_press(m), t)
+    tip(button(container(icon(src, 18.0, if on { Color::WHITE } else { rgb(0xcfcfcf) })).center(Length::Fill)).width(38).height(34).padding(0).style(p_tool(on)).on_press(m), t, 4.0, 4.0, 4)
 }
 
 fn tb<'a>(src: &'static str, label: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
@@ -48,10 +53,14 @@ fn bar(a: &App) -> Element<'_, Msg> {
         text(now_hm()).size(15).color(P_MUT),
         Space::new().width(6),
         tb(ic::BENGAGE, "Tương tác", a.ppop == Some(PPop::Engage), Msg::PPop(Some(PPop::Engage))),
-        tb(ic::BREMOTE, "Điện thoại / QR", a.ppop == Some(PPop::Remote), Msg::PPop(Some(PPop::Remote))),
-        button(row![icon(ic::BDISPLAY, 16.0, P_TXT), text("Màn hình").size(14), text("⌄").size(13).color(P_MUT)].spacing(8).align_y(Alignment::Center)).padding([7, 12])
+        button(text(a.i18n.active_lang.as_deref().map(|c| c.to_ascii_uppercase()).unwrap_or_else(|| "Ngôn ngữ".into())).size(13).color(P_TXT).wrapping(iced::widget::text::Wrapping::None))
+            .padding([7, 10])
+            .style(move |t, s| { let mut st = p_tb(t, s); if a.ppop == Some(PPop::I18n) || a.i18n.active_lang.is_some() { st.border.color = BLUE } st })
+            .on_press(Msg::PPop(Some(PPop::I18n))),
+        tb(ic::BREMOTE, "QR", a.ppop == Some(PPop::Remote), Msg::PPop(Some(PPop::Remote))),
+        button(row![icon(ic::BDISPLAY, 15.0, P_TXT), text("Màn").size(13).wrapping(iced::widget::text::Wrapping::None), text("⌄").size(12).color(P_MUT)].spacing(5).align_y(Alignment::Center)).padding([7, 10])
             .style(p_tb).on_press(Msg::PPop(Some(PPop::Display))),
-        button(text("Kết thúc trình chiếu").size(14).font(SEMI)).padding([8, 14]).style(p_end).on_press(Msg::Show(Cmd::End)),
+        button(text("Kết thúc").size(13.5).font(SEMI).wrapping(iced::widget::text::Wrapping::None)).padding([7, 12]).style(p_end).on_press(Msg::Show(Cmd::End)),
     ].spacing(8).align_y(Alignment::Center);
     column![
         super::shell::drag_bar(container(row![
@@ -72,7 +81,7 @@ fn dots(s: &present::Show) -> Element<'_, Msg> {
     for (hex, c, name) in [("#ff3b30", rgb(0xff3b30), "Đỏ"), ("#ffcc00", rgb(0xffcc00), "Vàng"), ("#34c759", rgb(0x34c759), "Xanh lá")] {
         let on = s.draw_color == hex;
         r = r.push(tip(button(Space::new().width(16).height(16)).padding(0).on_press(Msg::DrawColor(hex.into()))
-            .style(move |_, _| button::Style { background: Some(c.into()), border: iced::Border { color: if on { Color::WHITE } else { Color::TRANSPARENT }, width: 2.0, radius: 9.0.into() }, ..Default::default() }), name));
+            .style(move |_, _| button::Style { background: Some(c.into()), border: iced::Border { color: if on { Color::WHITE } else { Color::TRANSPARENT }, width: 2.0, radius: 9.0.into() }, ..Default::default() }), name, 4.0, 4.0, 4));
     }
     r.into()
 }
@@ -87,6 +96,7 @@ fn tools(a: &App) -> Element<'_, Msg> {
         tool(ic::BREPLAY, "Chạy lại hiệu ứng (R)", false, Msg::Show(Cmd::Replay)),
         tool(ic::BSWAP, "Đổi màn hình (Tab)", false, Msg::Show(Cmd::Swap)),
         sep(),
+        tool(ic::BINTERACT, "Tương tác slide / video (I)", s.interact, Msg::Show(Cmd::Interact)),
         tool(ic::BLASER, "Bút laser (L)", s.draw == Some(Draw::Laser), Msg::Show(Cmd::Laser)),
         tool(ic::BPEN, "Bút vẽ (D)", s.draw == Some(Draw::Pen), Msg::Show(Cmd::Pen)),
         dots(s),
@@ -248,6 +258,32 @@ fn popup(a: &App) -> Option<Element<'_, Msg>> {
         }
         PPop::Engage => pop_scroll(a, 420.0, super::engage::engage_pop(a), 386.0),
         PPop::Remote => pop_scroll(a, 290.0, super::engage::remote_pop(a), 346.0),
+        PPop::I18n => {
+            let mut c = column![pop_head("NGÔN NGỮ MÀN CHIẾU")];
+            c = c.push(item("Gốc (mặc định)".into(), a.i18n.active_lang.is_none(), Msg::I18n(crate::i18nctl::I18nMsg::SelectLang(None))));
+            for l in &a.i18n.langs {
+                let on = a.i18n.active_lang.as_deref() == Some(l.lang.as_str());
+                c = c.push(item(format!("{} ({})", l.label, l.lang.to_ascii_uppercase()), on, Msg::I18n(crate::i18nctl::I18nMsg::SelectLang(Some(l.lang.clone())))));
+            }
+            c = c.push(container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE2)));
+            c = c.push(pop_head("ĐA NGÔN NGỮ KHÁN GIẢ (QR)"));
+            c = c.push(item(
+                if a.i18n.audience_open { "Đang cho khán giả tự chọn".into() } else { "Đang tắt trên điện thoại".into() },
+                a.i18n.audience_open,
+                Msg::I18n(crate::i18nctl::I18nMsg::ToggleAudienceOpen),
+            ));
+            for l in &a.i18n.langs {
+                let on = a.i18n.audience_allowed.contains(&l.lang);
+                c = c.push(item(format!("Mở QR: {} ({})", l.label, l.lang.to_ascii_uppercase()), on, Msg::I18n(crate::i18nctl::I18nMsg::ToggleAudienceLang(l.lang.clone()))));
+            }
+            c = c.push(container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE2)));
+            c = c.push(row![
+                button(text("Quản lý / Dịch…").size(12.5).color(P_TXT)).padding([6, 10]).style(p_tb).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
+                Space::new().width(Length::Fill),
+                button(text("Xong").size(12.5).font(SEMI).color(Color::WHITE)).padding([6, 14]).style(p_pri).on_press(Msg::PPop(None)),
+            ].align_y(Alignment::Center));
+            pop_box(240.0, c, 320.0)
+        }
     })
 }
 

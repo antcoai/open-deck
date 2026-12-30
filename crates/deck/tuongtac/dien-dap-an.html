@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Điền đáp án</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .bai{position:absolute;left:140px;right:140px;top:300px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:40px}
+  .cau{display:flex;flex-direction:column;gap:22px;padding:34px}
+  .cau .hoi{font-size:30px;font-weight:600;color:var(--navy);line-height:1.4}
+  .dong{display:flex;gap:16px;align-items:center}
+  .dong input{width:220px;font-size:34px;font-weight:600;font-family:inherit;padding:10px 18px;border:2px solid var(--line);border-radius:14px}
+  .dong .pill{font-size:22px;padding:12px 26px;cursor:pointer}
+  .kq{font-size:28px;font-weight:600}.ok{color:#0a7d4f}.no{color:#c0392b}
+</style>
+</head>
+<!-- Mỗi câu: ô nhập gắn khoá (data-od-bind="t1"), nút Kiểm tra bật khoá kt1, đáp án đúng nằm trong data-od-if="t1==..." -->
+<body data-od-init='{"t1":"","kt1":false,"t2":"","kt2":false}'>
+<div id="fit"><section class="stage">
+  <div class="kicker">Luyện tập</div>
+  <div class="head"><div class="h2">Điền <em>đáp án</em> rồi bấm kiểm tra</div></div>
+  <div class="bai">
+    <div class="card cau">
+      <div class="hoi">Hình chóp có diện tích đáy <od-math inline>S = 9</od-math> và chiều cao <od-math inline>h = 4</od-math>. Thể tích bằng bao nhiêu?</div>
+      <div class="dong">
+        <input type="text" inputmode="decimal" data-od-bind="t1" data-od-on="change: set kt1 false" placeholder="V = ?">
+        <button class="pill" data-od-on="click: set kt1 true">Kiểm tra</button>
+      </div>
+      <div data-od-if="kt1">
+        <div class="kq ok" data-od-if="t1==12">✔ Đúng: V = ⅓ · 9 · 4 = 12</div>
+        <div class="kq no" data-od-if="t1!=12">✘ Chưa đúng. Gợi ý: V = ⅓ S h</div>
+      </div>
+    </div>
+    <div class="card cau">
+      <div class="hoi">Cân bằng: <od-math inline>\ce{2H2 + O2 -> ?H2O}</od-math>. Hệ số của nước là?</div>
+      <div class="dong">
+        <input type="text" inputmode="numeric" data-od-bind="t2" data-od-on="change: set kt2 false" placeholder="?">
+        <button class="pill" data-od-on="click: set kt2 true">Kiểm tra</button>
+      </div>
+      <div data-od-if="kt2">
+        <div class="kq ok" data-od-if="t2==2">✔ Đúng: 4 nguyên tử H, 2 nguyên tử O mỗi vế</div>
+        <div class="kq no" data-od-if="t2!=2">✘ Chưa đúng. Đếm số nguyên tử H ở hai vế</div>
+      </div>
+    </div>
+  </div>
+</section></div>
+</body>
+</html>

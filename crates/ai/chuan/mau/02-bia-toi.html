@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bìa nền tối</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .cv{position:absolute;left:140px;top:0;bottom:0;width:920px;display:flex;flex-direction:column;justify-content:center}
+  .cv .up{color:var(--mint-2)}
+  .cv .h1{font-size:100px;line-height:1.04;margin-top:30px;letter-spacing:-.04em}
+  .cv .lead{margin-top:32px;font-size:28px}
+  .who{margin-top:76px;display:flex;align-items:center;gap:18px}
+  .who .av{width:62px;height:62px;border-radius:50%;background:var(--mint);color:var(--navy);display:grid;place-items:center;font-weight:800;font-size:22px}
+  .who b{display:block;font-size:22px;color:#fff}
+  .who span{font-size:17px;color:rgba(255,255,255,.6)}
+  .orb{position:absolute;right:-170px;top:90px;width:900px;height:900px;border-radius:50%;background:radial-gradient(circle at 32% 30%,#9be6cf 0%,#2fbf9b 30%,#0f5049 66%,#0a2629 100%)}
+  .ring{position:absolute;right:-290px;top:-30px;width:1140px;height:1140px;border-radius:50%;border:1.5px solid rgba(127,220,193,.22)}
+  .dots{position:absolute;right:110px;bottom:84px;width:240px;height:144px;background-image:radial-gradient(rgba(255,255,255,.4) 2px,transparent 2.6px);background-size:24px 24px}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage dark" data-nofoot>
+  <div class="ring spin-slow"></div>
+  <div class="orb" data-a="zoom" style="--d:1"></div>
+  <div class="dots" data-a="fade" style="--d:6"></div>
+  <div class="cv">
+    <div class="up" data-a="up">Báo cáo định kỳ</div>
+    <h1 class="h1" data-a="mask" style="--d:1">Kết quả kinh doanh<br><em>Quý 4/2026</em></h1>
+    <p class="lead" data-a="up" style="--d:3">Doanh thu, lợi nhuận và ưu tiên cho quý tới.</p>
+    <div class="who" data-a="up" style="--d:5">
+      <div class="av">NL</div>
+      <div><b>Nguyễn Lan</b><span>Giám đốc tài chính</span></div>
+    </div>
+  </div>
+</section></div>
+</body>
+</html>

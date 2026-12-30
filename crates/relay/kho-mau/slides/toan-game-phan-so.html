@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trò chơi: Hứng phân số đúng</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<!-- Nội dung trò chơi: chỉ sửa khối JSON này (viết phân số dạng a/b). Không cần viết code. -->
+<script type="application/json" data-od-data id="du-lieu">
+{
+  "tieuDe": "Hứng phân số đúng",
+  "thoiGian": 60,
+  "cauHoi": [
+    { "hoi": "1/2 + 1/4 = ?", "dung": "3/4", "sai": ["2/6", "1/6", "2/4"] },
+    { "hoi": "Rút gọn 6/8", "dung": "3/4", "sai": ["2/3", "6/4", "1/2"] },
+    { "hoi": "2/3 × 3/5 = ?", "dung": "2/5", "sai": ["5/8", "6/8", "3/5"] },
+    { "hoi": "Phân số nào lớn nhất?", "dung": "5/6", "sai": ["3/4", "2/3", "1/2"] },
+    { "hoi": "3/4 − 1/2 = ?", "dung": "1/4", "sai": ["2/2", "1/2", "2/4"] }
+  ]
+}
+</script>
+</head>
+<body>
+<div id="fit"><section class="stage" data-nofoot>
+  <od-game type="hung-dap-an" data="#du-lieu" style="background:linear-gradient(#e9f2ff,#fdf6e9)"></od-game>
+</section></div>
+</body>
+</html>

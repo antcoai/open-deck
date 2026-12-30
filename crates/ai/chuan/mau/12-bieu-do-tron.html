@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Biểu đồ tròn</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .dn{position:absolute;left:190px;top:320px;width:560px;height:560px}
+  .dn svg{width:560px;height:560px;transform:rotate(-90deg)}
+  .dn .c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .dn .c b{font-size:64px;font-weight:700;letter-spacing:-.03em;color:var(--navy);line-height:1}
+  .dn .c span{margin-top:10px;font-size:19px;color:var(--muted)}
+  .lg{position:absolute;left:920px;right:140px;top:350px}
+  .lg .it{display:grid;grid-template-columns:22px 1fr auto;gap:22px;align-items:center;padding:24px 0;border-bottom:1px solid var(--line)}
+  .lg .it:first-child{border-top:1px solid var(--line)}
+  .lg i{width:20px;height:20px;border-radius:6px}
+  .lg .t{font-size:25px;font-weight:700;color:var(--navy)}
+  .lg .d{font-size:18px;color:var(--muted);margin-top:4px}
+  .lg .p{font-size:46px;font-weight:700;color:var(--navy);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Cơ cấu doanh thu</div>
+  <div class="head"><h2 class="h2" data-a="up">Kênh online chiếm <em>gần một nửa</em></h2></div>
+  <div class="dn" data-a="zoom" style="--d:2">
+    <svg viewBox="0 0 400 400"><circle r="150" cx="200" cy="200" fill="none" stroke="#2fbf9b" stroke-width="58" stroke-dasharray="391.8 942.5" stroke-dashoffset="0.0"/><circle r="150" cx="200" cy="200" fill="none" stroke="#18705f" stroke-width="58" stroke-dasharray="259.9 942.5" stroke-dashoffset="-395.8"/><circle r="150" cx="200" cy="200" fill="none" stroke="#d9a335" stroke-width="58" stroke-dasharray="165.6 942.5" stroke-dashoffset="-659.7"/><circle r="150" cx="200" cy="200" fill="none" stroke="#3b7dd8" stroke-width="58" stroke-dasharray="109.1 942.5" stroke-dashoffset="-829.4"/></svg>
+    <div class="c"><b>27,7 tỷ</b><span>doanh thu 2026</span></div>
+  </div>
+  <div class="lg">
+    <div class="it" data-a="left" style="--d:3"><i style="background:#2fbf9b"></i><div><div class="t">Bán online</div><div class="d">Website và ứng dụng</div></div><div class="p">42%</div></div>
+    <div class="it" data-a="left" style="--d:4"><i style="background:#18705f"></i><div><div class="t">Đại lý</div><div class="d">86 đại lý ở 12 tỉnh</div></div><div class="p">28%</div></div>
+    <div class="it" data-a="left" style="--d:5"><i style="background:#d9a335"></i><div><div class="t">Bán trực tiếp</div><div class="d">Khách doanh nghiệp</div></div><div class="p">18%</div></div>
+    <div class="it" data-a="left" style="--d:6"><i style="background:#3b7dd8"></i><div><div class="t">Khác</div><div class="d">Đào tạo, tư vấn</div></div><div class="p">12%</div></div>
+  </div>
+</section></div>
+</body>
+</html>

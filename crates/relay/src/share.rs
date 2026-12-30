@@ -37,6 +37,8 @@ pub struct Stats {
     pub visitors: HashSet<String>,
     /// tổng mili giây xem từng slide (chỉ số 0)
     pub slide_ms: Vec<u64>,
+    /// trang web: tổng mili giây xem theo mã mục
+    pub section_ms: std::collections::BTreeMap<String, u64>,
     pub last_ms: Option<i64>,
 }
 
@@ -68,6 +70,21 @@ pub struct Share {
     pub bytes: u64,
     #[serde(default)]
     pub stats: Stats,
+    /// "deck" (bộ slide) hoặc "web" (trang web)
+    #[serde(default = "deck_kind")]
+    pub kind: String,
+}
+
+fn deck_kind() -> String { "deck".into() }
+
+/// `?kind=` hợp lệ.
+fn kind_of(q: &HashMap<String, String>) -> Option<String> {
+    q.get("kind").map(String::as_str).filter(|k| matches!(*k, "deck" | "web")).map(str::to_string)
+}
+
+/// Mã mục gửi từ trang xem: chữ thường, số, gạch ngang, tối đa 64 ký tự.
+fn valid_sec(s: &str) -> bool {
+    !s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
 impl Share {
@@ -149,7 +166,8 @@ impl Relay {
             "download": s.download, "hasPassword": s.pass.is_some(), "version": s.version, "bytes": s.bytes,
             "url": url, "qrUrl": format!("{b}/api/shares/{}/qr.svg", s.id),
             "embed": format!(r#"<iframe src="{url}" width="960" height="540" style="border:0" allow="fullscreen" allowfullscreen></iframe>"#),
-            "stats": { "opens": s.stats.opens, "visitors": s.stats.visitors.len(), "slideMs": s.stats.slide_ms, "lastMs": s.stats.last_ms },
+            "stats": { "opens": s.stats.opens, "visitors": s.stats.visitors.len(), "slideMs": s.stats.slide_ms, "sectionMs": s.stats.section_ms, "lastMs": s.stats.last_ms },
+            "kind": s.kind,
             "key": if with_key { Some(s.key.clone()) } else { None },
         })
     }
@@ -210,7 +228,7 @@ pub async fn create(State(r): State<Arc<Relay>>, h: HeaderMap, Query(q): Query<H
     let mut s = {
         let map = r.shares.map.lock().unwrap();
         Share { id: new_share_id(&map), title: "Bộ slide".into(), key: hex(16), owner: who, enabled: true, created_ms: now, updated_ms: now,
-            expires_ms: None, download: false, pass: None, pass_token: String::new(), version: 1, bytes: body.len() as u64, stats: Stats::default() }
+            expires_ms: None, download: false, pass: None, pass_token: String::new(), version: 1, bytes: body.len() as u64, stats: Stats::default(), kind: kind_of(&q).unwrap_or_else(deck_kind) }
     };
     let v: Value = q.iter().map(|(k, v)| {
         let val = match k.as_str() { "download" | "enabled" => json!(v == "1" || v == "true"), "ttlHours" => v.parse::<f64>().map(|x| json!(x)).unwrap_or(Value::Null), _ => json!(v) };
@@ -228,7 +246,8 @@ pub async fn get_one(State(r): State<Arc<Relay>>, h: HeaderMap, Path(id): Path<S
 }
 
 /// `PUT /api/shares/<mã>`: thay nội dung, giữ link (và thống kê).
-pub async fn replace(State(r): State<Arc<Relay>>, h: HeaderMap, Path(id): Path<String>, body: Bytes) -> Response {
+/// `?kind=` đổi kiểu bản đăng (bộ slide ↔ trang web).
+pub async fn replace(State(r): State<Arc<Relay>>, h: HeaderMap, Path(id): Path<String>, Query(q): Query<HashMap<String, String>>, body: Bytes) -> Response {
     if let Err(e) = r.share_auth(&h, &id) { return e }
     if !valid_deck(&body) { return err(StatusCode::BAD_REQUEST, "Nội dung không phải trang HTML của OpenDeck.") }
     if let Err(e) = write_deck(&r, &id, &body) { return err(StatusCode::INTERNAL_SERVER_ERROR, &format!("Không lưu được: {e}")) }
@@ -237,6 +256,7 @@ pub async fn replace(State(r): State<Arc<Relay>>, h: HeaderMap, Path(id): Path<S
         let Some(s) = map.get_mut(&id) else { return err(StatusCode::NOT_FOUND, "Không có bản chia sẻ này.") };
         s.version += 1;
         s.updated_ms = now_ms();
+        if let Some(k) = kind_of(&q) { s.kind = k }
         s.bytes = body.len() as u64;
         s.clone()
     };
@@ -352,20 +372,22 @@ pub async fn view(State(r): State<Arc<Relay>>, h: HeaderMap, Path(id): Path<Stri
         let name: String = s.title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
         res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
         let enc: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
-        if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"slides.html\"; filename*=UTF-8''{enc}.html")) { res.headers_mut().insert(header::CONTENT_DISPOSITION, v); }
+        if let Ok(v) = HeaderValue::from_str(&format!("attachment; filename=\"{}.html\"; filename*=UTF-8''{enc}.html", if s.kind == "web" { "trang-web" } else { "slides" })) { res.headers_mut().insert(header::CONTENT_DISPOSITION, v); }
         return res;
     }
     let mut page_html = String::from_utf8_lossy(&html).into_owned();
     let base = r.base(&h);
-    let meta = format!(r#"<meta property="og:type" content="website"><meta property="og:title" content="{t}"><meta property="og:url" content="{base}/s/{id}"><meta property="og:description" content="Bộ slide chia sẻ qua OpenDeck"><meta name="twitter:card" content="summary"><meta name="robots" content="noindex">"#, t = esc(&s.title));
+    let meta = format!(r#"<meta property="og:type" content="website"><meta property="og:title" content="{t}"><meta property="og:url" content="{base}/s/{id}"><meta property="og:description" content="{desc}"><meta name="twitter:card" content="summary"><meta name="robots" content="noindex">"#, t = esc(&s.title), desc = if s.kind == "web" { "Trang web chia sẻ qua OpenDeck" } else { "Bộ slide chia sẻ qua OpenDeck" });
     if let Some(i) = page_html.find("<head>").map(|i| i + 6) { page_html.insert_str(i, &meta) }
-    let tail = format!(r#"<script>(()=>{{const id={id:?},dl={dl};let v=localStorage.getItem('od_v');if(!v){{v=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('od_v',v)}}
+    let tail = if s.kind == "web" { web_tail(&id, s.download) } else {
+        format!(r#"<script>(()=>{{const id={id:?},dl={dl};let v=localStorage.getItem('od_v');if(!v){{v=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('od_v',v)}}
 const cur=()=>(parseInt(location.hash.slice(1),10)||1)-1;let s=cur(),t=Date.now();
 const send=(o)=>{{const b=JSON.stringify(Object.assign({{v}},o));if(navigator.sendBeacon)navigator.sendBeacon('/s/'+id+'/beacon',new Blob([b],{{type:'application/json'}}));else fetch('/s/'+id+'/beacon',{{method:'POST',body:b,keepalive:true}})}};
 const flush=()=>{{const n=Date.now();if(!document.hidden)send({{s,ms:n-t}});t=n}};send({{open:1}});
 addEventListener('hashchange',()=>{{flush();s=cur()}});setInterval(flush,15000);document.addEventListener('visibilitychange',()=>{{if(document.hidden){{const n=Date.now();send({{s,ms:n-t}});t=n}}else t=Date.now()}});
 if(dl){{const a=document.createElement('a');a.href='/s/'+id+'?download';a.textContent='⬇';a.title='Tải bộ slide';a.setAttribute('aria-label','Tải bộ slide');a.style.cssText='display:inline-grid;place-items:center;width:34px;height:34px;color:#fff;text-decoration:none;font-size:16px;border-radius:9px';const n=document.querySelector('nav');if(n)n.append(a)}}}})()</script>"#,
-        dl = s.download);
+        dl = s.download)
+    };
     match page_html.rfind("</body>") { Some(i) => page_html.insert_str(i, &tail), None => page_html.push_str(&tail) }
     let mut res = (StatusCode::OK, page_html).into_response();
     res.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
@@ -387,6 +409,10 @@ pub async fn beacon(State(r): State<Arc<Relay>>, h: HeaderMap, Path(id): Path<St
         if v.get("open").is_some() {
             st.opens += 1;
             if st.visitors.len() < MAX_VISITORS { st.visitors.insert(visitor); }
+        } else if let (Some(sec), Some(ms)) = (v.get("sec").and_then(Value::as_str), v.get("ms").and_then(Value::as_u64)) {
+            if valid_sec(sec) && (st.section_ms.contains_key(sec) || st.section_ms.len() < 500) {
+                *st.section_ms.entry(sec.to_string()).or_default() += ms.min(60_000);
+            }
         } else if let (Some(i), Some(ms)) = (v.get("s").and_then(Value::as_u64), v.get("ms").and_then(Value::as_u64)) {
             let i = i as usize;
             if i < 500 {
@@ -397,4 +423,17 @@ pub async fn beacon(State(r): State<Arc<Relay>>, h: HeaderMap, Path(id): Path<St
     }
     r.save_shares_soon();
     StatusCode::NO_CONTENT.into_response()
+}
+
+/// Đoạn đếm cho trang web: mục chiếm nhiều màn hình nhất (IntersectionObserver trên `iframe[data-sec]`) được tính giờ.
+fn web_tail(id: &str, dl: bool) -> String {
+    format!(r#"<script>(()=>{{const id={id:?},dl={dl};let v=localStorage.getItem('od_v');if(!v){{v=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('od_v',v)}}
+const send=(o)=>{{const b=JSON.stringify(Object.assign({{v}},o));if(navigator.sendBeacon)navigator.sendBeacon('/s/'+id+'/beacon',new Blob([b],{{type:'application/json'}}));else fetch('/s/'+id+'/beacon',{{method:'POST',body:b,keepalive:true}})}};
+send({{open:1}});const vis=new Map();let sec=null,t=Date.now();
+const flush=()=>{{const n=Date.now();if(sec&&!document.hidden)send({{sec,ms:n-t}});t=n}};
+const pick=()=>{{let best=null,bv=0;for(const [k,r] of vis)if(r>bv){{bv=r;best=k}}if(best!==sec){{flush();sec=best}}}};
+const io=new IntersectionObserver(l=>{{for(const e of l)vis.set(e.target.dataset.sec,e.isIntersecting?e.intersectionRect.height:0);pick()}},{{threshold:[0,.1,.25,.5,.75,1]}});
+const watch=()=>document.querySelectorAll('iframe[data-sec]').forEach(f=>{{if(!f._od){{f._od=1;io.observe(f)}}}});watch();setTimeout(watch,1500);
+setInterval(flush,15000);document.addEventListener('visibilitychange',()=>{{if(document.hidden){{const n=Date.now();if(sec)send({{sec,ms:n-t}});t=n}}else t=Date.now()}});
+if(dl){{const a=document.createElement('a');a.href='/s/'+id+'?download';a.textContent='⬇';a.title='Tải trang web';a.setAttribute('aria-label','Tải trang web');a.style.cssText='position:fixed;right:14px;bottom:14px;z-index:99;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:rgba(20,20,22,.72);color:#fff;text-decoration:none;font:16px system-ui;opacity:.55';document.body.append(a)}}}})()</script>"#)
 }

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Một con số lớn</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .hero{position:absolute;left:140px;top:330px}
+  .hero .v{font-size:290px;font-weight:800;letter-spacing:-.06em;line-height:.9;color:var(--navy)}
+  .hero .v small{font-size:130px;color:var(--teal-2);font-weight:700;margin-left:6px}
+  .hero .lbl{font-size:28px;margin-top:30px;max-width:620px;line-height:1.45}
+  .ch{position:absolute;right:140px;top:320px;width:820px;height:360px}
+  .ch .gr line{stroke:var(--line);stroke-width:1}
+  .ch .ln{fill:none;stroke:var(--teal-2);stroke-width:5;stroke-linecap:round;stroke-linejoin:round}
+  .ch .dt{fill:#fff;stroke:var(--teal-2);stroke-width:5}
+  .ch .tg{position:absolute;right:-18px;top:-6px;transform:translate(0,-100%)}
+  .mini{position:absolute;right:140px;top:740px;width:820px;display:grid;grid-template-columns:1fr 1fr 1fr;gap:40px;padding-top:34px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Kết quả năm 2026</div>
+  <div class="head"><h2 class="h2" data-a="up">Tăng trưởng <em>vượt kế hoạch</em></h2></div>
+  <div class="hero">
+    <div class="v" data-a="stamp" style="--d:2">3,2<small>×</small></div>
+    <p class="lbl" data-a="up" style="--d:3">doanh thu so với năm 2025, vượt mục tiêu 2,5 lần đặt ra từ đầu năm.</p>
+  </div>
+  <div class="ch" data-a="fade" style="--d:2">
+    <svg viewBox="0 0 820 360" width="820" height="360" style="overflow:visible">
+      <defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#2fbf9b" stop-opacity=".32"/><stop offset="1" stop-color="#2fbf9b" stop-opacity="0"/></linearGradient></defs>
+      <g class="gr"><line x1="0" x2="820" y1="40" y2="40"/><line x1="0" x2="820" y1="140" y2="140"/><line x1="0" x2="820" y1="240" y2="240"/><line x1="0" x2="820" y1="340" y2="340"/></g>
+      <path d="M12 300 L84 292 L157 284 L229 271 L301 262 L374 243 L446 226 L519 204 L591 176 L663 146 L736 104 L808 58 L808 340 L12 340 Z" fill="url(#ga)"/>
+      <path class="ln draw" style="--len:1100;--d:3" d="M12 300 L84 292 L157 284 L229 271 L301 262 L374 243 L446 226 L519 204 L591 176 L663 146 L736 104 L808 58"/>
+      <circle class="dt" cx="808" cy="58" r="11"/>
+    </svg>
+    <span class="pill navy tg" data-a="pop" style="--d:12">Tháng 12: 9,0 tỷ</span>
+  </div>
+  <div class="mini">
+    <div class="stat" data-a="up" style="--d:5"><div class="v"><span data-count="48">48</span><small>tỷ</small></div><div class="k">doanh thu cả năm</div></div>
+    <div class="stat" data-a="up" style="--d:6"><div class="v">+18<small>%</small></div><div class="k">biên lợi nhuận gộp</div></div>
+    <div class="stat" data-a="up" style="--d:7"><div class="v"><span data-count="12">12</span><small>tỉnh</small></div><div class="k">có đại lý mới</div></div>
+  </div>
+</section></div>
+</body>
+</html>

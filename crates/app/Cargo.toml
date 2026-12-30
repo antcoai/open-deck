@@ -13,6 +13,7 @@ iced = { version = "0.14", features = ["tokio", "image", "svg"] }
 open = "5"
 capture = { path = "../capture" }
 export = { path = "../export" }
+video = { path = "../video" }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 remote = { path = "../remote" }
 edit = { path = "../edit" }
@@ -29,12 +30,15 @@ rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "t
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "*"
 
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi"] }
+
 [package.metadata.deb]
 name = "opendeck"
 maintainer = "OpenDeck"
 section = "graphics"
 extended-description = "Mở bộ slide HTML (thư mục hoặc .zip), xem ghi chú và trình chiếu hai màn hình."
-depends = "libwebkit2gtk-4.1-0, libgtk-3-0"
+depends = "libwebkit2gtk-4.1-0, libgtk-3-0, libxkbcommon-x11-0"
 assets = [
   ["target/release/opendeck", "usr/bin/", "755"],
   ["assets/opendeck.desktop", "usr/share/applications/", "644"],

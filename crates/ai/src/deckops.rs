@@ -34,6 +34,8 @@ pub struct DeckView {
     pub zip: Option<PathBuf>,
     pub title: String,
     pub size: (u32, u32),
+    /// mã khổ ghi trong gói (deck.json "format" / DECK.format)
+    pub format: Option<String>,
     pub slides: Vec<SlideView>,
     pub source: DeckSource,
 }
@@ -207,14 +209,14 @@ pub fn load_view(dir_in: &Path) -> Result<DeckView, String> {
     }
     let dir = find_root(dir_in).ok_or("Không tìm thấy deck.json trong gói. Thư mục gói cần có deck.json ở gốc (xem hướng dẫn).")?;
     let is_json = dir.join("deck.json").exists();
-    let (title, size, raw): (Option<String>, Option<Value>, Vec<Value>) = if is_json {
+    let (title, size, format, raw): (Option<String>, Option<Value>, Option<Value>, Vec<Value>) = if is_json {
         let j: Value = std::fs::read_to_string(dir.join("deck.json"))
             .map_err(|e| e.to_string())
             .and_then(|s| serde_json::from_str(&s).map_err(|e| e.to_string()))
             .map_err(|e| format!("deck.json không đọc được: {e}"))?;
         let slides = j.get("slides").and_then(Value::as_array).filter(|a| !a.is_empty()).ok_or("deck.json phải có mảng \"slides\" không rỗng.")?;
         let slides = slides.iter().map(|s| if let Value::String(f) = s { serde_json::json!({ "file": f }) } else { s.clone() }).collect();
-        (j.get("title").and_then(Value::as_str).map(str::to_string), j.get("size").cloned(), slides)
+        (j.get("title").and_then(Value::as_str).map(str::to_string), j.get("size").cloned(), j.get("format").cloned(), slides)
     } else {
         let code = std::fs::read_to_string(dir.join("assets/config.js")).map_err(|e| e.to_string())?;
         let cfg = read_window_vars(&code).map_err(|e| format!("assets/config.js lỗi: {e}"))?;
@@ -228,7 +230,8 @@ pub fn load_view(dir_in: &Path) -> Result<DeckView, String> {
                 Value::Object(o)
             })
             .collect();
-        (cfg.get("DECK").and_then(|d| d.get("title")).and_then(Value::as_str).map(str::to_string), None, slides)
+        let d = cfg.get("DECK");
+        (d.and_then(|d| d.get("title")).and_then(Value::as_str).map(str::to_string), d.and_then(|d| d.get("size")).cloned(), d.and_then(|d| d.get("format")).cloned(), slides)
     };
     let size = size
         .and_then(|v| v.as_array().cloned())
@@ -251,7 +254,8 @@ pub fn load_view(dir_in: &Path) -> Result<DeckView, String> {
         slides.push(SlideView { file: rel, title: title.trim().to_string(), notes, transition, transition_duration: td });
     }
     let title = title.filter(|t| !t.is_empty()).unwrap_or_else(|| dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-    Ok(DeckView { title: title.trim().to_string(), size, slides, source: if is_json { DeckSource::DeckJson } else { DeckSource::ConfigJs }, zip: None, root: dir })
+    let format = format.and_then(|v| v.as_str().map(str::to_string));
+    Ok(DeckView { title: title.trim().to_string(), size, format, slides, source: if is_json { DeckSource::DeckJson } else { DeckSource::ConfigJs }, zip: None, root: dir })
 }
 
 // ───── bản mặc định: đọc/ghi file ─────
@@ -379,6 +383,10 @@ impl DeckOps for FileDeck {
         touch(abs);
         self.backup(abs);
         std::fs::write(abs, text).map_err(|e| e.to_string())?;
+        // slide tương tác nhúng od.js → bộ phải có bản od.js mới
+        if abs.extension().is_some_and(|e| e == "html") {
+            deck::od::ensure_for(&self.need()?.root, text).map_err(|e| e.to_string())?;
+        }
         // slide dùng hiệu ứng của gói thêm mà deck.css chưa có gói → nối gói vào
         if abs.extension().is_some_and(|e| e == "html") && deck::fx::uses(text) {
             let css = self.need()?.root.join("assets/deck.css");

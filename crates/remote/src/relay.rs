@@ -119,6 +119,8 @@ pub struct ShareStats {
     pub visitors: u64,
     /// tổng mili giây xem từng slide
     pub slide_ms: Vec<u64>,
+    /// trang web: tổng mili giây xem theo mã mục
+    pub section_ms: std::collections::BTreeMap<String, u64>,
     pub last_ms: Option<i64>,
 }
 
@@ -143,6 +145,8 @@ pub struct ShareInfo {
     pub stats: ShareStats,
     /// khoá sửa (để cập nhật nội dung, đổi quyền, xoá)
     pub key: Option<String>,
+    /// "deck" (bộ slide) hoặc "web" (trang web)
+    pub kind: String,
 }
 
 async fn share_or_err(r: reqwest::Result<reqwest::Response>) -> Result<ShareInfo, String> {
@@ -159,10 +163,11 @@ fn upload_client() -> reqwest::Client {
     reqwest::Client::builder().timeout(Duration::from_secs(300)).build().unwrap_or_default()
 }
 
-/// Đăng bộ slide (file HTML một trang) lên máy chủ; `token` = token quản trị hoặc khoá phòng.
-pub async fn publish_share(server: &str, token: &str, title: &str, html: Vec<u8>, settings: &serde_json::Value) -> Result<ShareInfo, String> {
+/// Đăng bộ slide hoặc trang web (file HTML một trang) lên máy chủ; `token` = token quản trị hoặc khoá phòng;
+/// `kind` = "deck" | "web".
+pub async fn publish_share(server: &str, token: &str, title: &str, html: Vec<u8>, kind: &str, settings: &serde_json::Value) -> Result<ShareInfo, String> {
     let s = share_or_err(upload_client().post(format!("{}/api/shares", norm_base(server))).bearer_auth(token.trim())
-        .query(&[("title", title)]).header("content-type", "text/html; charset=utf-8").body(html).send().await).await?;
+        .query(&[("title", title), ("kind", kind)]).header("content-type", "text/html; charset=utf-8").body(html).send().await).await?;
     if settings.as_object().is_some_and(|o| !o.is_empty()) {
         let key = s.key.clone().unwrap_or_default();
         return patch_share(server, &s.id, &key, settings).await.map(|mut n| { n.key = n.key.or(s.key); n });
@@ -171,8 +176,8 @@ pub async fn publish_share(server: &str, token: &str, title: &str, html: Vec<u8>
 }
 
 /// Thay nội dung bản chia sẻ, giữ nguyên link.
-pub async fn update_share(server: &str, id: &str, key: &str, html: Vec<u8>) -> Result<ShareInfo, String> {
-    share_or_err(upload_client().put(format!("{}/api/shares/{id}", norm_base(server))).bearer_auth(key)
+pub async fn update_share(server: &str, id: &str, key: &str, html: Vec<u8>, kind: &str) -> Result<ShareInfo, String> {
+    share_or_err(upload_client().put(format!("{}/api/shares/{id}", norm_base(server))).bearer_auth(key).query(&[("kind", kind)])
         .header("content-type", "text/html; charset=utf-8").body(html).send().await).await
 }
 

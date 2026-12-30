@@ -133,6 +133,8 @@ pub struct SharedChange {
 pub enum SlideAction {
     /// đặt/xoá title, notes, transition, transitionDuration (null/"" → xoá); khoá không có → giữ
     Meta { i: usize, #[serde(flatten)] set: Map<String, Value> },
+    /// áp dụng hiệu ứng chuyển cảnh (transition, transitionDuration) cho toàn bộ slide trong bộ
+    MetaAll { #[serde(flatten)] set: Map<String, Value> },
     Move { from: usize, to: usize },
     /// file chuyển vào .hp-backup/<phiên>/da-xoa; không xoá được slide cuối cùng
     Delete { i: usize },
@@ -268,6 +270,10 @@ impl Editor {
         self.touch(abs);
         self.backup(abs)?;
         std::fs::write(abs, text)?;
+        // slide tương tác nhúng od.js → bộ phải có bản od.js mới
+        if abs.extension().is_some_and(|e| e == "html") {
+            deck::od::ensure_for(&self.deck.root, text)?;
+        }
         // slide dùng hiệu ứng của gói thêm mà deck.css chưa có gói → nối gói vào
         if abs.extension().is_some_and(|e| e == "html") && deck::fx::uses(text) {
             let css = self.deck.root.join("assets/deck.css");
@@ -688,6 +694,19 @@ impl Editor {
                 }
                 select = Some(i);
             }
+            SlideAction::MetaAll { set } => {
+                for it in &mut l.items {
+                    for k in ["transition", "transitionDuration"] {
+                        let Some(v) = set.get(k) else { continue };
+                        if v.is_null() || v.as_str() == Some("") {
+                            it.shift_remove(k);
+                        } else {
+                            it.insert(k.to_string(), v.clone());
+                        }
+                    }
+                }
+                select = None;
+            }
             SlideAction::Move { from, to } => {
                 if from >= n { return Err(bad(from)) }
                 let it = l.items.remove(from);
@@ -889,7 +908,7 @@ impl Editor {
     /// Chèn component `cid` vào phần tử `stage_id` của slide, tại (x, y) toạ độ slide.
     pub fn insert_component(&mut self, rel: &str, stage_id: usize, cid: &str, x: f64, y: f64, v: Option<&str>) -> Result<OpsResult> {
         let c = self.components().into_iter().find(|k| k.id == cid).ok_or_else(|| EditError::new(format!("Không có component {cid}")))?;
-        let pos = format!("position:absolute;left:{}px;top:{}px;width:{}px", js_num(js_round(x)), js_num(js_round(y)), js_num(c.w));
+        let pos = format!("position:absolute;left:{}px;top:{}px;width:{}px;z-index:20;pointer-events:auto", js_num(js_round(x)), js_num(js_round(y)), js_num(c.w));
         let html = if c.builtin {
             builtin_with_pos(&c.html, &pos)
         } else {
@@ -1106,4 +1125,46 @@ pub fn blank_from(html: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn metaall_updates_transition_only_and_clears_on_null() {
+        let tmp = std::env::temp_dir().join(format!("opendeck-metaall-{}", now_ms()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(tmp.join("slides")).unwrap();
+        let html = "<!doctype html><html><head><title>T</title></head><body><section class=\"stage\"></section></body></html>";
+        std::fs::write(tmp.join("slides/01.html"), html).unwrap();
+        std::fs::write(tmp.join("slides/02.html"), html).unwrap();
+        let deck_json = json!({
+            "title": "Demo",
+            "size": [1920, 1080],
+            "slides": [
+                { "file": "slides/01.html", "title": "Bìa", "notes": "Ghi chú 1" },
+                { "file": "slides/02.html", "title": "Nội dung", "notes": "Ghi chú 2", "transition": "slide" }
+            ]
+        });
+        std::fs::write(tmp.join("deck.json"), serde_json::to_string_pretty(&deck_json).unwrap()).unwrap();
+        let d = deck::load(&tmp).unwrap();
+        let mut ed = Editor::new(d, tmp.join("user-comps.json"));
+        let r = ed.slides_json("metaall", &json!({ "transition": "cube", "transitionDuration": 0.75 })).unwrap();
+        assert_eq!(r.select, None);
+        let j: Value = serde_json::from_str(&std::fs::read_to_string(tmp.join("deck.json")).unwrap()).unwrap();
+        for (i, (title, notes)) in [("Bìa", "Ghi chú 1"), ("Nội dung", "Ghi chú 2")].into_iter().enumerate() {
+            assert_eq!(j["slides"][i]["title"], title);
+            assert_eq!(j["slides"][i]["notes"], notes);
+            assert_eq!(j["slides"][i]["transition"], "cube");
+            assert_eq!(j["slides"][i]["transitionDuration"], 0.75);
+        }
+        ed.slides_json("metaall", &json!({ "transition": null, "transitionDuration": null })).unwrap();
+        let j2: Value = serde_json::from_str(&std::fs::read_to_string(tmp.join("deck.json")).unwrap()).unwrap();
+        for i in 0..2 {
+            assert!(j2["slides"][i].get("transition").is_none());
+            assert!(j2["slides"][i].get("transitionDuration").is_none());
+        }
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

@@ -61,7 +61,14 @@ fn check_pdf(bytes: &[u8], pages: usize, dir: &Path) -> String {
     let f = dir.join("check.pdf");
     std::fs::write(&f, bytes).unwrap();
     // chữ lấy ra được (lớp chữ vô hình)
-    let out = std::process::Command::new("pdftotext").args(["-enc", "UTF-8"]).arg(&f).arg("-").output();
+    let mut out = std::process::Command::new("pdftotext").args(["-enc", "UTF-8"]).arg(&f).arg("-").output();
+    #[cfg(windows)]
+    if out.is_err() {
+        let git_pdf = std::path::Path::new(r"C:\Program Files\Git\mingw64\bin\pdftotext.exe");
+        if git_pdf.is_file() {
+            out = std::process::Command::new(git_pdf).args(["-enc", "UTF-8"]).arg(&f).arg("-").output();
+        }
+    }
     match out {
         Ok(o) if o.status.success() => String::from_utf8_lossy(&o.stdout).into_owned(),
         _ => {
@@ -158,6 +165,24 @@ fn pdf_structure() {
     let text = check_pdf(&b, 2, &d);
     assert!(text.contains("Xin chào Việt Nam"), "{text}");
     assert!(text.contains("Trang hai — số 2"), "{text}");
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn pdf_in_an_dung_co_that_co_le_xen() {
+    let d = tmp("pdfprint");
+    let pages = vec![fake_shot("Poster")];
+    let b = pdf_print(&pages, (1754, 2480), (297.0, 420.0), "Poster");
+    let doc = lopdf::Document::load_mem(&b).unwrap();
+    let pg = doc.get_object(doc.get_pages()[&1]).unwrap().as_dict().unwrap().clone();
+    let r = |k: &[u8]| pg.get(k).unwrap().as_array().unwrap().iter().map(|x| x.as_float().unwrap() as f64).collect::<Vec<f64>>();
+    let mm = |pt: f64| pt * 25.4 / 72.0;
+    let (t, bl, m) = (r(b"TrimBox"), r(b"BleedBox"), r(b"MediaBox"));
+    assert!((mm(t[2] - t[0]) - 297.0).abs() < 0.01 && (mm(t[3] - t[1]) - 420.0).abs() < 0.01, "{t:?}");
+    assert!((mm(t[0] - bl[0]) - 3.0).abs() < 0.01, "lề xén 3 mm: {bl:?}");
+    assert!((mm(m[2]) - (297.0 + 20.0)).abs() < 0.01, "giấy = xén + 2×(3+7) mm: {m:?}");
+    let text = check_pdf(&b, 1, &d);
+    assert!(text.contains("Poster"));
     let _ = std::fs::remove_dir_all(d);
 }
 
@@ -266,6 +291,16 @@ fn names() {
     assert_eq!(file_name(&dk, Kind::Pdf), "Bộ thử- -xuất-.pdf");
     dk.title = "  ".into();
     assert_eq!(file_name(&dk, Kind::Pptx), "bo-slide.pptx");
+    // ảnh: nhiều trang gói .zip, một trang là .png
+    assert_eq!(file_name(&dk, Kind::Images), "bo-slide.zip");
+    dk.slides.truncate(1);
+    assert_eq!(file_name(&dk, Kind::Images), "bo-slide.png");
+    assert_eq!(export::image_scale((1080, 1920)), 2.0);
+    assert!((export::image_scale((900, 2400)) - 4096.0 / 2400.0).abs() < 1e-9);
+    // băng rôn 0,8×5 m (3750×600): ~50 ppi ở cỡ thật = 9843 px
+    let s = export::scale_for((3750, 600), Some((5000.0, 800.0)));
+    assert!((3750.0 * s - 5000.0 / 25.4 * 50.0).abs() < 1.0, "{s}");
+    assert_eq!(export::scale_for((1754, 2480), Some((297.0, 420.0))), export::image_scale((1754, 2480)));
     assert_eq!(default_zip_path(Path::new("/a/b/demo"), None), PathBuf::from("/a/b/demo.zip"));
     assert_eq!(default_zip_path(Path::new("/c/x"), Some(Path::new("/a/Bai.ZIP"))), PathBuf::from("/a/Bai-da-sua.zip"));
     assert_eq!(default_zip_path(Path::new("/c/x"), Some(Path::new("/a/b.hpdeck"))), PathBuf::from("/a/b-da-sua.zip"));
@@ -366,5 +401,116 @@ fn html_public_has_no_notes() {
     assert!(decode(&a).contains("BÍ MẬT"));
     let pub_ = decode(&b);
     assert!(!pub_.contains("BÍ MẬT") && pub_.contains("Chào"));
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "cần Chrome"]
+async fn images_from_chrome() {
+    let d = tmp("images");
+    let mut dk = mini_deck(&d.join("deck"));
+    let cap = chrome(&d).await;
+    // nhiều trang → .zip có từng ảnh PNG đúng cỡ (gấp 2)
+    let out = d.join(file_name(&dk, Kind::Images));
+    export_deck(Kind::Images, &dk, &out, Some(&cap), &Cancel::new(), &no_progress()).await.unwrap();
+    let files = unzip(&std::fs::read(&out).unwrap());
+    assert_eq!(files.len(), 2);
+    assert!(files[0].0.starts_with("01-") && files[0].0.ends_with(".png"), "{}", files[0].0);
+    let png = &files[0].1;
+    assert_eq!(&png[1..4], b"PNG");
+    let (w, h) = (u32::from_be_bytes(png[16..20].try_into().unwrap()), u32::from_be_bytes(png[20..24].try_into().unwrap()));
+    assert_eq!((w, h), (1600, 900));
+    // một trang → .png
+    dk.slides.truncate(1);
+    let one = d.join(file_name(&dk, Kind::Images));
+    export_deck(Kind::Images, &dk, &one, Some(&cap), &Cancel::new(), &no_progress()).await.unwrap();
+    assert_eq!(&std::fs::read(&one).unwrap()[1..4], b"PNG");
+    cap.close().await;
+    let _ = std::fs::remove_dir_all(d);
+}
+
+/// Bộ trang web nhỏ: 3 mục, một mục mất data-id.
+fn web_deck(dir: &Path) -> deck::Deck {
+    let _ = std::fs::remove_dir_all(dir);
+    std::fs::create_dir_all(dir.join("slides")).unwrap();
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::write(dir.join("deck.json"), r#"{"title":"Trang thử","size":[1440,900],"format":"web-page","slides":[{"file":"slides/01-dau-trang.html","title":"Đầu trang","notes":"BÍ MẬT GHI CHÚ"},{"file":"slides/02-gioi-thieu.html","title":"Giới thiệu"},{"file":"slides/03-lien-he.html","title":"Liên hệ"}]}"#).unwrap();
+    std::fs::write(dir.join("assets/web.css"), "body{margin:0}").unwrap();
+    std::fs::write(dir.join("slides/01-dau-trang.html"), r##"<!doctype html><html><head><link rel="stylesheet" href="../assets/web.css"></head><body class="web" data-id="dau-trang"><a href="#lien-he">Liên hệ</a><aside class="notes">BÍ MẬT</aside></body></html>"##).unwrap();
+    std::fs::write(dir.join("slides/02-gioi-thieu.html"), r#"<!doctype html><html><head><link rel="stylesheet" href="../assets/web.css"></head><body class="web"><h2>Giới thiệu</h2></body></html>"#).unwrap();
+    std::fs::write(dir.join("slides/03-lien-he.html"), r#"<!doctype html><html><head></head><body class="web" data-id="lien-he"><p>0900</p></body></html>"#).unwrap();
+    deck::load(dir).unwrap()
+}
+
+#[tokio::test]
+async fn web_html_co_du_muc() {
+    let d = tmp("web");
+    let dk = web_deck(&d);
+    assert!(dk.is_web());
+    let out = d.join("trang.html");
+    export::web_html(&dk, &out, &|| false, true).unwrap();
+    let h = std::fs::read_to_string(&out).unwrap();
+    assert!(h.contains(r#"name="viewport""#) && h.contains(r#"property="og:title" content="Trang thử""#));
+    assert!(!h.contains("<nav>"), "trang web không có thanh chuyển slide");
+    // vh trong mục tính theo màn hình người xem (--ovh), không theo khung tự giãn → không cao mãi
+    assert!(h.contains("var(--ovh, 1vh)") && h.contains("deck: 'vh'"));
+    let data_at = h.rfind("})({").unwrap() + 3;
+    let json_end = h.rfind(")</script></body></html>").unwrap();
+    let v: serde_json::Value = serde_json::from_str(&h[data_at..json_end]).unwrap();
+    let ids: Vec<&str> = v["sections"].as_array().unwrap().iter().map(|s| s["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["dau-trang", "gioi-thieu", "lien-he"]);
+    // ghi chú không đi theo (cả trong mục lẫn deck.json)
+    let blob = regex::Regex::new(r#"<script type="text/plain" id="f(\d+)">([A-Za-z0-9+/=]*)</script>"#).unwrap();
+    for c in blob.captures_iter(&h) {
+        let b = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &c[2]).unwrap();
+        assert!(!String::from_utf8_lossy(&b).contains("BÍ MẬT"));
+    }
+    assert!(!h.contains("BÍ MẬT"));
+    // Kind::Html với bộ trang web cũng ra trang web
+    let out2 = d.join(file_name(&dk, Kind::Html));
+    export_deck(Kind::Html, &dk, &out2, None, &Cancel::new(), &|_, _| {}).await.unwrap();
+    assert!(std::fs::read_to_string(&out2).unwrap().contains(r#""sections":"#));
+}
+
+#[test]
+fn section_id_khi_mat_data_id() {
+    assert_eq!(export::section_id("slides/02-gioi-thieu.html", "<body class=\"web\">"), "gioi-thieu");
+    assert_eq!(export::section_id("slides/02-gioi-thieu.html", "<body class='web' data-id='abc'>"), "abc");
+    assert_eq!(export::section_id("slides/09.html", ""), "muc-09");
+    // tên file có dấu, data-id chữ hoa: cùng quy tắc với máy chủ (chữ thường không dấu, số, gạch ngang)
+    assert_eq!(export::section_id("slides/02-giới-thiệu.html", ""), "gioi-thieu");
+    assert_eq!(export::section_id("x.html", "<body data-id=\"GioiThieu\">"), "gioithieu");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "cần Chrome và ffmpeg"]
+async fn video_va_gif_tu_chrome() {
+    let d = tmp("motion");
+    let mut dk = mini_deck(&d.join("deck"));
+    // hiệu ứng CSS 1 giây để có chuyển động thật
+    std::fs::write(d.join("deck/slides/b.html"), "<!doctype html><style>@keyframes m{from{transform:translateX(0)}to{transform:translateX(500px)}}div{width:100px;height:100px;background:#e33;animation:m 1s linear both}</style><body style='margin:0;background:#fff'><div></div></body>").unwrap();
+    dk.slides.remove(0);
+    let cap = chrome(&d).await;
+    for k in [Kind::Mp4, Kind::Gif] {
+        let out = d.join(file_name(&dk, k));
+        export_deck(k, &dk, &out, Some(&cap), &Cancel::new(), &no_progress()).await.unwrap();
+        let b = std::fs::read(&out).unwrap();
+        assert!(b.len() > 1000, "{k:?} quá nhỏ");
+        if k == Kind::Gif { assert!(b.starts_with(b"GIF89a")) } else { assert_eq!(&b[4..8], b"ftyp") }
+        assert!(!PathBuf::from(format!("{}.dang-xuat.khung", out.display())).exists());
+    }
+    // khung hình đầu và giữa khác nhau (có chuyển động), đúng số khung theo thời lượng tự tính (1 + 1,5 giây → 2,5 giây)
+    let f = cap.record_frames(&dk, 0, 10, 400, None, &Cancel::new(), &|_, _| {}).await.unwrap();
+    assert_eq!(f.len(), 25);
+    assert_ne!(f[0], f[5]);
+    assert_eq!(f[20], f[24]);
+    // số tự nhảy chạy theo đồng hồ ảo: giữa chừng khác 0 và khác số cuối, cuối cùng đúng số cuối
+    std::fs::write(d.join("deck/slides/b.html"), "<!doctype html><body style='margin:0;background:#fff;font:120px sans-serif'><span id=n>0</span><script>let run=0;function start(){const me=++run;let t0;document.getElementById('n').textContent=0;const tick=t=>{if(me!==run)return;t0??=t;const p=Math.min(1,(t-t0)/2000);document.getElementById('n').textContent=Math.round(p*100);if(p<1)requestAnimationFrame(tick)};setTimeout(()=>requestAnimationFrame(tick),300)}window.replay=start;start()</script></body>").unwrap();
+    let f = cap.record_frames(&dk, 0, 10, 400, Some(3.0), &Cancel::new(), &|_, _| {}).await.unwrap();
+    assert_eq!(f[0], f[2], "chưa tới 300 ms: vẫn là 0");
+    assert_ne!(f[10], f[2]);
+    assert_ne!(f[10], f[29]);
+    assert_eq!(f[26], f[29], "sau 2,3 giây đã đứng ở số cuối");
+    cap.close().await;
     let _ = std::fs::remove_dir_all(d);
 }

@@ -348,6 +348,78 @@ async fn quiz_and_collect_routes() {
 }
 
 #[tokio::test]
+async fn wave4_deck_id_fallback_qa_slide_i18n_and_copilot() {
+    let t = setup().await;
+    let k = t.code();
+    // 1. Empty deck.id falls back to "deck" so watch.html never builds /deck//...
+    let root = t._dir.path().to_path_buf();
+    t.srv.set_deck(Some(RemoteDeck {
+        id: String::new(),
+        title: "Empty ID".into(),
+        size: (1920, 1080),
+        root: root.clone(),
+        slides: vec![RemoteSlide { file: "slides/01.html".into(), title: "S1".into(), notes: "bí mật".into() }],
+    }));
+    let (_, st) = t.get(&format!("/watch/state?k={k}")).await;
+    let st: Value = serde_json::from_str(&st).unwrap();
+    assert_eq!(st["deck"]["id"], "deck");
+
+    // 2. Question.slide is saved backstage for presenter & AI, NEVER leaked to audience
+    let qa = format!("/watch/qa?k={k}");
+    let (s, _) = t.post(&qa, json!({ "author": "An", "text": "Số liệu này ở đâu?", "slide": 2 }), "10.0.1.1").await;
+    assert_eq!(s, 200);
+    let id = t.audience.lock().unwrap().qa_list[0].id.clone();
+    assert_eq!(t.audience.lock().unwrap().qa_list[0].slide, Some(2));
+    t.audience.lock().unwrap().qa_spotlight(&id);
+    t.srv.broadcast(&Snapshot { total: 3, ..Default::default() });
+    let (_, aud) = t.get(&format!("/watch/state?k={k}")).await;
+    assert!(!aud.contains("\"slide\":"), "khán giả không được thấy trường slide nội bộ");
+    let (_, pres) = t.get(&format!("/state?t={}", t.tok())).await;
+    let pres: Value = serde_json::from_str(&pres).unwrap();
+    assert_eq!(pres["state"]["qaList"][0]["slide"], 2);
+
+    // 3. qaAnswerBatch marks multiple questions answered and clears spotlight
+    let q2 = t.audience.lock().unwrap().submit_question_at("Bình", "Hỏi 2?", Some(3));
+    assert!(t.audience.lock().unwrap().apply_cmd("qaAnswerBatch", &json!([id, q2.id])));
+    let list = t.audience.lock().unwrap().qa_list.clone();
+    assert!(list.iter().all(|q| q.answered && !q.spotlight));
+
+    // 4. copilot* & clearInk commands are allowed on presenter token, copilot payload stays presenter-only
+    for c in ["clearInk", "copilotRun", "copilotCancel", "copilotClear", "qaAnswerBatch"] {
+        assert!(ALLOWED_CMDS.contains(&c), "missing cmd {c}");
+    }
+    t.srv.broadcast(&Snapshot {
+        total: 3,
+        copilot: Some(json!({"busy": false, "clusters": [{"topic": "Giá", "questionIds": [id]}]})),
+        ..Default::default()
+    });
+    let (_, aud) = t.get(&format!("/watch/state?k={k}")).await;
+    assert!(!aud.contains("copilot"));
+    let (_, pres) = t.get(&format!("/state?t={}", t.tok())).await;
+    let pres: Value = serde_json::from_str(&pres).unwrap();
+    assert_eq!(pres["state"]["copilot"]["clusters"][0]["topic"], "Giá");
+
+    // 5. ?lang= gating + strip_notes after translation
+    t.srv.set_translator(Some(std::sync::Arc::new(|_root, _rel, code, raw| {
+        if code == "en" { raw.replace("<h1>Slide 1</h1>", "<h1>Translated EN</h1><aside class=\"notes\">leak</aside>") }
+        else { raw.to_string() }
+    })));
+    // i18n_open=false -> ?lang=en ignored
+    let (_, h) = t.get(&format!("/watch/{k}/deck/deck/slides/01.html?lang=en")).await;
+    assert!(h.contains("Slide 1") && !h.contains("Translated EN"));
+    // i18n_open=true with en allowed -> translated AND notes stripped after translation
+    t.srv.broadcast(&Snapshot {
+        total: 3,
+        i18n_open: true,
+        i18n_langs: vec![LangOption { code: "en".into(), label: "English".into() }],
+        ..Default::default()
+    });
+    let (_, h) = t.get(&format!("/watch/{k}/deck/deck/slides/01.html?lang=en")).await;
+    assert!(h.contains("Translated EN") && !h.contains("leak"));
+    t.srv.stop().await;
+}
+
+#[tokio::test]
 async fn share_all_and_download() {
     let t = setup().await;
     let k = t.code();

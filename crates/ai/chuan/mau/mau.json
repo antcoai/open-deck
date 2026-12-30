@@ -1,0 +1,142 @@
+[
+ {
+  "id": "bia-chu-lon",
+  "title": "Bìa chữ lớn",
+  "group": "Mở đầu",
+  "notes": "Chào hỏi, nêu tên sản phẩm và mục đích buổi họp trong một câu.",
+  "file": "01-bia-chu-lon.html"
+ },
+ {
+  "id": "bia-toi",
+  "title": "Bìa nền tối",
+  "group": "Mở đầu",
+  "notes": "Giới thiệu người trình bày và phạm vi báo cáo.",
+  "file": "02-bia-toi.html"
+ },
+ {
+  "id": "muc-luc",
+  "title": "Mục lục",
+  "group": "Mở đầu",
+  "notes": "Đi nhanh qua các phần và thời lượng, để người nghe biết lúc nào được hỏi.",
+  "file": "03-muc-luc.html"
+ },
+ {
+  "id": "chuong",
+  "title": "Mở chương",
+  "group": "Mở đầu",
+  "notes": "Dừng một nhịp, nói ngắn phần này trả lời câu hỏi gì.",
+  "file": "04-chuong.html"
+ },
+ {
+  "id": "trich-dan",
+  "title": "Trích dẫn",
+  "group": "Nội dung",
+  "notes": "Đọc chậm câu trích dẫn, để khoảng lặng rồi mới nói tiếp.",
+  "file": "05-trich-dan.html"
+ },
+ {
+  "id": "ba-the",
+  "title": "Ba thẻ ý chính",
+  "group": "Nội dung",
+  "notes": "Mỗi thẻ một ý; kể một ví dụ thật cho từng ý.",
+  "file": "06-ba-the.html"
+ },
+ {
+  "id": "hai-cot-dien-thoai",
+  "title": "Chữ và màn hình điện thoại",
+  "group": "Hình ảnh",
+  "notes": "Chỉ vào từng ý bên trái, rồi chỉ chỗ tương ứng trên màn hình.",
+  "file": "07-hai-cot-dien-thoai.html"
+ },
+ {
+  "id": "truoc-sau",
+  "title": "So sánh trước và sau",
+  "group": "Nội dung",
+  "notes": "Kể nỗi khổ của cách cũ trước, rồi mới lật sang cách mới.",
+  "file": "08-truoc-sau.html"
+ },
+ {
+  "id": "so-lieu-lon",
+  "title": "Một con số lớn",
+  "group": "Số liệu",
+  "notes": "Nói con số trước, rồi giải thích vì sao đạt được.",
+  "file": "09-so-lieu-lon.html"
+ },
+ {
+  "id": "bon-chi-so",
+  "title": "Bốn chỉ số",
+  "group": "Số liệu",
+  "notes": "Đọc từ trái sang phải; dừng lâu ở chỉ số màu cam vì đó là việc cần xử lý.",
+  "file": "10-bon-chi-so.html"
+ },
+ {
+  "id": "bieu-do-cot",
+  "title": "Biểu đồ cột",
+  "group": "Số liệu",
+  "notes": "Chỉ vào cột cuối cùng; nói mức tăng so với cùng kỳ.",
+  "file": "11-bieu-do-cot.html"
+ },
+ {
+  "id": "bieu-do-tron",
+  "title": "Biểu đồ tròn",
+  "group": "Số liệu",
+  "notes": "Nói phần lớn nhất trước, rồi phần đang tăng nhanh nhất.",
+  "file": "12-bieu-do-tron.html"
+ },
+ {
+  "id": "dong-thoi-gian",
+  "title": "Dòng thời gian",
+  "group": "Quy trình",
+  "notes": "Đi từ trái sang phải; dừng ở mốc đang làm và nói rủi ro của mốc tiếp theo.",
+  "file": "13-dong-thoi-gian.html"
+ },
+ {
+  "id": "quy-trinh",
+  "title": "Quy trình 4 bước",
+  "group": "Quy trình",
+  "notes": "Mỗi bước nói ai làm, mất bao lâu.",
+  "file": "14-quy-trinh.html"
+ },
+ {
+  "id": "bang-gia",
+  "title": "Bảng giá ba gói",
+  "group": "Nội dung",
+  "notes": "Giới thiệu gói giữa trước, vì đó là gói phần lớn khách chọn.",
+  "file": "15-bang-gia.html"
+ },
+ {
+  "id": "doi-ngu",
+  "title": "Đội ngũ",
+  "group": "Nội dung",
+  "notes": "Giới thiệu mỗi người bằng một thành tích, không đọc chức danh.",
+  "file": "16-doi-ngu.html"
+ },
+ {
+  "id": "man-hinh-san-pham",
+  "title": "Màn hình sản phẩm",
+  "group": "Hình ảnh",
+  "notes": "Chỉ ba chỗ trên màn hình theo thứ tự 1–2–3 bên trái.",
+  "file": "17-man-hinh-san-pham.html"
+ },
+ {
+  "id": "swot",
+  "title": "Ma trận SWOT",
+  "group": "Nội dung",
+  "notes": "Đi theo chiều kim đồng hồ: mạnh, yếu, cơ hội, thách thức; kết bằng một hành động.",
+  "file": "18-swot.html"
+ },
+ {
+  "id": "lo-trinh",
+  "title": "Lộ trình theo quý",
+  "group": "Quy trình",
+  "notes": "Nói việc của quý này trước; các quý sau chỉ lướt qua.",
+  "file": "19-lo-trinh.html"
+ },
+ {
+  "id": "cam-on",
+  "title": "Cảm ơn và hỏi đáp",
+  "group": "Kết thúc",
+  "notes": "Nhắc lại ba điều cần nhớ, rồi mời đặt câu hỏi.",
+  "file": "20-cam-on.html"
+ }
+]

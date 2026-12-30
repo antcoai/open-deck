@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dòng thời gian</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .tl{position:absolute;left:140px;right:140px;top:470px}
+  .tl .ln{position:absolute;left:0;right:0;top:90px;height:4px;border-radius:4px;background:var(--line)}
+  .tl .ln i{display:block;width:62%;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--teal-2),var(--mint))}
+  .tl .ss{position:relative;display:grid;grid-template-columns:repeat(5,1fr);gap:24px}
+  .s .dt{font-size:19px;font-weight:700;color:var(--teal-2);height:56px;display:flex;align-items:flex-end}
+  .s .dot{width:28px;height:28px;border-radius:50%;background:#fff;border:4px solid var(--mint);margin-top:22px;position:relative;z-index:1}
+  .s.done .dot{background:var(--mint)}
+  .s.now .dot{background:var(--navy);border-color:var(--mint)}
+  .s .t{margin-top:34px;font-size:27px;font-weight:700;color:var(--navy)}
+  .s .p{margin-top:10px;font-size:19px;color:var(--muted);line-height:1.5;padding-right:20px}
+  .s.next .dt,.s.next .t{color:var(--faint)}
+  .s.next .dot{border-color:var(--line)}
+  .s.now .t::after{content:"Đang làm";display:inline-block;margin-left:12px;vertical-align:middle;font-size:13px;font-weight:700;padding:4px 10px;border-radius:99px;background:var(--navy);color:#fff}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Hành trình</div>
+  <div class="head">
+    <h2 class="h2" data-a="up">Một năm từ ý tưởng đến <em>sản phẩm</em></h2>
+    <p class="lead" data-a="up" style="--d:1">Bốn mốc đã xong đúng hạn; mốc thứ năm đang chuẩn bị.</p>
+  </div>
+  <div class="tl">
+    <div class="ln"><i data-a="growx" style="--d:2"></i></div>
+    <div class="ss">
+      <div class="s done" data-a="up" style="--d:3"><div class="dt">T1/2026</div><div class="dot"></div><div class="t">Nghiên cứu</div><p class="p">Phỏng vấn 60 khách hàng, chốt 3 vấn đề cần giải.</p></div>
+      <div class="s done" data-a="up" style="--d:4"><div class="dt">T4/2026</div><div class="dot"></div><div class="t">Bản thử</div><p class="p">200 người dùng nội bộ, 4 vòng sửa giao diện.</p></div>
+      <div class="s done" data-a="up" style="--d:5"><div class="dt">T8/2026</div><div class="dot"></div><div class="t">Ra mắt beta</div><p class="p">Mở đăng ký, đạt 12.000 người dùng sau 6 tuần.</p></div>
+      <div class="s now" data-a="up" style="--d:6"><div class="dt">T12/2026</div><div class="dot pulse"></div><div class="t">Bản chính thức</div><p class="p">Bắt đầu thu phí, tích hợp lịch và email.</p></div>
+      <div class="s next" data-a="up" style="--d:7"><div class="dt">T3/2027</div><div class="dot"></div><div class="t">Mở rộng</div><p class="p">Gói doanh nghiệp, thêm 2 thị trường mới.</p></div>
+    </div>
+  </div>
+</section></div>
+</body>
+</html>

@@ -13,6 +13,9 @@ body.audience #stage{background:#000}
 .sv-frame.fade{transition:opacity .35s ease}
 body.home .sv-frame.fade{transition:opacity .25s}
 .sv-frame.on{opacity:1}
+/* slide tương tác (od.js): khung đang hiện nhận chuột, lớp phủ cho đi xuyên (trừ lúc cầm bút / laser) */
+.sv-frame.on.live{pointer-events:auto}
+#cover.pass:not(.drawing):not(.lasering){pointer-events:none}
 #cover{position:fixed;inset:0;z-index:5}
 body.presenter #cover{cursor:pointer}
 #msg{position:fixed;inset:0;z-index:4;display:none;align-items:center;justify-content:center;font-size:22px;font-weight:600;letter-spacing:.02em}

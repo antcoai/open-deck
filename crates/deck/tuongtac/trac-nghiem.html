@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trắc nghiệm nhanh</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .qs{position:absolute;left:140px;right:140px;top:290px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+  .cau{display:flex;flex-direction:column;gap:22px;min-height:470px}
+  .hoi{font-size:28px;font-weight:600;color:var(--navy);line-height:1.4}
+  .opts{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .o{justify-content:center;font-size:24px;padding:14px 10px;cursor:pointer}
+  .kq{font-size:26px;font-weight:600}
+  .ok{color:#0a7d4f}.no{color:#c0392b}
+  .diem{position:absolute;right:140px;top:140px;font-size:34px;font-weight:700;color:var(--navy)}
+</style>
+</head>
+<body data-od-init='{"diem":0,"c1":"","c2":"","c3":""}'>
+<div id="fit"><section class="stage">
+  <div class="kicker">Kiểm tra nhanh</div>
+  <div class="head"><div class="h2">Ai trả lời <em>đúng hết</em>?</div></div>
+  <div class="diem">⭐ <span data-od-text="diem">0</span> / 3 <span data-od-if="diem>=3">🎉</span></div>
+  <div class="qs">
+    <div class="card cau">
+      <div class="hoi">Phương trình <od-math inline>x^2 - 5x + 6 = 0</od-math> có nghiệm là?</div>
+      <div class="opts" data-od-if="c1!=dung">
+        <button class="pill o" data-od-on="click: set c1 sai">1 và 6</button>
+        <button class="pill o" data-od-on="click: set c1 dung, add diem 1">2 và 3</button>
+        <button class="pill o" data-od-on="click: set c1 sai">−2 và −3</button>
+        <button class="pill o" data-od-on="click: set c1 sai">5 và 6</button>
+      </div>
+      <div class="kq ok" data-od-if="c1==dung">✔ Chính xác: 2 và 3</div>
+      <div class="kq no" data-od-if="c1==sai">✘ Chưa đúng, thử lại nhé</div>
+    </div>
+    <div class="card cau">
+      <div class="hoi">Thể tích hình chóp có đáy <od-math inline>S = 9</od-math>, cao <od-math inline>h = 4</od-math>?</div>
+      <div class="opts" data-od-if="c2!=dung">
+        <button class="pill o" data-od-on="click: set c2 sai">36</button>
+        <button class="pill o" data-od-on="click: set c2 dung, add diem 1">12</button>
+        <button class="pill o" data-od-on="click: set c2 sai">13</button>
+        <button class="pill o" data-od-on="click: set c2 sai">18</button>
+      </div>
+      <div class="kq ok" data-od-if="c2==dung">✔ Chính xác: 12</div>
+      <div class="kq no" data-od-if="c2==sai">✘ Chưa đúng, thử lại nhé</div>
+    </div>
+    <div class="card cau">
+      <div class="hoi">Đốt 1 phân tử <od-math inline>\ce{CH4}</od-math> cần bao nhiêu phân tử <od-math inline>\ce{O2}</od-math>?</div>
+      <div class="opts" data-od-if="c3!=dung">
+        <button class="pill o" data-od-on="click: set c3 sai">1</button>
+        <button class="pill o" data-od-on="click: set c3 dung, add diem 1">2</button>
+        <button class="pill o" data-od-on="click: set c3 sai">3</button>
+        <button class="pill o" data-od-on="click: set c3 sai">4</button>
+      </div>
+      <div class="kq ok" data-od-if="c3==dung">✔ Chính xác: 2</div>
+      <div class="kq no" data-od-if="c3==sai">✘ Chưa đúng, thử lại nhé</div>
+    </div>
+  </div>
+</section></div>
+</body>
+</html>

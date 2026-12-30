@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bảng giá ba gói</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .pls{position:absolute;left:140px;right:140px;top:340px;display:grid;grid-template-columns:repeat(3,1fr);gap:30px;align-items:center}
+  .pl{background:#fff;border:1px solid var(--line);border-radius:28px;padding:42px 42px 44px}
+  .pl.hi{background:var(--navy);color:#fff;border-color:transparent;padding-top:56px;padding-bottom:56px;box-shadow:var(--shadow)}
+  .pl .nm{font-size:24px;font-weight:700;color:var(--navy)}
+  .pl.hi .nm{color:#fff}
+  .pl .pr{margin-top:24px;font-size:66px;font-weight:700;letter-spacing:-.035em;line-height:1;color:var(--navy)}
+  .pl.hi .pr{color:#fff}
+  .pl .pr small{font-size:20px;font-weight:500;color:var(--muted);margin-left:8px;letter-spacing:0}
+  .pl.hi .pr small,.pl.hi .ds{color:rgba(255,255,255,.6)}
+  .pl .ds{margin-top:14px;font-size:18px;color:var(--muted)}
+  .pl .ticks{margin-top:32px;gap:14px}
+  .pl .ticks li{font-size:19px}
+  .pl.hi .ticks li{color:rgba(255,255,255,.85)}
+  .pl .btn{margin-top:36px;height:58px;border-radius:14px;display:grid;place-items:center;font-size:19px;font-weight:700;border:1.5px solid var(--line);color:var(--navy)}
+  .pl.hi .btn{background:var(--mint);border-color:var(--mint)}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Bảng giá</div>
+  <div class="head"><h2 class="h2" data-a="up">Chọn gói hợp với <em>quy mô nhóm</em></h2></div>
+  <div class="pls">
+    <div class="pl" data-a="up" style="--d:2"><div class="row between center"><span class="nm">Cơ bản</span></div><div class="pr">0đ<small></small></div><div class="ds">Cho cá nhân</div><ul class="ticks"><li><span>3 sổ ghi chú</span></li><li><span>Ghi âm 60 phút/tháng</span></li><li><span>Đồng bộ 2 thiết bị</span></li></ul><div class="btn">Dùng miễn phí</div></div>
+    <div class="pl hi" data-a="up" style="--d:3"><div class="row between center"><span class="nm">Nhóm</span><span class="pill">Phổ biến</span></div><div class="pr">89k<small>/người/tháng</small></div><div class="ds">Cho nhóm 3–50 người</div><ul class="ticks"><li><span>Không giới hạn sổ ghi chú</span></li><li><span>Ghi âm 20 giờ/tháng</span></li><li><span>Cùng sửa và bình luận</span></li><li><span>Quản trị thành viên</span></li></ul><div class="btn">Dùng thử 14 ngày</div></div>
+    <div class="pl" data-a="up" style="--d:4"><div class="row between center"><span class="nm">Doanh nghiệp</span></div><div class="pr">Liên hệ<small></small></div><div class="ds">Từ 50 người</div><ul class="ticks"><li><span>Máy chủ riêng</span></li><li><span>Đăng nhập một lần (SSO)</span></li><li><span>Hỗ trợ 24/7</span></li><li><span>Cam kết hoạt động 99,9%</span></li></ul><div class="btn">Liên hệ tư vấn</div></div>
+  </div>
+</section></div>
+</body>
+</html>

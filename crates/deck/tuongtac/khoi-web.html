@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Khối web: công thức, đồ thị, hình 3D</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .card.q{position:absolute;left:140px;top:250px;width:520px;padding:28px}
+  #dap-an{margin-top:18px;font-size:26px;color:#0a7d4f}
+  .badge{position:absolute;left:140px;top:860px;font-size:28px}
+</style>
+</head>
+<body data-od-init='{"diem":0}'>
+<div id="fit"><section class="stage">
+  <div class="kicker">Khối web</div>
+  <div class="head"><div class="h2">Hàm bậc hai <em>và</em> hình chóp</div></div>
+  <div class="card q">
+    <od-math tex="y = a x^2 - 2" style="font-size:40px"></od-math>
+    <od-math style="font-size:30px">\ce{2H2 + O2 -> 2H2O}</od-math>
+    <button id="btn" class="pill" data-od-on="click: toggle #dap-an, add diem 1">Xem đáp án</button>
+    <div id="dap-an" hidden>Đỉnh tại (0; −2)</div>
+  </div>
+  <od-graph id="g1" fn="a*x^2-2; sin(x)" x="-5,5" y="-4,6" params="a:-3,3,1,0.5" style="position:absolute;left:700px;top:250px;width:620px;height:560px"></od-graph>
+  <od-model3d id="m1" shape="pyramid" style="position:absolute;left:1360px;top:250px;width:420px;height:420px"></od-model3d>
+  <div class="badge">Điểm: <b data-od-text="diem">0</b> <span data-od-if="diem>=2">🎉 giỏi!</span></div>
+</section></div>
+</body>
+</html>

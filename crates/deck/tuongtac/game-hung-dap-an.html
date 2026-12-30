@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trò chơi: Hứng đáp án đúng</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<!-- Nội dung trò chơi: chỉ sửa khối JSON này. Không cần viết code: <od-game> lo luật chơi, hai màn, điểm. -->
+<script type="application/json" data-od-data id="du-lieu">
+{
+  "tieuDe": "Hứng đáp án đúng",
+  "thoiGian": 45,
+  "cauHoi": [
+    { "hoi": "3 × 4 = ?", "dung": "12", "sai": ["7", "14", "9"] },
+    { "hoi": "15 − 8 = ?", "dung": "7", "sai": ["6", "8", "23"] },
+    { "hoi": "36 : 6 = ?", "dung": "6", "sai": ["5", "7", "8"] },
+    { "hoi": "9 + 7 = ?", "dung": "16", "sai": ["15", "17", "14"] }
+  ]
+}
+</script>
+</head>
+<body>
+<div id="fit"><section class="stage" data-nofoot>
+  <od-game type="hung-dap-an" data="#du-lieu" style="background:linear-gradient(#e9f2ff,#fdf6e9)"></od-game>
+</section></div>
+</body>
+</html>

@@ -1,6 +1,6 @@
 /* =========================================================
    DESIGN SYSTEM dùng chung cho mọi slide (khuôn từ bộ Chợ số Móng Cái)
-   Khung slide cố định 1920×1080, tự co giãn theo cửa sổ.
+   Khung slide cố định theo khổ (--sw × --sh, mặc định 1920×1080; deck.js đặt từ DECK.size), tự co giãn theo cửa sổ.
    ========================================================= */
 @import url("fonts/fonts.css");
 
@@ -30,7 +30,7 @@ img{display:block;max-width:100%}
 
 /* ---------- Khung co giãn ---------- */
 #fit{position:fixed;inset:0;overflow:hidden}
-.stage{width:1920px;height:1080px;position:absolute;left:50%;top:50%;overflow:hidden;background:var(--paper);transform:translate(-50%,-50%);transform-origin:center center;flex:none}
+.stage{width:var(--sw,1920px);height:var(--sh,1080px);position:absolute;left:50%;top:50%;overflow:hidden;background:var(--paper);transform:translate(-50%,-50%);transform-origin:center center;flex:none}
 .stage.dark{background:var(--navy);color:#fff}
 
 /* ---------- Trang trí nền ---------- */
@@ -212,7 +212,6 @@ svg.ic{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.7;str
 
 /* In / xuất PDF */
 @media print{
-  @page{size:1920px 1080px;margin:0}
   html,body{background:#fff;overflow:visible}
   #fit{position:static;display:block}
   .stage{transform:none!important;position:relative;left:0;top:0}

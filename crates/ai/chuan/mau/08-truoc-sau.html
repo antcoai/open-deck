@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>So sánh trước và sau</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<style>
+  .cmp{position:absolute;left:140px;right:140px;top:360px;display:grid;grid-template-columns:1fr 1fr;gap:80px}
+  .sd{border-radius:28px;padding:46px 48px;min-height:520px}
+  .sd.a{background:#fff;border:1px solid var(--line)}
+  .sd.b{background:var(--navy);color:#fff}
+  .sd .big{font-size:88px;font-weight:700;letter-spacing:-.04em;margin-top:30px;line-height:1}
+  .sd .big small{font-size:28px;font-weight:600;margin-left:10px;letter-spacing:0}
+  .sd.a .big{color:var(--clay)}
+  .sd.b .big{color:var(--mint)}
+  .sd.a .big small{color:var(--muted)}
+  .sd.b .big small{color:rgba(255,255,255,.6)}
+  .sd ul{list-style:none;margin:40px 0 0;padding:0;display:grid;gap:18px}
+  .sd li{display:flex;gap:16px;font-size:22px;line-height:1.45;color:var(--body)}
+  .sd.b li{color:rgba(255,255,255,.85)}
+  .sd li::before{content:"";flex:none;width:28px;height:28px;margin-top:2px;border-radius:50%}
+  .sd.a li::before{background:var(--clay-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23c6612a' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M7 7l10 10M17 7L7 17'/%3E%3C/svg%3E") center/14px no-repeat}
+  .sd.b li::before{background:var(--mint) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230a2629' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/15px no-repeat}
+  .arw{position:absolute;left:50%;top:590px;width:88px;height:88px;margin-left:-44px;border-radius:50%;background:var(--mint);color:var(--navy);display:grid;place-items:center;box-shadow:0 20px 40px -16px rgba(15,80,73,.6);z-index:2}
+  .arw svg.ic{width:36px;height:36px;stroke-width:2.4}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker" data-a="fade">Hiệu quả</div>
+  <div class="head">
+    <h2 class="h2" data-a="up">Làm báo cáo <em>nhanh gấp 3 lần</em></h2>
+  </div>
+  <div class="cmp">
+    <div class="sd a" data-a="left" style="--d:2">
+      <span class="pill clay">Trước đây</span>
+      <div class="big">5 ngày<small>mỗi báo cáo</small></div>
+      <ul>
+        <li>Gom số liệu thủ công từ 6 file Excel</li>
+        <li>Gửi email qua lại nhiều vòng để duyệt</li>
+        <li>Thường xuyên lệch phiên bản giữa các phòng</li>
+      </ul>
+    </div>
+    <div class="sd b" data-a="right" style="--d:4">
+      <span class="pill">Với Sổ Tay Số</span>
+      <div class="big">1,5 ngày<small>mỗi báo cáo</small></div>
+      <ul>
+        <li>Số liệu tự đổ về một bảng chung</li>
+        <li>Duyệt ngay trên ghi chú, có lịch sử sửa</li>
+        <li>Một phiên bản duy nhất cho cả công ty</li>
+      </ul>
+    </div>
+  </div>
+  <div class="arw" data-a="pop" style="--d:6"><i data-i="arrow"></i></div>
+</section></div>
+</body>
+</html>

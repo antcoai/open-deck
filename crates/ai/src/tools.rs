@@ -151,7 +151,7 @@ pub trait ToolEnv: Send + Sync {
     /// Báo app các file vừa bị đổi.
     fn changed(&self, files: Vec<PathBuf>);
     /// Tạo bộ slide mới từ khuôn rồi mở.
-    fn new_deck<'a>(&'a self, title: String) -> BoxFut<'a, Result<PathBuf, String>>;
+    fn new_deck<'a>(&'a self, title: String, format: Option<String>) -> BoxFut<'a, Result<PathBuf, String>>;
     /// Ghi nhớ (None = không có, công cụ ghi nhớ báo lỗi).
     fn brief(&self) -> Option<Brief>;
     fn set_brief(&self, upd: &Value) -> Option<Brief>;
@@ -164,6 +164,7 @@ pub struct Tools {
     pub ops: Arc<dyn DeckOps>,
     pub shots: Arc<dyn Screenshotter>,
     pub attach: Attachments,
+    pub library: Arc<crate::library::Library>,
     pub env: Arc<dyn ToolEnv>,
 }
 
@@ -236,7 +237,25 @@ impl Tools {
         let g = |k: &str| a.get(k);
         match name {
             "get_deck" => self.get_deck(),
-            "get_standard" => Ok(text(standard())),
+            "get_interactive" => match g("id").and_then(Value::as_str).filter(|s| !s.is_empty()) {
+                Some(id) => deck::od::recipe_html(id).map(text).ok_or_else(|| format!("Không có slide tương tác \"{id}\". Gọi get_interactive không có id để xem danh sách.")),
+                None => Ok(text(deck::od::recipes_index())),
+            },
+            "get_resources" => {
+                let a = |k: &str| g(k).and_then(Value::as_str).map(str::to_string);
+                crate::kho::tool(a("field").as_deref(), a("q").as_deref(), a("id").as_deref()).await.map(text)
+            }
+            "get_standard" => {
+                // bộ không phải trình chiếu: kỹ năng riêng của loại ấn phẩm (hướng dẫn + trang mẫu đúng khổ)
+                let fmt = self.ops.deck().and_then(|d| deck::format::resolve(d.format.as_deref(), d.size)).filter(|f| !f.is_slides());
+                match (g("mau").and_then(Value::as_str).filter(|s| !s.is_empty()), fmt) {
+                    (Some(id), Some(f)) if crate::khuon::variant_html(f, id).is_some() => Ok(text(crate::khuon::variant_html(f, id).unwrap())),
+                    (Some(id), _) if crate::khuon::hoa_tiet(id).is_some() => Ok(text(crate::khuon::hoa_tiet(id).unwrap().to_string())),
+                    (Some(id), _) => crate::mau::find(id).map(|m| text(crate::mau::html(&m))).ok_or_else(|| format!("Không có trang mẫu \"{id}\"")),
+                    (None, Some(f)) => Ok(text(crate::khuon::skill_text(f).unwrap_or_else(standard))),
+                    (None, None) => Ok(text(standard())),
+                }
+            }
             "read_slide" => {
                 let s = self.at(g("slide"))?;
                 let html = self.read(&s.file)?;
@@ -307,12 +326,15 @@ impl Tools {
                 Ok(text("Đã cập nhật."))
             }
             "set_deck_info" => self.set_deck_info(&a),
+            "set_format" => self.set_format(&a),
             "set_theme" => self.set_theme(&a),
             "create_deck" => {
                 let title = js(g("title"));
-                self.env.new_deck(title.clone()).await?;
+                let fmt = g("format").and_then(Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+                self.env.new_deck(title.clone(), fmt.clone()).await?;
                 let n = self.ops.deck().map(|d| d.slides.len()).unwrap_or(0);
-                Ok(text(format!("Đã tạo và mở bộ \"{title}\" với {n} slide mẫu. Viết lại hoặc xoá các slide mẫu.")))
+                let f = fmt.as_deref().and_then(deck::format::find).unwrap_or(deck::format::default());
+                Ok(text(format!("Đã tạo và mở bộ \"{title}\" ({}) với {n} trang mẫu. Viết lại hoặc xoá các trang mẫu.", f.describe())))
             }
             "view_slides" => {
                 let mut ns: Vec<Value> = Vec::new();
@@ -350,6 +372,13 @@ impl Tools {
                     }
                     if s.notes.is_empty() {
                         out.push(format!("Slide {}: chưa có ghi chú người nói", i + 1));
+                    }
+                }
+                if let Some(fonts) = deck::read_deck_fonts(&d.root) {
+                    if let Some(ws) = fonts.get("warnings").and_then(Value::as_array) {
+                        for w in ws.iter().filter_map(Value::as_str) {
+                            out.push(format!("Lưu ý font: {w}"));
+                        }
                     }
                 }
                 Ok(text(if out.is_empty() { format!("Không có lỗi ({} slide).", d.slides.len()) } else { out.join("\n") }))
@@ -403,6 +432,39 @@ impl Tools {
                 let src = self.tx(|touch| self.ops.upload(&d.slides[0].file, &at.name, &bytes, touch))?;
                 Ok(text(format!("Dùng trong slide: <img src=\"{src}\" alt=\"\">")))
             }
+            "read_deck_text" => {
+                let filter: Option<Vec<usize>> = g("slides")
+                    .and_then(Value::as_array)
+                    .map(|arr| arr.iter().filter_map(|v| js_int(Some(v)).filter(|&n| n >= 1).map(|n| n as usize)).collect());
+                let slides = crate::spell::extract_deck_texts(self.ops.as_ref(), filter.as_deref())?;
+                Ok(text_json(edit::spell::compact_json(&slides)))
+            }
+            "patch_deck_text" => {
+                let raw = g("patches").and_then(Value::as_array).ok_or("patches is not iterable")?;
+                let mut patches = Vec::new();
+                for p in raw {
+                    let slide = js_int(p.get("slide")).filter(|&n| n >= 1).ok_or("slide không hợp lệ")? as usize;
+                    let block_id = js(p.get("blockId"));
+                    let find = js(p.get("find"));
+                    let replace = js(p.get("replace"));
+                    patches.push((slide, edit::spell::TextPatch { block_id, find, replace }));
+                }
+                let rep = self.tx(|touch| crate::spell::apply_deck_patches(self.ops.as_ref(), &patches, None, touch))?;
+                let mut msg = format!("Đã sửa {} chỗ ở {} slide.", rep.applied, rep.changed_slides.len());
+                if !rep.skipped.is_empty() {
+                    msg.push_str(&format!(" Bỏ qua: {}", rep.skipped.join(" · ")));
+                }
+                Ok(text(msg))
+            }
+            "use_skill" => {
+                let id = js(g("id"));
+                Ok(text(self.library.guide(&id)?))
+            }
+            "read_skill_file" => {
+                let id = js(g("id"));
+                let file = js(g("file"));
+                Ok(text(self.library.file(&id, &file)?))
+            }
             _ => match self.clone_call(name, &a).await {
                 Some(r) => r,
                 None => Err(format!("Không có công cụ {name}")),
@@ -436,6 +498,7 @@ impl Tools {
             .collect();
         Ok(text_json(json!({
             "title": d.title, "standard": !root.is_empty(), "size": [d.size.0, d.size.1],
+            "format": deck::format::resolve(d.format.as_deref(), d.size).map(|f| f.describe()),
             "slides": slides, "colors": colors,
             "images": images.into_iter().take(60).map(|f| format!("assets/img/{f}")).collect::<Vec<_>>(),
             "attachments": self.env.files(),
@@ -447,6 +510,12 @@ impl Tools {
         let slides = a.get("slides").and_then(Value::as_array).cloned().unwrap_or_default();
         if slides.is_empty() {
             return Err("Không có slide nào để thêm.".into());
+        }
+        // ấn phẩm có số trang cố định (banner 1 trang…): không thêm trang mặc định
+        if let Some(f) = deck::format::resolve(d.format.as_deref(), d.size) {
+            if let Some(max) = f.max_pages().filter(|m| d.slides.len() + slides.len() > *m) {
+                return Err(format!("Khổ {} chỉ có tối đa {max} trang (bộ đang có {}). Không thêm trang: viết đè trang có sẵn bằng write_slide.", f.name, d.slides.len()));
+            }
         }
         let after = a.get("after").and_then(Value::as_f64).unwrap_or(0.0);
         let pos = after.min(d.slides.len() as f64).max(0.0) as usize;
@@ -519,6 +588,68 @@ impl Tools {
         self.ops.reload();
         r?;
         Ok(text("Đã cập nhật thông tin bài."))
+    }
+
+    /// Đổi khổ cả bộ: ghi size + format (deck.json hoặc DECK trong config.js); bộ dùng khuôn chuẩn
+    /// đời cũ (deck.js cố định 1920×1080) thì cập nhật deck.js/deck.css để khung theo khổ mới.
+    fn set_format(&self, a: &Value) -> R<Vec<Content>> {
+        static RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"window\.DECK\s*=\s*\{[\s\S]*?\n\s*\};?").unwrap());
+        let id = a.get("format").and_then(Value::as_str).unwrap_or_default();
+        let f = deck::format::find(id).ok_or_else(|| format!("Không có khổ \"{id}\"."))?;
+        let d = self.deck_now()?;
+        let old = d.size;
+        let r = self.tx(|touch| {
+            if d.source == DeckSource::DeckJson {
+                let p = d.root.join("deck.json");
+                let mut j: Value = serde_json::from_str(&std::fs::read_to_string(&p).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+                j["size"] = json!([f.w, f.h]);
+                j["format"] = json!(f.id);
+                self.ops.write_file(&p, &(serde_json::to_string_pretty(&j).unwrap() + "\n"), touch)?;
+            }
+            let p = d.root.join("assets/config.js");
+            if p.exists() {
+                let code = std::fs::read_to_string(&p).map_err(|e| e.to_string())?;
+                if RE.is_match(&code) {
+                    let mut next = crate::deckops::read_window_vars(&code)?.get("DECK").and_then(Value::as_object).cloned().unwrap_or_default();
+                    next.insert("size".into(), json!([f.w, f.h]));
+                    next.insert("format".into(), json!(f.id));
+                    let body = next.iter().map(|(k, v)| format!("  {}: {}", serde_json::to_string(k).unwrap().trim_matches('"'), serde_json::to_string(v).unwrap())).collect::<Vec<_>>().join(",\n");
+                    let lit = format!("window.DECK = {{\n{body}\n}};");
+                    self.ops.write_file(&p, &RE.replace(&code, regex::NoExpand(&lit)), touch)?;
+                } else if d.source == DeckSource::ConfigJs {
+                    return Err("Bộ này không có phần thông tin chung (window.DECK) để ghi khổ.".into());
+                }
+            }
+            // khuôn chuẩn đời cũ: thay deck.js, cho .stage theo biến --sw/--sh
+            let css = d.root.join("assets/deck.css");
+            if std::fs::read_to_string(&css).is_ok_and(|c| c.contains(crate::mau::MARK)) {
+                let js = d.root.join("assets/deck.js");
+                if std::fs::read_to_string(&js).is_ok_and(|c| !c.contains("DECK.size")) {
+                    if let Some((_, b)) = crate::prompt::TEMPLATE.iter().find(|(p, _)| *p == "assets/deck.js") {
+                        self.ops.write_file(&js, &String::from_utf8_lossy(b), touch)?;
+                    }
+                }
+                // văn bản, giấy khen cần phông có chân Noto Serif
+                if matches!(f.layout, deck::format::Layout::Document | deck::format::Layout::Certificate) {
+                    for (p, b) in crate::prompt::TEMPLATE.iter().filter(|(p, _)| p.starts_with("assets/fonts/ns-")) {
+                        let to = d.root.join(p);
+                        if !to.exists() {
+                            touch(&to);
+                            std::fs::write(&to, b).map_err(|e| e.to_string())?;
+                        }
+                    }
+                }
+                let c = std::fs::read_to_string(&css).unwrap_or_default();
+                if c.contains(".stage{width:1920px;height:1080px;") {
+                    self.ops.write_file(&css, &c.replacen(".stage{width:1920px;height:1080px;", ".stage{width:var(--sw,1920px);height:var(--sh,1080px);", 1), touch)?;
+                }
+            }
+            Ok(())
+        });
+        self.ops.reload();
+        r?;
+        let n = d.slides.len();
+        Ok(text(format!("Đã đổi khổ từ {}×{} sang {}. Bố cục cũ chưa hợp khổ mới: xem từng trang (view_slides) và viết lại cả {n} trang theo khổ mới (write_slide), giữ nội dung.", old.0, old.1, f.describe())))
     }
 
     fn set_theme(&self, a: &Value) -> R<Vec<Content>> {

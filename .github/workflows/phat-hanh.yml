@@ -1,0 +1,101 @@
+# Đóng gói OpenDeck cho macOS (chip M và Intel), Windows, Linux.
+# Đẩy nhánh phat-hanh → đóng gói, chạy thử app vừa đóng gói, để file ở mục Artifacts.
+# Đẩy tag v* → như trên, rồi tạo bản phát hành trên GitHub kèm các file tải về.
+name: Phát hành
+on:
+  push:
+    branches: [phat-hanh]
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, name: mac-arm64, target: aarch64-apple-darwin }
+          - { os: macos-latest, name: mac-x64, target: x86_64-apple-darwin }
+          - { os: windows-latest, name: win-x64, target: x86_64-pc-windows-msvc }
+          - { os: ubuntu-22.04, name: linux-x64, target: x86_64-unknown-linux-gnu }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with: { key: '${{ matrix.target }}' }
+      - uses: taiki-e/install-action@v2
+        with: { tool: 'wasm-bindgen-cli@0.2.130,cargo-deb' }
+      - name: Thư viện hệ thống (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev \
+            libxdo-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libx11-dev libxcursor-dev libxrandr-dev libxi-dev xvfb
+      - name: Bridge (WASM)
+        run: bash scripts/build-bridge.sh
+      - name: Build app
+        run: cargo build --release --locked -p opendeck --target ${{ matrix.target }}
+      - name: Đóng gói
+        run: bash scripts/goi/dong-goi.sh ${{ matrix.name }} ${{ matrix.target }} "${GITHUB_REF_NAME}"
+      - name: Chạy thử (mở trang chủ, mở gói mẫu)
+        # máy Intel không chạy được trên runner chip M; chỉ thử bản cùng kiến trúc
+        if: matrix.name != 'mac-x64'
+        timeout-minutes: 6
+        continue-on-error: true
+        run: |
+          case "${{ matrix.name }}" in
+            mac-*) hdiutil attach -nobrowse -mountpoint /tmp/od dist/*.dmg >/dev/null; APP=/tmp/od/OpenDeck.app/Contents/MacOS/opendeck ;;
+            win-*) 7z x -oxx dist/*.zip >/dev/null; APP=xx/OpenDeck/OpenDeck.exe ;;
+            *) tar -C /tmp -xzf dist/*.tar.gz; APP=/tmp/OpenDeck/opendeck ;;
+          esac
+          mkdir -p thu/home
+          RUN=("$APP"); [ "$RUNNER_OS" = Linux ] && RUN=(xvfb-run -a "$APP")
+          OPENDECK_HOME="$PWD/thu/home" OPENDECK_SELFTEST="$PWD/crates/ai/chuan/template" "${RUN[@]}" > thu/out.txt 2> thu/err.txt &
+          pid=$!
+          for i in $(seq 90); do grep -q "MARK deck" thu/out.txt 2>/dev/null && break; kill -0 $pid 2>/dev/null || break; sleep 2; done
+          kill $pid 2>/dev/null || true
+          echo "--- stdout"; head -40 thu/out.txt; echo "--- stderr"; tail -40 thu/err.txt
+          grep -q "MARK home" thu/out.txt && grep -q "MARK deck" thu/out.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OpenDeck-${{ matrix.name }}
+          path: dist/*
+          if-no-files-found: error
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: OpenDeck-*, merge-multiple: true, path: tai-ve }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > ghi-chu.md <<N
+          | Máy của bạn | Tải file |
+          |---|---|
+          | Windows 10/11 | OpenDeck-win-x64.zip (giải nén, mở OpenDeck.exe) |
+          | Mac chip M1 trở lên | OpenDeck-mac-arm64.dmg |
+          | Mac chip Intel | OpenDeck-mac-x64.dmg |
+          | Linux (Ubuntu, Debian) | opendeck_*.deb |
+          | Linux khác | OpenDeck-linux-x64.tar.gz |
+
+          App chưa có chữ ký số nên lần đầu mở máy sẽ cảnh báo.
+          - Mac: chuột phải vào OpenDeck → Mở → Mở. Nếu báo "bị hỏng", chạy trong Terminal: \`xattr -cr /Applications/OpenDeck.app\`
+          - Windows: bấm "Thông tin bổ sung" (More info) → "Vẫn chạy" (Run anyway).
+          N
+          gh release create "$TAG" tai-ve/* -R "$GITHUB_REPOSITORY" --title "OpenDeck ${TAG#v}" --notes-file ghi-chu.md

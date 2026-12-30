@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Đồ thị kéo được</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .ghi{position:absolute;left:140px;top:300px;width:560px;display:flex;flex-direction:column;gap:26px}
+  .ghi > od-math{font-size:40px;color:var(--navy)}
+  .ghi p{margin:0;font-size:25px;line-height:1.5;color:#334}
+  .hoi{font-size:26px}
+  #tl{font-size:26px;color:#0a7d4f;font-weight:600}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker">Toán 10 · Hàm số bậc hai</div>
+  <div class="head"><div class="h2">Kéo <em>a, b, c</em> và quan sát parabol</div></div>
+  <div class="ghi">
+    <od-math>y = a x^2 + b x + c</od-math>
+    <p>Kéo các thanh trượt dưới đồ thị. Để ý bề lõm khi <b>a</b> đổi dấu, và đỉnh di chuyển khi đổi <b>b</b>.</p>
+    <div class="card hoi">Khi nào parabol <b>không cắt</b> trục hoành?
+      <div style="margin-top:16px"><button class="pill" data-od-on="click: toggle #tl">Xem đáp án</button></div>
+      <div id="tl" hidden style="margin-top:14px">Khi <od-math inline>\Delta = b^2 - 4ac &lt; 0</od-math></div>
+    </div>
+  </div>
+  <od-graph id="parabol" fn="a*x^2+b*x+c" x="-6,6" y="-6,8" params="a:-3,3,1,0.5; b:-5,5,0,1; c:-5,5,-2,1"
+    style="position:absolute;left:760px;top:260px;width:1020px;height:700px"></od-graph>
+</section></div>
+</body>
+</html>

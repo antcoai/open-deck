@@ -11,10 +11,15 @@
  },
  {
   "name": "get_standard",
-  "description": "Chuẩn slide HTML: danh mục class, bố cục, icon, và mã nguồn slide mẫu. Đọc trước khi viết slide mới.",
+  "description": "Chuẩn slide HTML: danh mục class, bố cục, icon, mã nguồn slide mẫu và danh sách 20 slide mẫu dựng sẵn. Đọc trước khi viết slide mới. Truyền mau = id để lấy mã nguồn một slide mẫu dựng sẵn rồi chép bố cục.",
   "inputSchema": {
    "type": "object",
-   "properties": {},
+   "properties": {
+    "mau": {
+     "type": "string",
+     "description": "id slide mẫu dựng sẵn (vd: bieu-do-cot), id trang mẫu của khổ đang làm, hoặc hoạ tiết \"hoa-tiet:tên\" (vd hoa-tiet:trong-dong) để lấy mã SVG; bỏ trống để đọc chuẩn"
+    }
+   },
    "required": [],
    "additionalProperties": false
   }
@@ -301,13 +306,39 @@
  },
  {
   "name": "create_deck",
-  "description": "Tạo bộ slide MỚI theo khuôn chuẩn (5 slide mẫu) rồi mở nó. Bộ đang mở giữ nguyên.",
+  "description": "Tạo bộ MỚI rồi mở nó: bài trình chiếu (khuôn chuẩn 5 slide mẫu) hoặc ấn phẩm khác theo khổ (tài liệu A4, tờ gấp, poster, tờ rơi, standee, giấy khen, danh thiếp, bài đăng mạng xã hội, story, ảnh bìa, thumbnail, banner), kèm trang mẫu đúng khổ. Bộ đang mở giữ nguyên.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "title": {
      "type": "string",
      "description": "tên bài"
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "slide-16-9",
+      "a4-doc",
+      "brochure-3",
+      "poster-a3",
+      "flyer-a5",
+      "standee",
+      "certificate",
+      "name-card",
+      "post-square",
+      "post-portrait",
+      "story",
+      "fb-cover",
+      "yt-thumb",
+      "web-banner",
+      "ad-wide",
+      "bang-ron",
+      "bang-ron-tay",
+      "phuon-doc",
+      "phong-hoi-truong",
+      "web-page"
+     ],
+     "description": "khổ: slide-16-9 = Bài trình chiếu, a4-doc = Tài liệu A4, brochure-3 = Tờ gấp 3, poster-a3 = Poster, flyer-a5 = Tờ rơi A5, standee = Standee, certificate = Giấy khen, name-card = Danh thiếp, post-square = Bài đăng vuông, post-portrait = Bài đăng dọc 4:5, story = Story / Reels, fb-cover = Ảnh bìa Facebook, yt-thumb = Thumbnail YouTube, web-banner = Banner web, ad-wide = Quảng cáo ngang, bang-ron = Băng rôn ngang 1×5 m, bang-ron-tay = Băng rôn cổ vũ 0,6×2,5 m, phuon-doc = Phướn dọc 0,8×2 m, phong-hoi-truong = Phông hội trường 5×3 m, web-page = Trang web (cuộn dọc, co giãn, gửi qua link). Bỏ trống = bài trình chiếu 16:9."
     }
    },
    "required": [
@@ -652,6 +683,183 @@
     "bg",
     "ink",
     "accent"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_interactive",
+  "description": "Kho slide tương tác (od.js): thẻ bấm hiện ý nghĩa, lời giải từng bước, điền đáp án, trắc nghiệm chấm điểm, đồ thị kéo tham số, hình 3D xoay được, công thức toán/hoá, trò chơi cả lớp (<od-game>: hứng đáp án, lật thẻ ghép cặp, bắn bong bóng). Bỏ trống id để xem danh sách và cú pháp khối/hành động; truyền id để lấy HTML một slide mẫu rồi chép, chỉ thay nội dung.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "id slide mẫu (vd: trac-nghiem, game-ban-bong), bỏ trống để xem danh sách"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "get_resources",
+  "description": "Kho tài nguyên theo lĩnh vực trên máy chủ OpenDeck: slide tương tác dựng sẵn cho từng môn/lĩnh vực (trò chơi, công thức có hình minh hoạ chuyển động, mô phỏng, đồ thị, câu hỏi…). Dùng khi tạo slide cho một môn cụ thể: gọi không có id (lọc bằng field và q) để xem danh sách, rồi gọi với id để lấy HTML, chép nguyên và chỉ thay nội dung như get_interactive. Kho chưa có thứ phù hợp thì dùng get_interactive.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "field": {
+     "type": "string",
+     "description": "lĩnh vực để lọc (vd: Toán, Vật lý, Hoá học), bỏ trống để xem mọi lĩnh vực"
+    },
+    "q": {
+     "type": "string",
+     "description": "từ khoá tìm trong tên, mô tả, thẻ (vd: parabol, phân số, trò chơi)"
+    },
+    "id": {
+     "type": "string",
+     "description": "id tài nguyên để lấy HTML slide"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "set_format",
+  "description": "Đổi khổ CẢ BỘ đang mở (vd bài trình chiếu → bài đăng vuông, poster → tờ rơi A5). Chỉ đổi khung; sau đó phải viết lại từng trang cho hợp khổ mới. Người dùng muốn giữ bản cũ thì create_deck với khổ mới rồi chép nội dung sang.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "type": "string",
+     "enum": [
+      "slide-16-9",
+      "a4-doc",
+      "brochure-3",
+      "poster-a3",
+      "flyer-a5",
+      "standee",
+      "certificate",
+      "name-card",
+      "post-square",
+      "post-portrait",
+      "story",
+      "fb-cover",
+      "yt-thumb",
+      "web-banner",
+      "ad-wide",
+      "bang-ron",
+      "bang-ron-tay",
+      "phuon-doc",
+      "phong-hoi-truong"
+     ],
+     "description": "mã khổ mới"
+    }
+   },
+   "required": [
+    "format"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read_deck_text",
+  "description": "Đọc chỉ phần chữ của bộ slide (Title: tiêu đề sidebar/HTML, Body: chữ hiển thị, Notes: ghi chú người nói) dạng JSON gọn — bỏ qua HTML/CSS/SVG/comment. Luôn ưu tiên dùng công cụ này khi rà soát chính tả, dấu câu, hoặc nội dung toàn bài để tiết kiệm token.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "slides": {
+     "type": "array",
+     "items": {
+      "type": "integer"
+     },
+     "description": "danh sách số slide (từ 1). Bỏ trống để đọc cả bộ."
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "patch_deck_text",
+  "description": "Sửa chữ xác định theo blockId lấy từ read_deck_text (giữ nguyên 100% HTML/CSS/SVG/comment). Với blockId = \"t1\" hoặc \"n0\" sẽ sửa metadata trong deck.json/config.js; còn lại sửa đúng text node.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "patches": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "slide": {
+        "type": "integer",
+        "description": "số slide, từ 1"
+       },
+       "blockId": {
+        "type": "string",
+        "description": "mã khối từ read_deck_text (t1, t2, b1, n0, n1...)"
+       },
+       "find": {
+        "type": "string",
+        "description": "đoạn chữ cũ trong khối (xuất hiện đúng 1 lần)"
+       },
+       "replace": {
+        "type": "string",
+        "description": "đoạn chữ mới"
+       }
+      },
+      "required": [
+       "slide",
+       "blockId",
+       "find",
+       "replace"
+      ],
+      "additionalProperties": false
+     }
+    }
+   },
+   "required": [
+    "patches"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "use_skill",
+  "description": "Đọc hướng dẫn đầy đủ của một kỹ năng chuyên sâu trong danh mục kỹ năng đang bật.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "mã kỹ năng"
+    }
+   },
+   "required": [
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "read_skill_file",
+  "description": "Đọc tài liệu chữ kèm theo của một kỹ năng chuyên sâu.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string",
+     "description": "mã kỹ năng"
+    },
+    "file": {
+     "type": "string",
+     "description": "đường dẫn tài liệu tương đối"
+    }
+   },
+   "required": [
+    "id",
+    "file"
    ],
    "additionalProperties": false
   }

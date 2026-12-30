@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Trò chơi: Bắn bong bóng</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<!-- Nội dung trò chơi: chỉ sửa khối JSON này. Không cần viết code: <od-game> lo luật chơi, hai màn, điểm. -->
+<script type="application/json" data-od-data id="du-lieu">
+{
+  "tieuDe": "Bắn số chia hết cho 3",
+  "thoiGian": 40,
+  "dung": [3, 6, 9, 12, 15, 18, 21, 24, 27, 30],
+  "sai": [4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 20, 22, 25]
+}
+</script>
+</head>
+<body>
+<div id="fit"><section class="stage" data-nofoot>
+  <od-game type="ban-bong" data="#du-lieu" style=""></od-game>
+</section></div>
+</body>
+</html>

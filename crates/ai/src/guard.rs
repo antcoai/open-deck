@@ -80,6 +80,8 @@ impl Scan {
                     if let Some(src) = get("src") {
                         self.active.push(format!("script {src}"));
                         self.refs.push(src.to_string());
+                    } else if get("type").is_some_and(|v| v.trim().eq_ignore_ascii_case("application/json")) {
+                        // khối dữ liệu (trò chơi <od-game>, data-od-data): trình duyệt không chạy
                     } else {
                         self.active.push(format!("script: {}", child_text().trim()));
                     }
@@ -143,8 +145,13 @@ pub fn scan(html: &str) -> Scan {
 }
 
 /// Lỗi nếu bản mới có thứ bị cấm; trả về các cảnh báo. root/rel để kiểm file tồn tại.
+/// `<body class="… web …">` của mục trang web.
+static WEB_BODY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r#"(?is)<body\b[^>]*\bclass\s*=\s*["'][^"']*\bweb\b"#).unwrap());
+
 pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<String>, String> {
     static OWN_JS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(^|/)assets/[\w./-]+\.js$").unwrap());
+    // od.js (slide tương tác) do app chép vào bộ khi ghi slide: được nạp dù bộ chưa có
+    static OD_JS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(\.\./)*assets/od\.js$").unwrap());
     static PH: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\]\n]{3,60}\]").unwrap());
     let now = scan(html);
     let had: HashSet<String> = if old.is_empty() { HashSet::new() } else { scan(old).active.into_iter().collect() };
@@ -158,7 +165,7 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
                 return false;
             }
             // script nạp file .js có sẵn trong assets/ của bộ slide thì được
-            let own = a.strip_prefix("script ").is_some_and(|src| !src.contains(':') && !EXT.is_match(src) && OWN_JS.is_match(src) && exists(src));
+            let own = a.strip_prefix("script ").is_some_and(|src| !src.contains(':') && !EXT.is_match(src) && OWN_JS.is_match(src) && (exists(src) || OD_JS.is_match(src)));
             !own
         })
         .collect();
@@ -167,9 +174,17 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
         return Err(format!("Không được thêm vào slide: {}. Chỉ dùng HTML/CSS tĩnh, hiệu ứng data-a, icon data-i, file có sẵn trong assets/.", head(&list, 300)));
     }
     let mut warn = Vec::new();
-    if root.join("assets").join("deck.css").exists() {
+    // mục trang web (body.web, bộ có assets/web.css): co giãn, không có khung .stage
+    let web = root.join("assets").join("web.css").exists() && WEB_BODY.is_match(html);
+    if web {
+        for f in ["assets/web.css", "assets/config.js", "assets/deck.js"] {
+            if !html.contains(f) {
+                return Err(format!("Mục trang web phải nạp ../{f}."));
+            }
+        }
+    } else if root.join("assets").join("deck.css").exists() {
         if !now.stage {
-            return Err("Slide thiếu <section class=\"stage\"> (khung 1920×1080).".into());
+            return Err("Slide thiếu <section class=\"stage\"> (khung theo khổ của bộ).".into());
         }
         for f in ["assets/deck.js", "assets/config.js"] {
             if !html.contains(f) {
@@ -181,7 +196,7 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
         }
     }
     let mut seen = HashSet::new();
-    let miss: Vec<&str> = now.refs.iter().filter(|u| seen.insert(u.as_str())).filter(|u| !exists(u)).map(|s| s.as_str()).collect();
+    let miss: Vec<&str> = now.refs.iter().filter(|u| seen.insert(u.as_str())).filter(|u| !exists(u) && !OD_JS.is_match(u)).map(|s| s.as_str()).collect();
     if !miss.is_empty() {
         warn.push(format!("Thiếu file: {}", miss.iter().take(6).copied().collect::<Vec<_>>().join(", ")));
     }
@@ -191,6 +206,27 @@ pub fn check_slide(html: &str, old: &str, root: &Path, rel: &str) -> Result<Vec<
         warn.push(format!("Còn chữ mẫu chưa thay: {}", ph.iter().take(5).copied().collect::<Vec<_>>().join(" ")));
     }
     Ok(warn)
+}
+
+/// Kiểm tra an toàn cho đoạn SVG/HTML rời lưu vào Kho tài sản cá nhân (chặn `<script>`, event handler, `<foreignObject>`…).
+pub fn check_vault_fragment(kind: &str, content: &str) -> Result<(), String> {
+    let trimmed = content.trim();
+    if trimmed.is_empty() {
+        return Err("Nội dung SVG/HTML đang trống.".into());
+    }
+    let lo = trimmed.to_ascii_lowercase();
+    if kind.eq_ignore_ascii_case("svg") && !lo.contains("<svg") {
+        return Err("File SVG phải chứa thẻ <svg> hợp lệ.".into());
+    }
+    if lo.contains("<foreignobject") {
+        return Err("Không cho phép <foreignObject> trong tài sản Kho offline.".into());
+    }
+    let s = scan(trimmed);
+    if !s.active.is_empty() {
+        let list = s.active.iter().take(4).map(String::as_str).collect::<Vec<_>>().join("; ");
+        return Err(format!("Kho tài sản từ chối nội dung không an toàn: {}", head(&list, 260)));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -248,6 +284,19 @@ mod tests {
         assert!(check_slide(&ok, "", d.path(), "slides/01.html").is_err());
         std::fs::write(d.path().join("assets/extra.js"), "").unwrap();
         assert_eq!(check_slide(&ok, "", d.path(), "slides/01.html").unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn cho_slide_tuong_tac_od_js_va_khoi_du_lieu() {
+        let d = deck_dir();
+        // od.js chưa có trong bộ vẫn được nạp (app chép vào khi ghi), khối JSON không phải code
+        let game = page(r##"<od-game type="ghep-cap" data="#du-lieu"></od-game>"##,
+            r##"<script src="../assets/od.js"></script><script type="application/json" data-od-data id="du-lieu">{"cap":[["a","b"]]}</script>"##);
+        assert_eq!(check_slide(&game, "", d.path(), "slides/01.html").unwrap(), Vec::<String>::new());
+        // code JS viết thẳng vẫn bị chặn, kể cả cạnh od.js; script giả làm JSON bằng type khác cũng bị chặn
+        for bad in [r#"<script src="../assets/od.js"></script><script>od.next()</script>"#, r#"<script type="text/javascript">1</script>"#, r#"<script src="../assets/odx.js"></script>"#] {
+            assert!(check_slide(&page("", bad), "", d.path(), "slides/01.html").is_err(), "{bad}");
+        }
     }
 
     #[test]

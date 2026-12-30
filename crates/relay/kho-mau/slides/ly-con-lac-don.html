@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Con lắc đơn dao động</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .ghi{position:absolute;left:140px;top:290px;width:560px;display:flex;flex-direction:column;gap:24px}
+  .ghi > od-math{font-size:44px;color:var(--navy)}
+  .ghi p{margin:0;font-size:24px;line-height:1.5;color:#334}
+  .lac{position:absolute;left:760px;top:250px;width:420px;height:640px}
+  .lac svg{width:100%;height:100%;overflow:visible}
+  /* chu kỳ 2 giây; đổi biên độ: sửa 20deg */
+  .day{transform-origin:210px 20px;animation:dao 2s ease-in-out infinite alternate}
+  @keyframes dao{from{transform:rotate(20deg)}to{transform:rotate(-20deg)}}
+  od-graph{position:absolute;left:1200px;top:270px;width:600px;height:560px}
+</style>
+</head>
+<!-- Trái: con lắc chuyển động bằng CSS (không cần code). Phải: đồ thị li độ x = A·cos(ωt), kéo A và ω. -->
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker">Vật lý 11 · Dao động</div>
+  <div class="head"><div class="h2">Con lắc đơn <em>dao động điều hoà</em></div></div>
+  <div class="ghi">
+    <od-math>T = 2\pi\sqrt{\dfrac{\ell}{g}}</od-math>
+    <p>Với góc lệch nhỏ, chu kỳ chỉ phụ thuộc chiều dài dây <od-math inline>\ell</od-math> và gia tốc trọng trường <od-math inline>g</od-math>, không phụ thuộc khối lượng quả nặng.</p>
+    <od-math>x = A\cos(\omega t + \varphi)</od-math>
+    <p>Kéo <b>A</b> và <b>ω</b> ở đồ thị bên phải để thấy biên độ và tần số đổi thế nào.</p>
+  </div>
+  <div class="lac">
+    <svg viewBox="0 0 420 640">
+      <rect x="60" y="6" width="300" height="14" rx="4" fill="#c9ced6"/>
+      <line x1="210" y1="20" x2="210" y2="560" stroke="#e3e6ea" stroke-width="2" stroke-dasharray="6 8"/>
+      <g class="day">
+        <line x1="210" y1="20" x2="210" y2="500" stroke="var(--navy)" stroke-width="3"/>
+        <circle cx="210" cy="520" r="34" fill="var(--teal-2)"/>
+      </g>
+    </svg>
+  </div>
+  <od-graph fn="A*cos(w*x)" x="0,10" y="-3,3" params="A:0.5,2.5,2,0.1; w:0.5,4,1.5,0.1"></od-graph>
+</section></div>
+</body>
+</html>

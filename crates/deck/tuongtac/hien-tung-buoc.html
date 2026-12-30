@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Lời giải từng bước</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .de{position:absolute;left:140px;top:290px;width:560px;display:flex;flex-direction:column;gap:24px}
+  .de od-math{font-size:40px;color:var(--navy)}
+  .de p{margin:0;font-size:26px;line-height:1.5;color:#334}
+  .nut{display:flex;gap:14px}
+  .nut .pill{font-size:22px;padding:12px 26px;cursor:pointer}
+  .buoc{position:absolute;left:800px;right:140px;top:290px;display:flex;flex-direction:column;gap:18px}
+  .b{display:grid;grid-template-columns:64px 1fr;gap:18px;align-items:center;padding:20px 26px}
+  .b .so{width:52px;height:52px;border-radius:50%;background:var(--teal-2);color:#fff;font-size:26px;font-weight:800;display:grid;place-items:center}
+  .b od-math{font-size:34px}
+  .b small{display:block;font-size:20px;color:#667;margin-top:4px}
+  .b{animation:none}.b:not(.od-off){animation:od-len .45s ease both}
+  @keyframes od-len{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+</style>
+</head>
+<!-- buoc = số bước đang hiện. Thêm bước: chép một khối .b, tăng số trong data-od-if -->
+<body data-od-init='{"buoc":0}'>
+<div id="fit"><section class="stage">
+  <div class="kicker">Ví dụ mẫu</div>
+  <div class="head"><div class="h2">Giải phương trình <em>từng bước</em></div></div>
+  <div class="de">
+    <od-math>x^2 - 5x + 6 = 0</od-math>
+    <p>Bấm <b>Bước tiếp</b> để hiện từng bước. Hỏi lớp trước khi hiện bước sau.</p>
+    <div class="nut">
+      <button class="pill" data-od-on="click: add buoc 1">Bước tiếp →</button>
+      <button class="pill" data-od-on="click: set buoc 0">Làm lại</button>
+    </div>
+  </div>
+  <div class="buoc">
+    <div class="card b" data-od-if="buoc>=1"><div class="so">1</div><div><od-math>\Delta = b^2 - 4ac = 25 - 24 = 1</od-math><small>Tính biệt thức</small></div></div>
+    <div class="card b" data-od-if="buoc>=2"><div class="so">2</div><div><od-math>\Delta &gt; 0 \Rightarrow</od-math><small>Phương trình có hai nghiệm phân biệt</small></div></div>
+    <div class="card b" data-od-if="buoc>=3"><div class="so">3</div><div><od-math>x_1 = \dfrac{5+1}{2} = 3,\quad x_2 = \dfrac{5-1}{2} = 2</od-math><small>Áp dụng công thức nghiệm</small></div></div>
+  </div>
+</section></div>
+</body>
+</html>

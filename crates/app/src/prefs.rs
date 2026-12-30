@@ -43,7 +43,9 @@ impl Prefs {
     pub fn load(file: &Path) -> Self {
         let raw = std::fs::read_to_string(file).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok())
             .and_then(|v| v.as_object().cloned()).unwrap_or_default();
-        Prefs { raw }
+        let p = Prefs { raw };
+        ai::kho::set_server(&p.kho_server());
+        p
     }
     pub fn save(&self, file: &Path) -> std::io::Result<()> {
         if let Some(d) = file.parent() { std::fs::create_dir_all(d)?; }
@@ -111,9 +113,93 @@ impl Prefs {
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
     /// Máy chủ phòng: địa chỉ, token quản trị, phòng đang dùng.
+    pub fn ui_theme(&self) -> String { self.raw.get("uiTheme").and_then(Value::as_str).unwrap_or("paper").to_string() }
+    pub fn set_ui_theme(&mut self, id: &str) { self.raw.insert("uiTheme".into(), json!(id)); }
+    pub fn rail_width(&self) -> f32 {
+        self.raw.get("railWidth").and_then(Value::as_f64).unwrap_or(crate::layout::RAIL as f64).clamp(crate::layout::RAIL_MIN as f64, crate::layout::RAIL_MAX as f64) as f32
+    }
+    pub fn set_rail_width(&mut self, w: f32) {
+        self.raw.insert("railWidth".into(), json!(w.clamp(crate::layout::RAIL_MIN, crate::layout::RAIL_MAX).round()));
+    }
+    pub fn rail_right(&self) -> bool { self.raw.get("railRight").and_then(Value::as_bool).unwrap_or(false) }
+    pub fn set_rail_right(&mut self, right: bool) { self.raw.insert("railRight".into(), json!(right)); }
+    pub fn deck_left_ratio(&self) -> f32 {
+        self.raw.get("deckLeftRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_DECK_LEFT_RATIO as f64)
+            .clamp(crate::layout::MIN_DECK_LEFT_RATIO as f64, crate::layout::MAX_DECK_LEFT_RATIO as f64) as f32
+    }
+    pub fn set_deck_left_ratio(&mut self, r: f32) {
+        self.raw.insert("deckLeftRatio".into(), json!(r.clamp(crate::layout::MIN_DECK_LEFT_RATIO, crate::layout::MAX_DECK_LEFT_RATIO)));
+    }
+    pub fn edit_left_ratio(&self) -> f32 {
+        self.raw.get("editLeftRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_EDIT_LEFT_RATIO as f64)
+            .clamp(crate::layout::MIN_EDIT_LEFT_RATIO as f64, crate::layout::MAX_EDIT_LEFT_RATIO as f64) as f32
+    }
+    pub fn set_edit_left_ratio(&mut self, r: f32) {
+        self.raw.insert("editLeftRatio".into(), json!(r.clamp(crate::layout::MIN_EDIT_LEFT_RATIO, crate::layout::MAX_EDIT_LEFT_RATIO)));
+    }
+    pub fn edit_right_ratio(&self) -> f32 {
+        self.raw.get("editRightRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_EDIT_RIGHT_RATIO as f64)
+            .clamp(crate::layout::MIN_EDIT_RIGHT_RATIO as f64, crate::layout::MAX_EDIT_RIGHT_RATIO as f64) as f32
+    }
+    pub fn set_edit_right_ratio(&mut self, r: f32) {
+        self.raw.insert("editRightRatio".into(), json!(r.clamp(crate::layout::MIN_EDIT_RIGHT_RATIO, crate::layout::MAX_EDIT_RIGHT_RATIO)));
+    }
+    pub fn notes_ratio(&self) -> f32 {
+        self.raw.get("notesRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_NOTES_RATIO as f64)
+            .clamp(crate::layout::MIN_NOTES_RATIO as f64, crate::layout::MAX_NOTES_RATIO as f64) as f32
+    }
+    pub fn set_notes_ratio(&mut self, r: f32) {
+        self.raw.insert("notesRatio".into(), json!(r.clamp(crate::layout::MIN_NOTES_RATIO, crate::layout::MAX_NOTES_RATIO)));
+    }
+    pub fn ai_slot_strong(&self) -> Option<String> { self.raw.get("aiSlotStrong").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) }
+    pub fn set_ai_slot_strong(&mut self, v: Option<&str>) {
+        match v.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(s) => { self.raw.insert("aiSlotStrong".into(), json!(s)); }
+            None => { self.raw.remove("aiSlotStrong"); }
+        }
+    }
+    pub fn ai_slot_fast(&self) -> Option<String> { self.raw.get("aiSlotFast").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) }
+    pub fn set_ai_slot_fast(&mut self, v: Option<&str>) {
+        match v.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(s) => { self.raw.insert("aiSlotFast".into(), json!(s)); }
+            None => { self.raw.remove("aiSlotFast"); }
+        }
+    }
+    pub fn ai_auto_route(&self) -> bool { self.raw.get("aiAutoRoute").and_then(Value::as_bool).unwrap_or(true) }
+    pub fn set_ai_auto_route(&mut self, on: bool) { self.raw.insert("aiAutoRoute".into(), json!(on)); }
+    /// Chế độ tự kiểm hình ảnh `view_slides`: `off` | `once` (mặc định) | `thorough`.
+    pub fn ai_vision_mode(&self) -> String {
+        match self.raw.get("aiVisionMode").and_then(Value::as_str) {
+            Some("off") => "off".into(),
+            Some("thorough") => "thorough".into(),
+            _ => "once".into(),
+        }
+    }
+    pub fn set_ai_vision_mode(&mut self, mode: &str) {
+        let m = match mode {
+            "off" => "off",
+            "thorough" => "thorough",
+            _ => "once",
+        };
+        self.raw.insert("aiVisionMode".into(), json!(m));
+    }
+    pub fn low_spec_mode(&self) -> bool { self.raw.get("lowSpecMode").and_then(Value::as_bool).unwrap_or(false) }
+    pub fn set_low_spec_mode(&mut self, on: bool) { self.raw.insert("lowSpecMode".into(), json!(on)); }
+    pub fn ai_confirm_threshold(&self) -> usize {
+        self.raw.get("aiConfirmThreshold").and_then(Value::as_u64).unwrap_or(0) as usize
+    }
+    pub fn set_ai_confirm_threshold(&mut self, v: usize) {
+        if v == 0 { self.raw.remove("aiConfirmThreshold"); } else { self.raw.insert("aiConfirmThreshold".into(), json!(v)); }
+    }
     pub fn relay_url(&self) -> String { self.raw.get("relayUrl").and_then(Value::as_str).unwrap_or("").to_string() }
     pub fn relay_token(&self) -> String { self.raw.get("relayToken").and_then(Value::as_str).unwrap_or("").to_string() }
-    pub fn set_relay(&mut self, url: &str, token: &str) { self.raw.insert("relayUrl".into(), json!(url)); self.raw.insert("relayToken".into(), json!(token)); }
+    pub fn set_relay(&mut self, url: &str, token: &str) { self.raw.insert("relayUrl".into(), json!(url)); self.raw.insert("relayToken".into(), json!(token)); ai::kho::set_server(&self.kho_server()); }
+    /// Máy chủ của kho tài nguyên: `OPENDECK_KHO`, rồi máy chủ phòng, rồi máy chủ workspace.
+    pub fn kho_server(&self) -> String {
+        if let Ok(s) = std::env::var("OPENDECK_KHO") { if !s.trim().is_empty() { return s } }
+        let r = self.relay_url();
+        if !r.trim().is_empty() { r } else { self.cloud().0 }
+    }
     pub fn relay_room(&self) -> Option<remote::relay::RelayRoom> { self.raw.get("relayRoom").and_then(|v| serde_json::from_value(v.clone()).ok()) }
     pub fn set_relay_room(&mut self, r: Option<&remote::relay::RelayRoom>) {
         match r { Some(r) => { self.raw.insert("relayRoom".into(), json!(r)); } None => { self.raw.remove("relayRoom"); } }
@@ -140,6 +226,7 @@ impl Prefs {
         self.raw.insert("cloudServer".into(), json!(server));
         self.raw.insert("cloudEmail".into(), json!(email));
         self.raw.insert("cloudToken".into(), json!(token));
+        ai::kho::set_server(&self.kho_server());
     }
     /// Bộ slide trên máy này gắn với bộ nào trên đám mây (theo đường dẫn thư mục).
     pub fn cloud_of(&self, deck: &str) -> Option<CloudRef> {

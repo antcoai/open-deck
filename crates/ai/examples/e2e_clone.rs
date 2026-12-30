@@ -1,5 +1,5 @@
 //! Chạy trọn trợ lý với tài khoản AI thật (tốn lượt): cargo run -p ai --example e2e_clone -- <thư-mục-ra> <tài-khoản> <kiểu> [ảnh]
-//! kiểu: anh | web | phongcach | noidung. Mỗi lần một bộ slide mới trong <thư-mục-ra>, in lời trợ lý và công cụ đã gọi.
+//! kiểu: anh | web | phongcach | noidung | kho:<khổ> (vd kho:story, kho:poster-a3: tạo ấn phẩm theo khổ). Mỗi lần một bộ slide mới trong <thư-mục-ra>, in lời trợ lý và công cụ đã gọi.
 use ai::deckops::{DeckView, FileDeck, Screenshotter};
 use ai::prompt::new_deck_dir;
 use ai::{AiConfig, AiService};
@@ -40,7 +40,10 @@ async fn main() {
     let (out, acc, kind) = (PathBuf::from(&a[1]), a[2].clone(), a[3].as_str());
     std::fs::create_dir_all(&out).unwrap();
     let ops = Arc::new(FileDeck::new());
-    let dir = new_deck_dir(&out, kind).unwrap();
+    let dir = match kind.strip_prefix("kho:") {
+        Some(id) => ai::prompt::new_deck_dir_in(&out, id, deck::format::find(id).expect("khổ không có")).unwrap(),
+        None => new_deck_dir(&out, kind).unwrap(),
+    };
     ops.open_dir(&dir).unwrap();
     let cfg = AiConfig { data_dir: out.join("ai"), decks_dir: out.clone(), can_install: false, gemini_base: None, home_dir: None };
     let ai = AiService::new(cfg, ops.clone(), Arc::new(Shots));
@@ -54,6 +57,7 @@ async fn main() {
         "anh" => "[Clone ảnh] Dựng lại 1 ảnh đính kèm thành slide sao y bố cục (mỗi ảnh một slide, đúng vị trí, màu, font gần nhất, chữ sửa được).".to_string(),
         "web" => "[Clone trang web] Sao y bố cục trang https://www.rust-lang.org thành slide.\nYêu cầu thêm: lấy 2 màn đầu".to_string(),
         "phongcach" => "[Lấy phong cách] Lấy màu và font từ trang https://stripe.com, áp cho bộ slide.\nNội dung: 3 slide giới thiệu ứng dụng ghi chú cho học sinh".to_string(),
+        k if k.starts_with("kho:") => "Làm ấn phẩm quảng bá cho lớp học bơi mùa hè cho trẻ 6–12 tuổi ở Hồ Tây, Hà Nội: khai giảng 15/6, học phí 1.200.000đ/10 buổi, giảm 10% cho người đăng ký trước 1/6, hotline 0912 345 678. Viết tiếng Việt.".to_string(),
         _ => "[Slide từ trang web] Làm bộ slide trình bày nội dung trang https://en.wikipedia.org/wiki/Ha_Long_Bay, giao diện theo chuẩn của bộ.\nYêu cầu thêm: 5 slide, tiếng Việt".to_string(),
     };
     let t = Instant::now();

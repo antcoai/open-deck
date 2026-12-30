@@ -6,13 +6,20 @@ use std::path::{Component, Path, PathBuf};
 
 mod literal;
 mod package;
+mod pptx;
 mod text;
 pub use text::{extract_notes, extract_title, html_to_text};
 pub mod recent;
 pub mod forms;
 pub mod fx;
+pub mod od;
+pub mod format;
+pub mod templates;
+pub mod vault;
+pub mod web;
 pub use literal::parse_literal;
 pub use package::{extract_zip, is_package_file, open_package, MAX_BYTES, MAX_FILES};
+pub use pptx::{import_legacy_via_soffice, import_pptx, is_office_slide_file, is_pptx_file};
 
 #[derive(Debug, thiserror::Error)]
 pub enum DeckError {
@@ -38,7 +45,24 @@ pub struct Deck {
     pub root: PathBuf,
     pub title: String,
     pub size: (u32, u32),
+    /// mã khổ ghi trong gói ("format"), nếu có — xem `format::FORMATS`
+    pub format: Option<String>,
     pub slides: Vec<Slide>,
+}
+
+impl Deck {
+    /// Khổ của bộ (theo mã đã ghi, không có thì đoán theo kích thước).
+    pub fn format(&self) -> Option<&'static format::Format> {
+        format::resolve(self.format.as_deref(), self.size)
+    }
+    /// Bộ để chiếu (16:9, 4:3 hay kích thước lạ), không phải ấn phẩm in / ảnh mạng xã hội.
+    pub fn is_slides(&self) -> bool {
+        self.format().is_none_or(|f| f.is_slides())
+    }
+    /// Bộ là trang web co giãn (khổ `web-page`).
+    pub fn is_web(&self) -> bool {
+        self.format().is_some_and(|f| f.is_web())
+    }
 }
 
 /// Kết quả đọc assets/config.js (file trong `slides` chưa có tiền tố "slides/").
@@ -46,6 +70,15 @@ pub struct Deck {
 pub struct Config {
     pub title: Option<String>,
     pub slides: Vec<Slide>,
+    /// `window.DECK.size = [w, h]`
+    pub size: Option<(u32, u32)>,
+    /// `window.DECK.format`
+    pub format: Option<String>,
+}
+
+fn size_of(v: Option<&Value>) -> Option<(u32, u32)> {
+    let a = v?.as_array()?;
+    Some((a.first()?.as_f64()? as u32, a.get(1)?.as_f64()? as u32))
 }
 
 fn s(v: Option<&Value>) -> String {
@@ -98,8 +131,11 @@ pub fn read_config(src: &str) -> Result<Config, DeckError> {
         Some(Value::Array(a)) if !a.is_empty() => a.iter().map(slide_of).collect(),
         _ => return Err(DeckError::Bad("assets/config.js không khai báo window.SLIDES.".into())),
     };
-    let title = vars.get("DECK").and_then(|d| d.get("title")).and_then(Value::as_str).map(str::to_string);
-    Ok(Config { title, slides })
+    let d = vars.get("DECK");
+    let title = d.and_then(|d| d.get("title")).and_then(Value::as_str).map(str::to_string);
+    let size = size_of(d.and_then(|d| d.get("size")));
+    let format = d.and_then(|d| d.get("format")).and_then(Value::as_str).map(str::to_string);
+    Ok(Config { title, slides, size, format })
 }
 
 /// Thư mục gốc thật của gói (zip thường bọc thêm một thư mục).
@@ -126,15 +162,16 @@ impl Deck {
 
 pub fn load(dir: &Path) -> Result<Deck, DeckError> {
     let root = find_root(dir).ok_or_else(|| DeckError::Bad("Không thấy deck.json hay assets/config.js trong gói.".into()))?;
-    let (title, size, slides) = if root.join("deck.json").is_file() {
+    let (title, size, format, slides) = if root.join("deck.json").is_file() {
         let j: Value = serde_json::from_str(&read(&root.join("deck.json"))?).map_err(|e| DeckError::Bad(format!("deck.json không đọc được: {e}")))?;
         let slides: Vec<Slide> = j.get("slides").and_then(Value::as_array).map(|a| a.iter().map(slide_of).collect()).unwrap_or_default();
-        let size = j.get("size").and_then(Value::as_array).and_then(|a| Some((a.first()?.as_u64()? as u32, a.get(1)?.as_u64()? as u32)));
-        (j.get("title").and_then(Value::as_str).map(str::to_string), size, slides)
+        let size = size_of(j.get("size"));
+        let format = j.get("format").and_then(Value::as_str).map(str::to_string);
+        (j.get("title").and_then(Value::as_str).map(str::to_string), size, format, slides)
     } else {
         let c = read_config(&read(&root.join("assets/config.js"))?)?;
         let slides = c.slides.into_iter().map(|mut s| { s.file = format!("slides/{}", s.file); s }).collect();
-        (c.title, None, slides)
+        (c.title, c.size, c.format, slides)
     };
     if slides.is_empty() || slides.iter().any(|s| s.file.is_empty()) {
         return Err(DeckError::Bad("Gói slide phải có danh sách slide, mỗi slide có file.".into()));
@@ -159,8 +196,8 @@ pub fn load(dir: &Path) -> Result<Deck, DeckError> {
     }
     let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
     let title = title.unwrap_or_else(|| root.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default());
-    let size = size.filter(|(w, h)| *w > 0 && *h > 0);
-    Ok(Deck { root, title, size: size.unwrap_or((1920, 1080)), slides })
+    let size = size.filter(|(w, h)| *w > 0 && *h > 0 && *w <= 20000 && *h <= 20000);
+    Ok(Deck { root, title, size: size.unwrap_or((1920, 1080)), format, slides })
 }
 
 fn percent_decode(s: &str) -> Option<String> {
@@ -195,6 +232,12 @@ pub fn resolve(root: &Path, url_path: &str) -> Option<PathBuf> {
     Some(out)
 }
 
+pub fn read_deck_fonts(root: &Path) -> Option<Value> {
+    let raw = std::fs::read_to_string(root.join("deck.json")).ok()?;
+    let j: Value = serde_json::from_str(&raw).ok()?;
+    j.get("fonts").cloned()
+}
+
 pub fn mime(path: &Path) -> &'static str {
     let ext = path.extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
     match ext.as_str() {
@@ -211,8 +254,14 @@ pub fn mime(path: &Path) -> &'static str {
         "woff" => "font/woff",
         "ttf" => "font/ttf",
         "wasm" => "application/wasm",
-        "mp4" => "video/mp4",
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "mov" => "video/quicktime",
+        "ogg" | "ogv" => "video/ogg",
         "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
         _ => "application/octet-stream",
     }
 }

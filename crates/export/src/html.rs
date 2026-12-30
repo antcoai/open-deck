@@ -11,6 +11,7 @@ use std::sync::LazyLock;
 
 const SHIM_SRC: &str = include_str!("shim.js");
 const PLAYER_SRC: &str = include_str!("player.js");
+const WEBPLAYER_SRC: &str = include_str!("webplayer.js");
 
 /// Bỏ dòng chú thích đầu file, giữ đúng mã hàm như `fn.toString()`.
 fn func(src: &str) -> &str {
@@ -182,10 +183,53 @@ nav button{{width:34px;height:34px;border:0;border-radius:9px;background:none;co
     let data = serde_json::json!({
         "title": deck.title,
         "size": [sw, sh],
-        "slides": deck.slides.iter().map(|s| serde_json::json!({ "file": s.file, "title": if s.title.is_empty() { &deck.title } else { &s.title } })).collect::<Vec<_>>(),
+        "slides": deck.slides.iter().map(|s| serde_json::json!({
+            "file": s.file,
+            "title": if s.title.is_empty() { &deck.title } else { &s.title },
+            "transition": s.transition,
+            "transitionDuration": s.transition_duration,
+        })).collect::<Vec<_>>(),
         "files": map,
         "shim": func(SHIM_SRC),
     });
     writeln!(w, "<script>({})({})</script></body></html>", func(PLAYER_SRC), js(&data))?;
+    w.flush()
+}
+
+pub use deck::web::section_id;
+
+/// Ghi trang web (khổ `web-page`) thành một file HTML: các mục xếp chồng từ trên xuống, co giãn theo màn hình.
+/// `public`: bỏ ghi chú (để đăng lên mạng).
+pub fn web_html(deck: &Deck, out: &Path, cancel: &dyn Fn() -> bool, public: bool) -> std::io::Result<()> {
+    let slides: Vec<String> = deck.slides.iter().map(|s| s.file.clone()).collect();
+    let files = used(&deck.root, &slides);
+    let mut w = std::io::BufWriter::new(std::fs::File::create(out)?);
+    let t = esc(&deck.title);
+    write!(
+        w,
+        r#"<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{t}</title><meta property="og:title" content="{t}"><style>
+html,body{{margin:0;background:#fff}}#pg iframe{{display:block;width:100%;height:100vh;border:0}}</style></head><body><main id="pg"></main>
+"#
+    )?;
+    let mut map = serde_json::Map::new();
+    let b64 = base64::engine::general_purpose::STANDARD;
+    for (i, p) in files.iter().enumerate() {
+        if cancel() {
+            return Err(std::io::Error::new(std::io::ErrorKind::Interrupted, "Đã dừng"));
+        }
+        let ty = file_type(p).unwrap_or("application/octet-stream");
+        map.insert(p.clone(), serde_json::json!([i, ty]));
+        let body = read(&deck.root.join(p), public)?;
+        writeln!(w, "<script type=\"text/plain\" id=\"f{i}\">{}</script>", b64.encode(body))?;
+    }
+    let ids = deck::web::sections(deck);
+    let data = serde_json::json!({
+        "title": deck.title,
+        "sections": ids.iter().map(|(id, file, title)| serde_json::json!({ "id": id, "file": file, "title": title })).collect::<Vec<_>>(),
+        "files": map,
+        "shim": func(SHIM_SRC),
+    });
+    writeln!(w, "<script>({})({})</script></body></html>", func(WEBPLAYER_SRC), js(&data))?;
     w.flush()
 }

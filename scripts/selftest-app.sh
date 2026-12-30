@@ -14,6 +14,17 @@ if [[ -x $RELAY_BIN ]]; then
   trap 'kill $RELAY_PID 2>/dev/null' EXIT
   mkdir -p "$OUT/home/data"
   printf '{"relayUrl":"http://127.0.0.1:%s","relayToken":"selftest"}' "$RPORT" >"$OUT/home/data/prefs.json"
+  # nạp kho tài nguyên khởi đầu (crates/relay/kho-mau) bằng curl + jq
+  KHO=$(dirname "$0")/../crates/relay/kho-mau
+  if [[ -f $KHO/kho.json ]] && command -v jq >/dev/null; then
+    for _ in $(seq 50); do curl -s -o /dev/null "http://127.0.0.1:$RPORT/health" && break; sleep 0.1; done
+    jq -c '.tai_nguyen[]' "$KHO/kho.json" | while read -r it; do
+      ID=$(jq -r .id <<<"$it") FILE=$(jq -r .file <<<"$it")
+      jq --rawfile html "$KHO/slides/$FILE" '. + {html: $html} | del(.file)' <<<"$it" |
+        curl -s -o /dev/null -w "KHO $ID %{http_code}\n" -H 'authorization: Bearer selftest' -H 'content-type: application/json' --data-binary @- "http://127.0.0.1:$RPORT/api/kho"
+      [[ -f $KHO/anh/$ID.jpg ]] && curl -s -o /dev/null -X PUT -H 'authorization: Bearer selftest' --data-binary @"$KHO/anh/$ID.jpg" "http://127.0.0.1:$RPORT/api/kho/$ID/thumb"
+    done
+  fi
 fi
 OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" | while read -r a b rest; do
   echo "$a $b $rest"
@@ -26,7 +37,7 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
   # link chia sẻ: mở được, gửi vài lượt xem để app đọc thống kê
   if [[ $a == MARK && $b == shareurl && -n $rest ]]; then
     echo "SHARE $(curl -s -o /dev/null -w '%{http_code}' "$rest")"
-    for j in '{"v":"selftest01","open":1}' '{"v":"selftest02","open":1}' '{"v":"selftest01","s":0,"ms":42000}' '{"v":"selftest02","s":1,"ms":15000}'; do
+    for j in '{"v":"selftest01","open":1}' '{"v":"selftest02","open":1}' '{"v":"selftest01","s":0,"ms":42000}' '{"v":"selftest02","s":1,"ms":15000}' '{"v":"selftest01","sec":"gioi-thieu","ms":21000}' '{"v":"selftest02","sec":"lien-he","ms":9000}'; do
       curl -s -o /dev/null -H 'content-type: application/json' -d "$j" "$rest/beacon"
     done
   fi
@@ -45,7 +56,7 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
     DISPLAY= timeout 25 google-chrome --headless=new --disable-gpu --no-first-run --user-data-dir="$OUT/chrome-$b" --hide-scrollbars \
       --window-size=390,844 --force-device-scale-factor=2 --timeout=3000 --screenshot="$OUT/$b.png" "$rest" >/dev/null 2>&1 &
   fi
-  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|quizlobby|quizq|quizreveal|quizboard|quizdraw|collect|data|datacollect|sharenew|share|sharelogin|cloudlogin|cloudpopup|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2)$ ]]; then
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|quizlobby|quizq|quizreveal|quizboard|quizdraw|collect|data|datacollect|maudeck|mau|mauadd|kho|khofield|khoadd|sharenew|share|sharelogin|cloudlogin|cloudpopup|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2|webdeck|webphone|webedit|webedit2|webshare)$ ]]; then
     ffmpeg -nostdin -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done

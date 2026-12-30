@@ -31,6 +31,7 @@ mod canvas;
 mod inspect;
 pub mod logic;
 pub mod panel;
+mod place;
 
 use logic::Rect;
 use serde_json::{json, Map, Value};
@@ -469,6 +470,7 @@ pub fn boot(search: &str) -> Result<(), JsValue> {
     listen::<web_sys::Event>(&frame, "load", false, |_| on_frame_load());
     canvas::boot(&canvas_el)?;
     inspect::boot();
+    place::boot();
     inspect::render();
     Ok(())
 }
@@ -515,7 +517,32 @@ pub fn edit_cmd(name: &str, arg_json: &str) {
         "addText" => inspect::insert_comp("para".into(), Some(140.0), Some(420.0)),
         "addImage" => { if let Some(p) = a["path"].as_str() { inspect::image_picked(p.to_string(), "add".into()) } }
         "insertComponent" => { if let Some(id) = a["id"].as_str() { inspect::insert_comp(id.to_string(), a["x"].as_f64(), a["y"].as_f64()) } }
+        "insertHtml" => {
+            if let Some(html) = a["html"].as_str().filter(|s| !s.trim().is_empty()) {
+                if let Some(stg) = canvas::stage_el() {
+                    let body = match (a["x"].as_f64(), a["y"].as_f64()) {
+                        (Some(x), Some(y)) => place::position_html_at(html, x, y),
+                        _ => html.to_string(),
+                    };
+                    op(json!([{ "op": "insert", "id": id_of(&stg), "html": body }]), OpOpts::default());
+                } else {
+                    toast("Slide này không có khung .stage để chèn", true);
+                }
+            }
+        }
+        "beginPlace" => place::begin(&a),
+        "cancelPlace" => place::cancel(true),
         "reload" => { let id = st(|s| s.sel.as_ref().and_then(id_of)); reload(id) }
+        // đổi cỡ khung (trang web: xem thử máy tính / điện thoại) mà không tải lại trang sửa
+        "resize" => {
+            let (Some(w), Some(h)) = (a["w"].as_f64().filter(|v| *v > 0.0), a["h"].as_f64().filter(|v| *v > 0.0)) else { return };
+            let (frame, wrap) = st(|s| { s.w = w; s.h = h; (s.frame.clone(), s.wrap.clone()) });
+            for el in [frame.unchecked_ref::<HtmlElement>(), &wrap] {
+                let _ = el.style().set_property("width", &format!("{w}px"));
+                let _ = el.style().set_property("height", &format!("{h}px"));
+            }
+            canvas::fit();
+        }
         "inspector" => {
             let show = a["show"].as_bool().unwrap_or(true);
             let _ = doc().body().unwrap().class_list().toggle_with_force("noinsp", !show);

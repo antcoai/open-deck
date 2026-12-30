@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Phản ứng đốt cháy metan</title>
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<style>
+  .pt{position:absolute;left:140px;right:140px;top:280px;text-align:center}
+  .pt od-math{font-size:64px;color:var(--navy)}
+  .san{position:absolute;left:140px;right:140px;top:420px;height:440px}
+  .san svg{width:100%;height:100%;overflow:visible}
+  .ng{transform-box:fill-box;transform-origin:center}
+  /* phân tử tham gia mờ dần, sản phẩm hiện ra: 5 giây một vòng */
+  .tg{animation:tan 5s ease-in-out infinite}
+  .sp{animation:ra 5s ease-in-out infinite}
+  .lua{transform-origin:820px 260px;animation:lua 5s ease-in-out infinite}
+  @keyframes tan{0%,25%{opacity:1;transform:none}50%,100%{opacity:0;transform:translateX(160px) scale(.6)}}
+  @keyframes ra{0%,45%{opacity:0;transform:translateX(-160px) scale(.6)}70%,100%{opacity:1;transform:none}}
+  @keyframes lua{0%,25%,70%,100%{opacity:0;transform:scale(.4)}45%{opacity:1;transform:scale(1)}}
+  .chu{font-size:26px;font-weight:700;fill:var(--navy)}
+  .note{position:absolute;left:140px;right:140px;bottom:120px;text-align:center;font-size:24px;color:#334}
+</style>
+</head>
+<!-- Nguyên tử: C đen, H trắng viền, O đỏ. Đổi phản ứng: sửa phương trình \ce{...} và các nhóm hình tròn. -->
+<body>
+<div id="fit"><section class="stage">
+  <div class="kicker">Hoá học 9 · Hiđrocacbon</div>
+  <div class="head"><div class="h2">Đốt cháy <em>metan</em></div></div>
+  <div class="pt"><od-math>\ce{CH4 + 2O2 ->[t^\circ] CO2 + 2H2O}</od-math></div>
+  <div class="san">
+    <svg viewBox="0 0 1640 440">
+      <g class="tg">
+        <!-- CH4 -->
+        <g transform="translate(220,220)"><circle r="44" fill="#2b2f36"/><circle cx="-62" r="26" fill="#fff" stroke="#9aa1ab" stroke-width="3"/><circle cx="62" r="26" fill="#fff" stroke="#9aa1ab" stroke-width="3"/><circle cy="-62" r="26" fill="#fff" stroke="#9aa1ab" stroke-width="3"/><circle cy="62" r="26" fill="#fff" stroke="#9aa1ab" stroke-width="3"/></g>
+        <!-- 2 O2 -->
+        <g transform="translate(470,140)"><circle cx="-30" r="36" fill="#e5484d"/><circle cx="30" r="36" fill="#e5484d"/></g>
+        <g transform="translate(470,300)"><circle cx="-30" r="36" fill="#e5484d"/><circle cx="30" r="36" fill="#e5484d"/></g>
+        <text class="chu" x="345" y="420" text-anchor="middle">CH₄ + 2O₂</text>
+      </g>
+      <g class="lua"><path d="M820 330c-60-40-50-110 0-170 10 50 60 60 60 110 0 40-30 60-60 60z" fill="var(--gold)" opacity=".9"/><path d="M820 320c-25-20-20-55 0-80 6 25 28 30 28 52 0 18-12 28-28 28z" fill="#fff4d6"/></g>
+      <g class="sp">
+        <!-- CO2 -->
+        <g transform="translate(1180,140)"><circle r="40" fill="#2b2f36"/><circle cx="-70" r="36" fill="#e5484d"/><circle cx="70" r="36" fill="#e5484d"/></g>
+        <!-- 2 H2O -->
+        <g transform="translate(1130,310)"><circle r="38" fill="#e5484d"/><circle cx="-44" cy="30" r="24" fill="#fff" stroke="#9aa1ab" stroke-width="3"/><circle cx="44" cy="30" r="24" fill="#fff" stroke="#9aa1ab" stroke-width="3"/></g>
+        <g transform="translate(1340,310)"><circle r="38" fill="#e5484d"/><circle cx="-44" cy="30" r="24" fill="#fff" stroke="#9aa1ab" stroke-width="3"/><circle cx="44" cy="30" r="24" fill="#fff" stroke="#9aa1ab" stroke-width="3"/></g>
+        <text class="chu" x="1250" y="420" text-anchor="middle">CO₂ + 2H₂O</text>
+      </g>
+    </svg>
+  </div>
+  <div class="note">Đếm nguyên tử hai bên: 1 C, 4 H, 4 O. Số nguyên tử mỗi nguyên tố được bảo toàn.</div>
+</section></div>
+</body>
+</html>

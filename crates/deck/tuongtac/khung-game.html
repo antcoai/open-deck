@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Khung game: Bắn bong bóng</title>
+<!-- KHUNG GAME: chép file này để làm game mới. Giữ nguyên 6 quy tắc đánh số ①–⑥ bên dưới. -->
+<!-- ① full: game nhận hết chuột và phím; PageDown/PageUp/Esc vẫn điều khiển trình chiếu -->
+<meta name="od-interactive" content="full">
+<link rel="stylesheet" href="../assets/deck.css">
+<script src="../assets/config.js"></script><script src="../assets/deck.js"></script>
+<script src="../assets/od.js"></script>
+<!-- ② nội dung tách khỏi code: giáo viên chỉ sửa khối JSON này -->
+<script type="application/json" data-od-data id="du-lieu">
+{
+  "tieuDe": "Bắn số chia hết cho 3",
+  "thoiGian": 40,
+  "dung": [3, 6, 9, 12, 15, 18, 21, 24, 27, 30],
+  "sai": [4, 5, 7, 8, 10, 11, 13, 14, 16, 17, 19, 20, 22, 25]
+}
+</script>
+<style>
+  .kg{position:absolute;inset:0;background:linear-gradient(#dff1ff,#f7fbff)}
+  #cv{position:absolute;inset:0;width:1920px;height:1080px;cursor:crosshair}
+  .kg-hud{position:absolute;left:70px;right:70px;top:40px;display:flex;justify-content:space-between;font-size:40px;font-weight:800;color:#0f172a;pointer-events:none}
+  .kg-panel{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:960px;padding:56px;border-radius:32px;background:#fff;text-align:center;box-shadow:0 20px 60px rgba(15,23,42,.18)}
+  .kg-panel h1{font-size:68px;margin:0 0 14px;color:#0f172a}
+  .kg-panel p{font-size:30px;color:#475569;margin:0 0 30px}
+  .kg-panel button{font-size:36px;font-weight:800;padding:20px 60px;border:0;border-radius:999px;background:#1f6feb;color:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<div id="fit"><section class="stage" data-nofoot>
+  <div class="kg">
+    <canvas id="cv" width="1920" height="1080"></canvas>
+    <div class="kg-hud"><span>⭐ <b id="diem">0</b></span><span id="tieu-de"></span><span>⏱ <b id="con">0</b></span></div>
+    <div class="kg-panel" id="bang">
+      <h1 id="bang-tieu-de"></h1>
+      <p id="bang-chu">Bấm vào bong bóng có số đúng. Sai bị trừ điểm.</p>
+      <button id="nut">Bắt đầu</button>
+    </div>
+  </div>
+</section></div>
+<script>
+(function () {
+  const D = JSON.parse(document.getElementById('du-lieu').textContent);
+  const cv = document.getElementById('cv'), cx = cv.getContext('2d'), W = 1920, H = 1080;
+  document.getElementById('tieu-de').textContent = D.tieuDe;
+
+  // ③ một trạng thái dùng chung "g" (od.state): màn người trình bày vẽ theo nó
+  let g = { pha: 'cho', diem: 0, con: D.thoiGian, bong: [] };   // pha: cho | choi | het
+  let raf = 0, truoc = 0, sinh = 0, phatLuc = 0, hetLuc = 0;
+
+  function phat(ngay) {
+    const t = performance.now();
+    if (!ngay && t - phatLuc < 250) return;     // ~4 lần/giây là đủ cho màn người trình bày
+    phatLuc = t;
+    od.state.set('g', JSON.parse(JSON.stringify(g)));
+  }
+
+  // ④ chỉ màn chính (od.main: màn chiếu, hoặc khi mở riêng) chạy vòng lặp và luật chơi
+  function batDau() {
+    if (!od.main) return;
+    g = { pha: 'choi', diem: 0, con: D.thoiGian, bong: [] };
+    truoc = performance.now(); hetLuc = truoc + D.thoiGian * 1000; sinh = 0;
+    phat(true); hien(); cancelAnimationFrame(raf); raf = requestAnimationFrame(vong);
+  }
+  function vong(t) {
+    const dt = Math.min(0.05, (t - truoc) / 1000); truoc = t;
+    g.con = Math.max(0, Math.ceil((hetLuc - t) / 1000));       // theo giờ thật: máy chậm vẫn đúng giờ
+    if ((sinh -= dt) <= 0) {
+      sinh = 0.7;
+      const dung = Math.random() < 0.45, ds = dung ? D.dung : D.sai;
+      g.bong.push({ x: 160 + Math.random() * (W - 320), y: H + 80, r: 70, so: ds[Math.floor(Math.random() * ds.length)], dung, v: 140 + Math.random() * 90 });
+    }
+    g.bong.forEach(b => { b.y -= b.v * dt; });
+    g.bong = g.bong.filter(b => b.y > -100 && !b.no);
+    if (g.con <= 0) return ketThuc();
+    ve(); phat(); raf = requestAnimationFrame(vong);
+  }
+  function ketThuc() {
+    g.pha = 'het'; g.bong = []; phat(true); hien(); ve();
+    od.send('ket-qua', { diem: g.diem });                      // app nhận được điểm
+  }
+  cv.addEventListener('pointerdown', e => {
+    if (!od.main || g.pha !== 'choi') return;
+    const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height;
+    const b = g.bong.find(b => Math.hypot(b.x - x, b.y - y) < b.r);
+    if (b) { b.no = true; g.diem += b.dung ? 1 : -1; phat(true); }
+  });
+  document.getElementById('nut').addEventListener('click', batDau);
+  addEventListener('keydown', e => { if (e.key === ' ' && g.pha !== 'choi') { e.preventDefault(); batDau(); } });
+
+  // vẽ: dùng chung cho cả hai màn
+  function ve() {
+    cx.clearRect(0, 0, W, H);
+    g.bong.forEach(b => {
+      cx.beginPath(); cx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+      cx.fillStyle = 'rgba(31,111,235,.16)'; cx.fill(); cx.lineWidth = 4; cx.strokeStyle = '#1f6feb'; cx.stroke();
+      cx.fillStyle = '#0f172a'; cx.font = '800 52px "Be Vietnam Pro",sans-serif'; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillText(b.so, b.x, b.y + 2);
+    });
+    document.getElementById('diem').textContent = g.diem;
+    document.getElementById('con').textContent = g.con;
+  }
+  function hien() {
+    const bang = document.getElementById('bang');
+    bang.classList.toggle('od-off', g.pha === 'choi');
+    document.getElementById('bang-tieu-de').textContent = g.pha === 'het' ? 'Điểm: ' + g.diem : D.tieuDe;
+    document.getElementById('bang-chu').textContent = g.pha === 'het' ? 'PageDown để sang slide tiếp' : 'Bấm vào bong bóng có số đúng. Sai bị trừ điểm.';
+    document.getElementById('nut').textContent = g.pha === 'het' ? 'Chơi lại' : 'Bắt đầu';
+  }
+
+  // ③ màn không chính nhận trạng thái và vẽ lại
+  od.on('state', (k, v, khac) => { if (k === 'g' && khac && v) { g = v; hien(); ve(); } });
+  // ⑤ rời slide: dừng vòng lặp (khung tải sẵn phía sau không được chạy game)
+  od.on('leave', () => { cancelAnimationFrame(raf); if (g.pha === 'choi' && od.main) { g.pha = 'cho'; g.bong = []; phat(true); hien(); } });
+  // ⑥ xuất PDF/PPTX (od.final): vẽ một khung tĩnh đẹp, không chạy vòng lặp
+  if (od.final) g.bong = [{ x: 560, y: 640, r: 70, so: 9 }, { x: 960, y: 480, r: 70, so: 14 }, { x: 1360, y: 700, r: 70, so: 21 }];
+  hien(); ve();
+})();
+</script>
+</body>
+</html>
