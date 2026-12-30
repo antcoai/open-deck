@@ -21,6 +21,12 @@ pub enum Ac {
     InstallState(String, Result<Value, String>),
     KeyInput(String, String),
     KeySubmit(String),
+    BaseUrlInput(String, String),
+    BaseUrlSubmit(String),
+    RouterStrong(Option<String>),
+    RouterFast(Option<String>),
+    RouterAuto(bool),
+    VisionMode(String),
     CodeInput(String, String),
     CodeSubmit(String),
     Model(String, String),
@@ -54,6 +60,7 @@ pub struct Connect {
     pub models: HashMap<String, Vec<(String, String)>>,
     pub custom: HashSet<String>,
     pub keys: HashMap<String, String>,
+    pub base_urls: HashMap<String, String>,
     pub codes: HashMap<String, String>,
     pub model_in: HashMap<String, String>,
     pub remove_sure: Option<String>,
@@ -181,11 +188,26 @@ impl App {
             Ac::KeyInput(id, v) => { c.keys.insert(id, v); Task::none() }
             Ac::KeySubmit(id) => {
                 let v = c.keys.get(&id).map(|s| s.trim().to_string()).unwrap_or_default();
-                if v.is_empty() { return Task::none() }
+                let b = c.base_urls.get(&id).map(|s| s.trim().to_string()).unwrap_or_default();
+                if v.is_empty() && b.is_empty() { return Task::none() }
                 c.keys.remove(&id);
+                c.base_urls.remove(&id);
                 c.key_open.remove(&id);
-                self.ac_call("updateAccount", vec![id.clone().into(), json!({"apiKey": v})], id, true)
+                let mut patch = serde_json::Map::new();
+                if !v.is_empty() { patch.insert("apiKey".into(), json!(v)); }
+                if !b.is_empty() { patch.insert("baseUrl".into(), json!(b)); }
+                self.ac_call("updateAccount", vec![id.clone().into(), serde_json::Value::Object(patch)], id, true)
             }
+            Ac::BaseUrlInput(id, v) => { c.base_urls.insert(id, v); Task::none() }
+            Ac::BaseUrlSubmit(id) => {
+                let b = c.base_urls.get(&id).map(|s| s.trim().to_string()).unwrap_or_default();
+                if b.is_empty() { return Task::none() }
+                self.ac_call("updateAccount", vec![id.clone().into(), json!({"baseUrl": b})], id, true)
+            }
+            Ac::RouterStrong(v) => { self.prefs.set_ai_slot_strong(v.as_deref()); self.save_prefs(); Task::none() }
+            Ac::RouterFast(v) => { self.prefs.set_ai_slot_fast(v.as_deref()); self.save_prefs(); Task::none() }
+            Ac::RouterAuto(on) => { self.prefs.set_ai_auto_route(on); self.save_prefs(); Task::none() }
+            Ac::VisionMode(v) => { self.prefs.set_ai_vision_mode(&v); self.save_prefs(); Task::none() }
             Ac::CodeInput(id, v) => { c.codes.insert(id, v); Task::none() }
             Ac::CodeSubmit(id) => {
                 let v = c.codes.remove(&id).map(|s| s.trim().to_string()).unwrap_or_default();

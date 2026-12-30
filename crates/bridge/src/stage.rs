@@ -66,16 +66,42 @@ pub fn parse_opts(q: &str) -> StageOpts {
 /// Kiểu chuyển cảnh có hoạt cảnh riêng: (khung mới, khung cũ), mỗi bên là danh sách keyframe CSS.
 pub fn moves(kind: &str) -> Option<([&'static [(&'static str, &'static str)]; 2], [&'static [(&'static str, &'static str)]; 2])> {
     Some(match kind {
+        "fade-black" => ([&[("opacity", "0"), ("filter", "brightness(0)")], &[("opacity", "1"), ("filter", "brightness(1)")]],
+                         [&[("filter", "brightness(1)"), ("opacity", "1")], &[("filter", "brightness(0)"), ("opacity", "0")]]),
         "slide" => ([&[("transform", "translateX(100%)")], &[("transform", "none")]],
                     [&[("transform", "none")], &[("transform", "translateX(-30%)"), ("opacity", "0")]]),
-        "zoom" => ([&[("transform", "scale(1.12)"), ("opacity", "0")], &[("transform", "none"), ("opacity", "1")]],
-                   [&[("opacity", "1")], &[("opacity", "0")]]),
+        "slide-right" => ([&[("transform", "translateX(-100%)")], &[("transform", "none")]],
+                          [&[("transform", "none")], &[("transform", "translateX(30%)"), ("opacity", "0")]]),
+        "slide-up" => ([&[("transform", "translateY(100%)")], &[("transform", "none")]],
+                       [&[("transform", "none")], &[("transform", "translateY(-25%)"), ("opacity", "0")]]),
+        "slide-down" => ([&[("transform", "translateY(-100%)")], &[("transform", "none")]],
+                         [&[("transform", "none")], &[("transform", "translateY(25%)"), ("opacity", "0")]]),
         "push" => ([&[("transform", "translateY(100%)")], &[("transform", "none")]],
                    [&[("transform", "none")], &[("transform", "translateY(-40%) scale(.94)"), ("opacity", ".4")]]),
+        "push-left" => ([&[("transform", "translateX(100%)")], &[("transform", "none")]],
+                        [&[("transform", "none")], &[("transform", "translateX(-100%)")]]),
+        "cover" => ([&[("transform", "translateX(100%)")], &[("transform", "none")]],
+                    [&[("transform", "none"), ("filter", "brightness(1)")], &[("transform", "scale(.94)"), ("filter", "brightness(.72)")]]),
+        "zoom" => ([&[("transform", "scale(1.12)"), ("opacity", "0")], &[("transform", "none"), ("opacity", "1")]],
+                   [&[("opacity", "1")], &[("opacity", "0")]]),
+        "zoom-in" => ([&[("transform", "scale(.82)"), ("opacity", "0")], &[("transform", "none"), ("opacity", "1")]],
+                      [&[("transform", "none"), ("opacity", "1")], &[("transform", "scale(1.14)"), ("opacity", "0")]]),
+        "blur" => ([&[("filter", "blur(22px)"), ("transform", "scale(1.03)"), ("opacity", "0")], &[("filter", "blur(0px)"), ("transform", "none"), ("opacity", "1")]],
+                   [&[("filter", "blur(0px)"), ("opacity", "1")], &[("filter", "blur(14px)"), ("opacity", "0")]]),
         "wipe" => ([&[("clipPath", "polygon(0 0,0 0,-25% 100%,-25% 100%)")], &[("clipPath", "polygon(0 0,125% 0,100% 100%,-25% 100%)")]],
                    [&[("transform", "none")], &[("transform", "scale(1.06)")]]),
+        "wipe-right" => ([&[("clipPath", "inset(0 100% 0 0)")], &[("clipPath", "inset(0 0 0 0)")]],
+                         [&[("transform", "none"), ("opacity", "1")], &[("transform", "scale(1.03)"), ("opacity", ".85")]]),
+        "wipe-up" => ([&[("clipPath", "inset(100% 0 0 0)")], &[("clipPath", "inset(0 0 0 0)")]],
+                      [&[("transform", "none"), ("opacity", "1")], &[("transform", "translateY(-4%)"), ("opacity", ".85")]]),
         "iris" => ([&[("clipPath", "circle(0% at 50% 50%)")], &[("clipPath", "circle(75% at 50% 50%)")]],
                    [&[("transform", "none")], &[("transform", "scale(.96)")]]),
+        "curtain" => ([&[("clipPath", "inset(0 50% 0 50%)")], &[("clipPath", "inset(0 0 0 0)")]],
+                      [&[("transform", "none"), ("opacity", "1")], &[("transform", "scale(.97)"), ("opacity", ".7")]]),
+        "flip-x" => ([&[("transform", "perspective(1600px) rotateY(75deg) scale(.92)"), ("opacity", "0")], &[("transform", "perspective(1600px) rotateY(0deg) scale(1)"), ("opacity", "1")]],
+                     [&[("transform", "perspective(1600px) rotateY(0deg)"), ("opacity", "1")], &[("transform", "perspective(1600px) rotateY(-65deg) scale(.92)"), ("opacity", "0")]]),
+        "cube" => ([&[("transform", "perspective(1800px) translateX(48%) rotateY(55deg) scale(.9)"), ("opacity", ".2")], &[("transform", "perspective(1800px) translateX(0) rotateY(0deg) scale(1)"), ("opacity", "1")]],
+                   [&[("transform", "perspective(1800px) translateX(0) rotateY(0deg) scale(1)"), ("opacity", "1")], &[("transform", "perspective(1800px) translateX(-48%) rotateY(-55deg) scale(.9)"), ("opacity", "0")]]),
         _ => return None,
     })
 }
@@ -165,6 +191,8 @@ struct Stage {
     swap_timer: Option<i32>,
     done_timer: Option<i32>,
     in_transition: bool,
+    /// người trình bày chủ động bật tương tác tự do trực tiếp với slide/video (phím I)
+    interact: bool,
     /// trạng thái od.state theo file slide, giữ suốt buổi trình chiếu
     states: HashMap<String, js_sys::Object>,
 }
@@ -223,13 +251,56 @@ fn hold_media(f: &HtmlIFrameElement) {
         js_call0(m, "pause");
     });
 }
-fn release_media(f: &HtmlIFrameElement) {
+/// Gắn đồng bộ play/pause/seeked cho `<video>` / `<audio>` trong slide đang hiện (tránh RefCell re-entrancy).
+fn bind_media(f: &HtmlIFrameElement, idx_frame: usize, look: &str) {
+    if !matches!(look, "presenter" | "audience") { return }
+    let is_aud = look == "audience";
+    if is_aud {
+        if let Some(d) = frame_doc(f) {
+            if js_get(&d, "_odMouseBound").is_undefined() {
+                js_set(&d, "_odMouseBound", true.into());
+                let cb = Closure::<dyn FnMut(MouseEvent)>::new(|_| crate::overlay::wake_cursor());
+                let _ = d.add_event_listener_with_callback("mousemove", cb.as_ref().unchecked_ref());
+                cb.forget();
+            }
+        }
+    }
+    let mut m_idx: u32 = 0;
+    each_media(f, |m| {
+        let cur_idx = m_idx;
+        m_idx += 1;
+        if !js_get(m, "_odMediaBound").is_undefined() { return }
+        js_set(m, "_odMediaBound", true.into());
+        for ev_name in ["play", "pause", "seeked"] {
+            let m_clone = m.clone();
+            let ev_tag = if ev_name == "seeked" { "seek" } else { ev_name };
+            let cb = Closure::<dyn FnMut()>::new(move || {
+                if js_get(&m_clone, "_odRemote").is_truthy() || !js_get(&m_clone, "_odHeld").is_undefined() { return }
+                let is_front = ST.try_with(|st| st.try_borrow().map(|s| s.front == idx_frame && s.pending.is_none()).unwrap_or(false)).unwrap_or(false);
+                if !is_front { return }
+                let t = js_get(&m_clone, "currentTime").as_f64().unwrap_or(0.0);
+                post(&serde_json::json!({ "kind": "media-sync", "idx": cur_idx, "ev": ev_tag, "t": t }).to_string());
+            });
+            let _ = m.add_event_listener_with_callback(ev_name, cb.as_ref().unchecked_ref());
+            cb.forget();
+        }
+    });
+}
+
+fn release_media(f: &HtmlIFrameElement, is_presenter: bool) {
     each_media(f, |m| {
         let h = js_get(m, "_odHeld");
         if h.is_undefined() { return }
         js_set(m, "_odHeld", JsValue::UNDEFINED);
-        js_set(m, "muted", js_get(&h, "muted"));
-        if js_get(&h, "auto").is_truthy() { js_set(m, "currentTime", 0.into()); js_call0(m, "play"); }
+        js_set(m, "_odRemote", true.into());
+        // Màn người trình bày luôn tắt tiếng để tránh vọng âm kép với màn chiếu.
+        js_set(m, "muted", if is_presenter { true.into() } else { js_get(&h, "muted") });
+        if js_get(&h, "auto").is_truthy() {
+            js_set(m, "currentTime", 0.into());
+            js_call0(m, "play");
+        }
+        let m2 = m.clone();
+        timeout(0, move || js_set(&m2, "_odRemote", JsValue::UNDEFINED));
     });
 }
 
@@ -283,13 +354,14 @@ impl Stage {
 
     /// Bật/tắt nhận chuột cho khung đang hiện theo kiểu tương tác của slide.
     fn apply_live(&self) {
-        let on = live(self.frames[self.front].mode, &self.o.look, self.o.final_state);
+        let od_live = live(self.frames[self.front].mode, &self.o.look, self.o.final_state);
+        let on = od_live || (self.interact && !self.o.final_state && matches!(self.o.look.as_str(), "presenter" | "audience"));
         for i in 0..2 {
             if let Some(f) = &self.frames[i].el { let _ = f.class_list().toggle_with_force("live", on && i == self.front); }
         }
         if let Some(c) = doc().get_element_by_id("cover") { let _ = c.class_list().toggle_with_force("pass", on); }
         // game (full): phím vào thẳng slide, khỏi phải bấm vào slide trước (Space, mũi tên không chuyển slide)
-        if on && self.frames[self.front].mode == Mode::Full {
+        if od_live && self.frames[self.front].mode == Mode::Full {
             if let Some(w) = self.frames[self.front].el.as_ref().and_then(|f| f.content_window()) { let _ = w.focus(); }
         }
     }
@@ -384,9 +456,9 @@ fn keyframes(list: &[(&str, &str)]) -> JsValue {
 
 fn swap() {
     finish_transition();
-    let (freeze_after, nu_idx) = ST.with(|st| {
+    let (freeze_after, nu_idx, rel_pair) = ST.with(|st| {
         let mut st = st.borrow_mut();
-        let Some(p) = st.pending.take() else { return (false, None) };
+        let Some(p) = st.pending.take() else { return (false, None, None) };
         clear(&mut st.swap_timer);
         let ms_log = (now() - st.t0).round();
         post(&format!(r#"{{"kind":"shown","file":{},"ms":{}}}"#, serde_json::to_string(&p).unwrap(), ms_log));
@@ -395,7 +467,7 @@ fn swap() {
         let (old, nu) = (st.el(old_i), st.el(nu_i));
         let t = if st.o.fade { st.trans.clone() } else { "none".to_string() };
         let ms = transition_ms(&t, st.dur, st.o.fade, st.o.fade_s);
-        release_media(&nu);
+        let look = st.o.look.clone();
         hold_media(&old);
         st.busy = true;
         if let Some((k_new, k_old)) = moves(&t) {
@@ -438,8 +510,13 @@ fn swap() {
         let settle = ms.max(450) + 250;
         let gen_old = st.frames[old_i].gen;
         timeout(settle, move || after_swap(old_i, gen_old));
-        (st.o.freeze, Some((nu_i, st.frames[nu_i].gen)))
+        (st.o.freeze, Some((nu_i, st.frames[nu_i].gen)), Some((nu, nu_i, look)))
     });
+    // Nhả borrow_mut() trước khi gọi release_media / bind_media để tuyệt đối không panic RefCell nếu play() phát event đồng bộ.
+    if let Some((nu, nu_i, look)) = rel_pair {
+        bind_media(&nu, nu_i, &look);
+        release_media(&nu, look == "presenter");
+    }
     if let (true, Some((i, gen))) = (freeze_after, nu_idx) {
         timeout(3500, move || ST.with(|st| {
             let mut st = st.borrow_mut();
@@ -676,6 +753,44 @@ pub fn slide_input(file: &str, ev_json: &str) {
     });
 }
 
+/// Bật/tắt chế độ tương tác tự do trực tiếp với slide/video (phím I).
+#[wasm_bindgen]
+pub fn set_interact(on: bool) {
+    ST.with(|st| {
+        let mut st = st.borrow_mut();
+        st.interact = on;
+        st.apply_live();
+    });
+}
+
+/// Đồng bộ trạng thái `<video>`/`<audio>` từ màn kia (người trình bày ↔ màn chiếu).
+#[wasm_bindgen]
+pub fn media_sync(idx: u32, ev: &str, t: f64) {
+    let front_el = ST.with(|st| {
+        let st = st.borrow();
+        st.frames[st.front].el.clone()
+    });
+    let Some(f) = front_el else { return };
+    let mut cur = 0u32;
+    each_media(&f, |m| {
+        if cur == idx {
+            js_set(m, "_odRemote", true.into());
+            let now_t = js_get(m, "currentTime").as_f64().unwrap_or(0.0);
+            if t.is_finite() && (ev == "seek" || (now_t - t).abs() > 0.35) {
+                js_set(m, "currentTime", t.max(0.0).into());
+            }
+            match ev {
+                "play" => { js_call0(m, "play"); }
+                "pause" => { js_call0(m, "pause"); }
+                _ => {}
+            }
+            let m2 = m.clone();
+            timeout(120, move || js_set(&m2, "_odRemote", JsValue::UNDEFINED));
+        }
+        cur += 1;
+    });
+}
+
 /// Lớp phủ trên slide: `kind` = black | white | end | "" (bỏ), kèm dòng chữ.
 #[wasm_bindgen]
 pub fn cover(kind: &str, text: &str) {
@@ -782,8 +897,15 @@ mod tests {
         assert_eq!(transition_ms("fade", 99.0, true, 0.35), 5000);
         assert_eq!(transition_ms("zoom", 0.0, false, 0.35), 0);
         assert_eq!(transition_ms("none", 2.0, true, 0.35), 0);
-        for k in ["slide", "zoom", "push", "wipe", "iris"] { assert!(moves(k).is_some()) }
+        for k in [
+            "fade-black", "slide", "slide-right", "slide-up", "slide-down",
+            "push", "push-left", "cover", "zoom", "zoom-in", "blur",
+            "wipe", "wipe-right", "wipe-up", "iris", "curtain", "flip-x", "cube",
+        ] {
+            assert!(moves(k).is_some(), "missing transition {k}");
+        }
         assert!(moves("fade").is_none());
+        assert!(moves("").is_none());
     }
 
     #[test]

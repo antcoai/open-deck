@@ -337,7 +337,12 @@ fn on_change(t: &Element) {
         "cfgVal" => set_deck(t.get_attribute("data-key").unwrap_or_default(), input_value(t).trim().to_string()),
         "deckTitle" => set_deck("title".into(), input_value(t).trim().to_string()),
         "sTitle" => meta("title", Value::String(input_value(t).trim().to_string())),
-        "sTrans" => { let v = input_value(t); meta("transition", if v.is_empty() { Value::Null } else { Value::String(v) }) }
+        "sTrans" => {
+            let v = input_value(t);
+            let dur = st(|s| s.meta.as_ref().and_then(|m| m.transition_duration));
+            canvas::play_enter(&v, dur);
+            meta("transition", if v.is_empty() { Value::Null } else { Value::String(v) })
+        }
         "sTransDur" => {
             let n = logic::js_plus(&input_value(t));
             meta("transitionDuration", if n > 0.0 { json!(n.clamp(0.1, 5.0)) } else { Value::Null })
@@ -377,7 +382,37 @@ fn meta(k: &'static str, v: Value) {
     });
 }
 
+fn apply_transition_all() {
+    wasm_bindgen_futures::spawn_local(async move {
+        let (f, tr, dur) = st(|s| {
+            let (t, d) = s.meta.as_ref().map(|m| (m.transition.clone(), m.transition_duration)).unwrap_or_default();
+            (s.file.clone(), t, d)
+        });
+        let args = json!({
+            "transition": if tr.is_empty() { Value::Null } else { Value::String(tr) },
+            "transitionDuration": dur.filter(|d| *d > 0.0).map(|d| json!(d)).unwrap_or(Value::Null),
+        });
+        let r = rpc("slides", json!(["metaall", args])).await;
+        if !ok(&r) { return toast(&err_text(&r), true) }
+        saved();
+        toast("Đã áp dụng hiệu ứng cho mọi slide", false);
+        post(json!({ "kind": "edit-changed", "file": f, "structural": false, "also": [], "slides": true }));
+    });
+}
+
 fn act(a: &str) {
+    match a {
+        "transpreview" => {
+            let (tr, dur) = st(|s| s.meta.as_ref().map(|m| (m.transition.clone(), m.transition_duration)).unwrap_or_default());
+            canvas::play_enter(&tr, dur);
+            return;
+        }
+        "transall" => {
+            apply_transition_all();
+            return;
+        }
+        _ => {}
+    }
     let Some(el) = st(|s| s.sel.clone()) else { if a == "preview" { canvas::preview() } return };
     match a {
         "parent" => canvas::select(parent_hp(&el)),
@@ -385,6 +420,32 @@ fn act(a: &str) {
         "dup" => { op(json!([{ "op": "duplicate", "id": id_of(&el) }]), OpOpts::default()); }
         "del" => canvas::remove_sel(),
         "preview" => canvas::preview(),
+        "zfront" => {
+            let mut max_z = 19i64;
+            if let Some(d) = st(|s| s.doc.clone()) {
+                if let Ok(list) = d.query_selector_all("[data-hp]") {
+                    for i in 0..list.length() {
+                        if let Some(item) = list.item(i).map(|n| n.unchecked_into::<Element>()) {
+                            if let Ok(v) = get_css(&item, "z-index").trim().parse::<i64>() {
+                                if v > max_z { max_z = v; }
+                            }
+                        }
+                    }
+                }
+            }
+            let mut m = Map::new();
+            if get_css(&el, "position") == "static" { m.insert("position".into(), Value::String("relative".into())); }
+            m.insert("z-index".into(), Value::String((max_z + 1).to_string()));
+            live_style(&el, m);
+            toast("Đã đưa lên lớp trên cùng", false);
+        }
+        "zback" => {
+            let mut m = Map::new();
+            if get_css(&el, "position") == "static" { m.insert("position".into(), Value::String("relative".into())); }
+            m.insert("z-index".into(), Value::String("0".into()));
+            live_style(&el, m);
+            toast("Đã đưa ra lớp phía sau", false);
+        }
         "resetpos" => {
             let mut m = Map::new();
             for k in ["translate", "width", "height", "max-width"] { m.insert(k.into(), Value::Null); }

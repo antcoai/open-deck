@@ -8,7 +8,35 @@ pub const ANIMS: [(&str, &str); 19] = [("", "Không có"), ("up", "Trượt lên
     ("zoom", "Phóng to"), ("pop", "Nảy ra"), ("blur", "Rõ dần"), ("rise", "Nhô lên 3D"), ("wipe", "Quét ngang"),
     ("mask", "Hiện trong mặt nạ (tiêu đề)"), ("grow", "Mọc lên từ đáy (cột)"), ("growx", "Dài ra từ trái (thanh)"), ("flip", "Lật 3D"), ("tilt", "Nghiêng vào 3D"),
     ("stamp", "Đóng dấu (con số)"), ("split", "Mở từ giữa (đường kẻ)"), ("slidein", "Trượt dài từ mép")];
-pub const TRANS: [(&str, &str); 7] = [("", "Mờ dần (mặc định)"), ("slide", "Trượt sang"), ("zoom", "Phóng to"), ("push", "Đẩy lên"), ("wipe", "Quét chéo"), ("iris", "Mở tròn"), ("none", "Không hiệu ứng")];
+pub const TRANS: [(&str, &str); 20] = [
+    ("", "Mờ dần (mặc định)"),
+    ("fade-black", "Mờ qua nền đen"),
+    ("none", "Không hiệu ứng"),
+    ("slide", "Trượt sang trái"),
+    ("slide-right", "Trượt sang phải"),
+    ("slide-up", "Trượt từ dưới lên"),
+    ("slide-down", "Trượt từ trên xuống"),
+    ("push", "Đẩy lên"),
+    ("push-left", "Đẩy ngang"),
+    ("cover", "Phủ chồng lên"),
+    ("zoom", "Thu vào (Zoom)"),
+    ("zoom-in", "Phóng to từ tâm"),
+    ("blur", "Mờ nét điện ảnh"),
+    ("wipe", "Quét chéo"),
+    ("wipe-right", "Quét ngang trái→phải"),
+    ("wipe-up", "Quét dọc lên"),
+    ("iris", "Mở tròn từ tâm (Iris)"),
+    ("curtain", "Mở rèm từ giữa"),
+    ("flip-x", "Lật thẻ 3D ngang"),
+    ("cube", "Xoay khối lập phương 3D"),
+];
+pub const TRANS_GROUPS: [(&str, &[&str]); 5] = [
+    ("Cơ bản", &["", "fade-black", "none"]),
+    ("Trượt & Đẩy", &["slide", "slide-right", "slide-up", "slide-down", "push", "push-left", "cover"]),
+    ("Thu phóng & Điện ảnh", &["zoom", "zoom-in", "blur"]),
+    ("Mặt nạ (Clip)", &["wipe", "wipe-right", "wipe-up", "iris", "curtain"]),
+    ("3D", &["flip-x", "cube"]),
+];
 pub const VARS: [&str; 14] = ["--navy", "--teal", "--teal-2", "--mint", "--mint-2", "--mint-soft", "--clay", "--gold", "--sky", "--plum", "--red", "--ink", "--muted", "--paper"];
 pub const EASES: [(&str, &str); 7] = [("", "Mặc định"), ("cubic-bezier(.2,.7,.2,1)", "Mượt, chậm dần"), ("ease-in-out", "Êm hai đầu"), ("linear", "Đều"),
     ("ease-in", "Nhanh dần"), ("cubic-bezier(.3,1.6,.5,1)", "Nảy nhẹ"), ("cubic-bezier(.68,-0.55,.27,1.55)", "Bật lò xo")];
@@ -260,7 +288,7 @@ pub fn element_panel(e: &ElInfo) -> String {
         };
     }
     h += &shared_panel(e);
-    h += &format!("<div class=\"sec\"><h4>Vị trí &amp; kích thước <button data-act=\"resetpos\">Đặt lại</button></h4>{}<div class=\"grid2\">{}{}{}{}</div></div>",
+    h += &format!("<div class=\"sec\"><h4>Vị trí &amp; kích thước <button data-act=\"resetpos\">Đặt lại</button></h4>{}<div class=\"btns\" style=\"margin-bottom:8px\"><button class=\"btn\" data-act=\"zfront\" title=\"Đưa khối lên lớp trên cùng\">⬆ Lên trên cùng</button><button class=\"btn\" data-act=\"zback\" title=\"Đưa khối ra lớp phía sau\">⬇ Ra phía sau</button></div><div class=\"grid2\">{}{}{}{}</div></div>",
         align_row(false),
         fld("Dịch ngang X", &num("tx", &fmt_num(js_round(e.tx)), "0", ""), ""),
         fld("Dịch dọc Y", &num("ty", &fmt_num(js_round(e.ty)), "0", ""), ""),
@@ -359,11 +387,16 @@ pub fn common_panel(s: &SlideInfo) -> String {
 }
 
 pub fn slide_panel(s: &SlideInfo) -> String {
-    let trans: String = TRANS.iter().map(|(v, l)| format!("<option value=\"{v}\" {}>{l}</option>", if s.transition == *v { "selected" } else { "" })).collect();
-    let ph = if s.transition == "slide" || s.transition == "zoom" { "0.6" } else { "0.45" };
+    let trans: String = TRANS_GROUPS.iter().map(|(grp, keys)| {
+        let opts: String = keys.iter().filter_map(|k| TRANS.iter().find(|(v, _)| v == k))
+            .map(|(v, l)| format!("<option value=\"{v}\" {}>{l}</option>", if s.transition == *v { "selected" } else { "" }))
+            .collect();
+        format!("<optgroup label=\"{grp}\">{opts}</optgroup>")
+    }).collect();
+    let ph = if s.transition.is_empty() || s.transition == "fade" || s.transition == "none" { "0.45" } else { "0.6" };
     let dur = s.transition_duration.filter(|d| *d != 0.0).map(fmt_num).unwrap_or_default();
     let mut h = format!("<div class=\"sec\"><h4>Thông tin</h4><div class=\"grid2\">{}</div></div>
-      <div class=\"sec\"><h4>Chuyển slide</h4><div class=\"grid2\">{}{}</div></div>",
+      <div class=\"sec\"><h4>Chuyển slide</h4><div class=\"grid2\">{}{}</div><div class=\"btns\" style=\"margin-top:8px\"><button class=\"btn\" data-act=\"transpreview\" title=\"Xem thử hiệu ứng trên slide này\">▶ Xem thử</button><button class=\"btn\" data-act=\"transall\" title=\"Đặt hiệu ứng và thời lượng này cho toàn bộ slide\">Áp dụng cho mọi slide</button></div></div>",
         fld("Tiêu đề slide", &format!("<input type=\"text\" id=\"sTitle\" value=\"{}\">", esc(&s.title)), "full"),
         fld("Hiệu ứng khi chuyển tới slide này", &format!("<select id=\"sTrans\">{trans}</select>"), "full"),
         fld("Thời lượng (giây)", &format!("<input type=\"number\" id=\"sTransDur\" value=\"{dur}\" placeholder=\"{ph}\" min=\"0.1\" max=\"5\" step=\"0.05\">"), ""));
@@ -424,6 +457,7 @@ mod tests {
             deck_title: Some("Tên bài".into()), suggest: vec![Suggest { sig: "x".into(), label: "Chân trang".into(), n_files: 3 }], ..Default::default() };
         let h = slide_panel(&s);
         assert!(h.contains("value=\"Chia đôi &lt;chữ&gt;\"") && h.contains("option value=\"zoom\" selected") && h.contains("placeholder=\"0.6\""));
+        assert!(h.contains("data-act=\"transpreview\"") && h.contains("data-act=\"transall\"") && h.contains("value=\"cube\"") && h.contains("value=\"curtain\""));
         assert!(h.contains("id=\"sFoot\" checked") && h.contains("data-target=\"stage\"") && h.contains("id=\"deckTitle\"") && h.contains("data-link=\"0\""));
         let s2 = SlideInfo { stage: false, ..Default::default() };
         assert!(!slide_panel(&s2).contains("Nền slide") && !slide_panel(&s2).contains("Thành phần chung"));

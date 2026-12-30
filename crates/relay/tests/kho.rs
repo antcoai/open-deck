@@ -3,7 +3,7 @@
 use serde_json::{json, Value};
 
 fn relay(dir: &std::path::Path) -> std::sync::Arc<relay::Relay> {
-    relay::Relay::new(relay::Config { data_dir: dir.to_path_buf(), admin_token: "admintok".into(), public: None })
+    relay::Relay::new(relay::Config { data_dir: dir.to_path_buf(), admin_token: "admintok".into(), public: None, require_skill_approval: false })
 }
 
 async fn start(dir: &std::path::Path) -> String {

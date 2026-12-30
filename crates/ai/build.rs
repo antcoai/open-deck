@@ -27,4 +27,12 @@ fn main() {
     let mut items = Vec::new();
     walk(&mau, &mau, &mut items);
     std::fs::write(out.join("mau.rs"), format!("pub static MAU: &[(&str, &[u8])] = &[\n{}];\n", items.concat())).unwrap();
+    // 24 kỹ năng AI tích hợp sẵn (library/)
+    let lib_root = Path::new(env!("CARGO_MANIFEST_DIR")).join("library");
+    println!("cargo:rerun-if-changed=library");
+    let mut lib_items = Vec::new();
+    if lib_root.is_dir() {
+        walk(&lib_root, &lib_root, &mut lib_items);
+    }
+    std::fs::write(out.join("builtin_skills.rs"), format!("pub static BUILTIN_SKILLS: &[(&str, &[u8])] = &[\n{}];\n", lib_items.concat())).unwrap();
 }

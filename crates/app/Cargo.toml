@@ -13,6 +13,7 @@ iced = { version = "0.14", features = ["tokio", "image", "svg"] }
 open = "5"
 capture = { path = "../capture" }
 export = { path = "../export" }
+video = { path = "../video" }
 tokio = { version = "1", features = ["rt-multi-thread"] }
 remote = { path = "../remote" }
 edit = { path = "../edit" }

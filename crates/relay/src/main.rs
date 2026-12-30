@@ -30,7 +30,8 @@ async fn main() -> std::io::Result<()> {
         }
     };
     let public = std::env::var("RELAY_PUBLIC").ok().filter(|s| !s.trim().is_empty());
-    let relay = relay::Relay::new(relay::Config { data_dir, admin_token, public });
+    let require_skill_approval = std::env::var("RELAY_REQUIRE_SKILL_APPROVAL").is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
+    let relay = relay::Relay::new(relay::Config { data_dir, admin_token, public, require_skill_approval });
     let listener = tokio::net::TcpListener::bind(&addr).await?;
     eprintln!("opendeck-relay đang chạy ở http://{addr} (quản trị: /admin)");
     relay::serve(relay, listener).await

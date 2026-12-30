@@ -85,7 +85,7 @@ fn setup() -> X {
     let ops = Arc::new(FileDeck::new());
     ops.open_dir(&dir).unwrap();
     let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
-    let tools = Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() };
+    let tools = Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), library: Arc::new(ai::library::Library::new(tmp.path(), Some(tmp.path().to_path_buf()))), env: env.clone() };
     X { _tmp: tmp, dir, env, ops, tools }
 }
 
@@ -206,7 +206,7 @@ fn cong_cu_giong_het_ban_js() {
         ["get_deck", "get_standard", "read_slide", "write_slide", "edit_slide", "add_slides", "delete_slides", "move_slide", "set_slides_info", "set_deck_info", "set_theme", "create_deck", "view_slides", "check_deck", "read_attachment", "view_attachment", "update_brief", "search_history", "read_turn", "use_image"]
     );
     // công cụ clone chỉ có ở bản Rust
-    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources", "set_format"]);
+    assert_eq!(names[20..], ["clone_web", "analyze_image", "compare_slide", "crop_image", "apply_style", "get_interactive", "get_resources", "set_format", "read_deck_text", "patch_deck_text", "use_skill", "read_skill_file"]);
     assert_eq!(TOOLS[2].input_schema, json!({ "type": "object", "properties": { "slide": { "type": "integer", "description": "số slide, từ 1" } }, "required": ["slide"], "additionalProperties": false }));
 }
 
@@ -334,7 +334,7 @@ async fn kho_tai_nguyen_tu_may_chu() {
     assert!(x.call("get_resources", json!({})).await.unwrap_err().contains("get_interactive"));
     // máy chủ thật, kho có một slide Toán lấy từ kho tương tác sẵn có
     let dir = tempfile::tempdir().unwrap();
-    let r = relay::Relay::new(relay::Config { data_dir: dir.path().to_path_buf(), admin_token: "tok".into(), public: None });
+    let r = relay::Relay::new(relay::Config { data_dir: dir.path().to_path_buf(), admin_token: "tok".into(), public: None, require_skill_approval: false });
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
     tokio::spawn(relay::serve(r, l));
@@ -389,7 +389,7 @@ fn setup_format(id: &str) -> X {
     let ops = Arc::new(FileDeck::new());
     ops.open_dir(&dir).unwrap();
     let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
-    let tools = Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() };
+    let tools = Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), library: Arc::new(ai::library::Library::new(tmp.path(), Some(tmp.path().to_path_buf()))), env: env.clone() };
     X { _tmp: tmp, dir, env, ops, tools }
 }
 
@@ -459,7 +459,7 @@ async fn ky_nang_rieng_theo_kho() {
     let ops = Arc::new(FileDeck::new());
     ops.open_dir(&dir).unwrap();
     let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
-    let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() }, _tmp: tmp, dir, env, ops };
+    let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), library: Arc::new(ai::library::Library::new(tmp.path(), Some(tmp.path().to_path_buf()))), env: env.clone() }, _tmp: tmp, dir, env, ops };
     let sk = x.call("get_standard", json!({})).await.unwrap();
     assert!(sk.starts_with("# Kỹ năng: Story / Reels"), "{}", &sk[..80]);
     assert!(sk.contains("35%") && sk.contains("`so-lieu`"));
@@ -481,7 +481,7 @@ async fn mau_bang_ron_qua_bo_kiem() {
         let ops = Arc::new(FileDeck::new());
         ops.open_dir(&dir).unwrap();
         let env = Arc::new(TestEnv { turn: Mutex::new(Arc::new(Mutex::new(Turn::new(&dir)))), changed: Mutex::new(vec![]) });
-        let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), env: env.clone() }, _tmp: tmp, dir, env, ops };
+        let x = X { tools: Tools { ops: ops.clone(), shots: Arc::new(NoScreens), attach: Attachments::new(tmp.path()), library: Arc::new(ai::library::Library::new(tmp.path(), Some(tmp.path().to_path_buf()))), env: env.clone() }, _tmp: tmp, dir, env, ops };
         let sk = x.call("get_standard", json!({})).await.unwrap();
         assert!(sk.starts_with("# Kỹ năng: ") && sk.contains("Luật Quảng cáo"), "{}", f.id);
         assert!(sk.contains("`hoa-tiet:trong-dong`"));

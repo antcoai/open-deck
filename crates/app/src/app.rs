@@ -22,7 +22,7 @@ use std::sync::{mpsc, Arc, RwLock};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page { Start, Slides, Videos, Cloud, Deck, Edit, Data }
+pub enum Page { Start, Slides, Videos, Vault, Cloud, Deck, Edit, Data }
 
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format }
 
 /// Popup trên thanh của màn người trình bày.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PPop { Timer, Engage, Remote, Display }
+pub enum PPop { Timer, Engage, Remote, Display, I18n }
 
 /// Bảng nhỏ góc phải khi xuất file (export.js).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -94,6 +94,8 @@ pub struct Showing {
     pub typed_at: Option<Instant>,
     /// chỉ một màn hình: cửa sổ chiếu đang thu nhỏ để xem màn người trình bày
     pub audience_hidden: bool,
+    /// cache số màn hình (< 2) để tránh gọi EnumDisplayMonitors liên tục trong snapshot()
+    pub single: bool,
 }
 
 /// Những gì đã gửi cho một webview (để không gửi lặp).
@@ -112,7 +114,27 @@ struct ViewSt {
     overlay: Option<String>,
     /// chế độ bút đã gửi (màn người trình bày)
     draw_mode: Option<(String, String)>,
+    interact: bool,
     clear_ink: u32,
+}
+
+/// Trạng thái AI Co-pilot Q&A trên màn diễn giả (chỉ chạy thủ công, không tự gọi nền).
+#[derive(Default)]
+pub struct CopilotState {
+    pub busy: bool,
+    pub error: String,
+    pub model: String,
+    pub clusters: Vec<ai::copilot::QaCluster>,
+    pub cancel: Option<ai::CancellationToken>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DragSplit {
+    Rail,
+    DeckLeft,
+    EditLeft,
+    EditRight,
+    Notes,
 }
 
 pub struct App {
@@ -153,6 +175,16 @@ pub struct App {
     pub ed: EditState,
     pub ai: crate::aictl::AiUi,
     pub shift: bool,
+    pub ctrl: bool,
+    pub select_anchor: Option<usize>,
+    pub ai_page_picker: bool,
+    pub last_comp_click: Option<(String, Instant)>,
+    pub drag_split: Option<DragSplit>,
+    pub hover_split: Option<DragSplit>,
+    pub deck_left_ratio: f32,
+    pub edit_left_ratio: f32,
+    pub edit_right_ratio: f32,
+    pub notes_ratio: f32,
     pub gm: GammaUi,
     /// bước hướng dẫn đang hiện
     pub guide: Option<usize>,
@@ -169,6 +201,20 @@ pub struct App {
     pub cloud: crate::cloudctl::CloudUi,
     pub mau: crate::mauctl::MauUi,
     pub kho: crate::khoctl::KhoUi,
+    pub video: crate::videoctl::VideoState,
+    pub rail_w: f32,
+    pub rail_right: bool,
+    pub settings_open: bool,
+    pub cleanup_busy: bool,
+    pub cleanup_note: String,
+    pub selected_brand_kit: Option<String>,
+    pub vault: crate::ui::vault::VaultState,
+    pub collab: crate::collabctl::CollabState,
+    pub i18n: crate::i18nctl::I18nState,
+    pub spell: crate::ui::diff_review::SpellState,
+    pub skills: crate::ui::skills::SkillState,
+    pub multi_slides: std::collections::BTreeSet<usize>,
+    pub copilot: CopilotState,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -197,7 +243,17 @@ pub enum Msg {
     CloseAudience(window::Id),
     Tick,
     Key(keyboard::Key, keyboard::Modifiers),
-    Mods(bool),
+    Mods { shift: bool, ctrl: bool },
+    MouseDown(window::Id),
+    MouseUp,
+    CursorMove(iced::Point),
+    SplitStart(DragSplit),
+    SplitHover(Option<DragSplit>),
+    ToggleMultiSlide(usize),
+    SelectAllMultiSlides,
+    ClearMultiSlides,
+    ToggleAiPagePicker,
+    PlaceComp(String, String),
     Dropped(PathBuf),
     Ignore,
     // trang chủ, thư viện
@@ -230,7 +286,21 @@ pub enum Msg {
     VideoSave(PathBuf, String),
     VideoSaveTo(PathBuf, Option<PathBuf>),
     VideoRemove(PathBuf),
-    Soon(&'static str),
+    Video(crate::videoctl::VideoMsg),
+    I18n(crate::i18nctl::I18nMsg),
+    Spell(crate::ui::diff_review::SpellMsg),
+    Skill(crate::ui::skills::SkillMsg),
+    Vault(crate::ui::vault::VaultMsg),
+    Collab(crate::collabctl::CollabMsg),
+    SettingsOpen(bool),
+    SetTheme(crate::ui::style::ThemeId),
+    SetRailSide(bool),
+    SetRailWidth(f32),
+    OpenLog,
+    CleanupProcesses,
+    CleanupDone { manual: bool, report: capture::CleanupReport },
+    PickTemplateBrand(Option<String>),
+    CreateFromTemplate(&'static str),
     /// trang web: xem thử trên điện thoại (true) / máy tính (false)
     WebPhone(bool),
     /// trang web: mở bản ghép đầy đủ trong trình duyệt
@@ -257,6 +327,7 @@ pub enum Msg {
     AiEv(Ai),
     AiAccounts(serde_json::Value),
     AiInput(text_editor::Action),
+    AiSlashSpell,
     AiSend,
     AiStop,
     AiQuick(String),
@@ -319,6 +390,11 @@ pub enum Msg {
     /// lệnh hỏi đáp / biểu mẫu của diễn giả (tên, đối số) như điện thoại gửi
     AudCmd(String, serde_json::Value),
     QaExport,
+    /// AI Co-pilot Q&A trên màn diễn giả
+    CopilotRun,
+    CopilotDone(Result<ai::copilot::CopilotResult, String>),
+    CopilotCancel,
+    CopilotClear,
     /// sửa biểu mẫu (màn Sửa, thẻ Biểu mẫu)
     Forms(crate::formsctl::FEd),
     /// hộp Chia sẻ (link xem trên máy chủ phòng)
@@ -390,7 +466,11 @@ impl App {
         let bin_dir = dirs.data.join("bin");
         let (ai_data, ai_decks) = (dirs.data.clone(), dirs.decks.clone());
         let (gm_data, gm_decks) = (dirs.data.clone(), dirs.decks.clone());
+        let video = crate::videoctl::VideoState::new(&dirs.data, &dirs.videos());
         let prefs = Prefs::load(&dirs.data.join("prefs.json"));
+        crate::ui::style::set_theme(crate::ui::style::ThemeId::from_id(&prefs.ui_theme()));
+        let rail_w = prefs.rail_width();
+        let rail_right = prefs.rail_right();
         let gm_sel = prefs.home_gen_gamma();
         let (tx, rx) = mpsc::channel();
         let (jobs_tx, jobs_rx) = mpsc::channel();
@@ -406,11 +486,15 @@ impl App {
         let arg = std::env::args_os().nth(1).map(PathBuf::from);
         let notes_size = prefs.notes_size();
         let side = !prefs.bool("noSide");
+        let deck_left_ratio = prefs.deck_left_ratio();
+        let edit_left_ratio = prefs.edit_left_ratio();
+        let edit_right_ratio = prefs.edit_right_ratio();
+        let notes_ratio = prefs.notes_ratio();
         let mut app = App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -430,7 +514,16 @@ impl App {
         let svc = app.ai.svc.clone();
         t.push(Task::perform(async move { svc.accounts_view(true).await }, Msg::AiAccounts));
         app.ai.refresh();
+        app.skills.list = app.ai.svc.skills_list();
+        app.vault.items = deck::vault::Vault::new(&app.dirs.data).list();
+        app.vault.installed_kits = ai::brandkit::list_installed_kits(&app.dirs.data);
         if app.selftest.is_none() && !app.prefs.guide_done() { app.guide = Some(0); app.guide_first = true; }
+        if app.selftest.is_none() {
+            t.push(Task::perform(
+                async { tokio::task::spawn_blocking(|| capture::cleanup_orphaned_browsers(false)).await.unwrap_or_default() },
+                |report| Msg::CleanupDone { manual: false, report },
+            ));
+        }
         if let Some(p) = arg { t.push(Task::done(Msg::Open(p))) }
         (app, Task::batch(t))
     }
@@ -474,7 +567,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -485,15 +578,15 @@ impl App {
         match &self.showing {
             None => {
                 let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
-                v.push((Slot::Preview, self.main, layout::deck_preview(w, h, self.side), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
+                v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, self.rail_w, self.rail_right, self.deck_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
                 let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && self.ed.left != LeftTab::Forms;
-                v.push((Slot::Edit, self.main, layout::edit_view(w, h, self.side, self.ed.right == RightTab::Props), evis, None, None, 0, none(), String::new()));
+                v.push((Slot::Edit, self.main, layout::edit_view_custom(w, h, self.side, self.ed.right == RightTab::Props, self.edit_left_ratio, self.edit_right_ratio, self.notes_ratio), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
             }
             Some(s) => {
                 let sh = &s.show;
                 let (cur, next) = layout::presenter(w, h);
-                let calm = self.ppop.is_none() && !sh.grid;
+                let calm = self.ppop.is_none() && !sh.grid && !self.i18n.open && !self.video.open;
                 let cover = match sh.screen {
                     Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen. Bấm B để tiếp tục.".to_string()),
                     Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng. Bấm W để tiếp tục.".into()),
@@ -521,6 +614,7 @@ impl App {
         let size = self.deck_size();
         let replay = self.showing.as_ref().map(|s| s.show.replay).unwrap_or(0);
         let clear_ink = self.showing.as_ref().map(|s| s.show.clear_ink).unwrap_or(0);
+        let interact = self.showing.as_ref().is_some_and(|s| s.show.interact);
         let overlay = self.overlay_json();
         let draw_mode = self.showing.as_ref().map(|s| (match s.show.draw { Some(present::Draw::Laser) => "laser", Some(present::Draw::Pen) => "pen", None => "" }.to_string(), s.show.draw_color.clone())).unwrap_or_default();
         for (slot, win, r, vis, file, pre, step, cover, jump) in self.wanted() {
@@ -551,6 +645,7 @@ impl App {
                 if (slot == Slot::Audience || slot == Slot::Cur) && st.replay != replay { st.replay = replay; js.push(web::call("replay", &[])) }
                 if slot == Slot::Audience && st.overlay.as_ref() != Some(&overlay) { js.push(web::call("overlay", &[overlay.clone().into()])); st.overlay = Some(overlay.clone()); }
                 if slot == Slot::Cur && st.draw_mode.as_ref() != Some(&draw_mode) { js.push(web::call("draw_mode", &[draw_mode.0.clone().into(), draw_mode.1.clone().into()])); st.draw_mode = Some(draw_mode.clone()); }
+                if (slot == Slot::Cur || slot == Slot::Audience) && st.interact != interact { js.push(web::call("set_interact", &[interact.into()])); st.interact = interact; }
                 if (slot == Slot::Audience || slot == Slot::Cur) && st.clear_ink != clear_ink {
                     st.clear_ink = clear_ink;
                     if slot == Slot::Cur { js.push(web::call("clear_ink", &[])) } else { js.push(web::call("draw", &[r#"{"type":"clear"}"#.into()])) }
@@ -572,6 +667,9 @@ impl App {
                 if let Some(b) = visible {
                     if let Err(e) = v.set_visible(b) {
                         crate::diag::log("ERR", &format!("set_visible slot={slot:?} b={b}: {e}"));
+                    }
+                    if !b && matches!(slot, Slot::Preview | Slot::Edit) {
+                        let _ = v.focus_parent();
                     }
                 }
                 for s in js {
@@ -618,9 +716,13 @@ impl App {
                 self.ed.notes_file = None;
                 if let Some(srv) = &self.remote.server { srv.set_deck(Some(remotectl::remote_deck(&d))) }
                 if let Err(e) = deck::od::ensure_deck(&d) { eprintln!("od.js: {e}") }
+                self.i18n.refresh(&d.root, &d.slides);
                 self.deck = Some(d);
                 self.deck_path = Some(p);
                 self.idx = 0;
+                self.multi_slides.clear();
+                self.select_anchor = Some(0);
+                self.ai_page_picker = false;
                 self.page = Page::Deck;
                 self.refresh_library();
                 self.reset_views();
@@ -690,7 +792,7 @@ impl App {
         true
     }
 
-    fn edit_js(&self, js: String) -> Task<Msg> { web::with(self.main, Slot::Edit, Msg::Ignore, move |v| { let _ = v.evaluate_script(&js); }) }
+    pub(crate) fn edit_js(&self, js: String) -> Task<Msg> { web::with(self.main, Slot::Edit, Msg::Ignore, move |v| { let _ = v.evaluate_script(&js); }) }
 
     /// Nạp slide đang chọn vào khung sửa.
     pub(crate) fn edit_load(&mut self, select: &str) -> Task<Msg> {
@@ -823,11 +925,22 @@ impl App {
         if !any && !pending && !self.ai.accounts.is_empty() { return self.update(Msg::Ac(Ac::Open)) }
         let mut args = serde_json::json!({"text": text.trim(), "accountId": self.ai.account, "files": self.ai.files});
         if fresh { args["format"] = serde_json::json!(self.format.id) }
-        if !fresh && self.page == Page::Edit && self.ai.auto {
-            args["slide"] = serde_json::json!(self.idx);
-            args["pages"] = serde_json::json!([self.idx]);
+        if !fresh && self.page == Page::Edit {
+            if !self.multi_slides.is_empty() {
+                let pages: Vec<usize> = self.multi_slides.iter().copied().collect();
+                args["slide"] = serde_json::json!(pages[0]);
+                args["pages"] = serde_json::json!(pages);
+            } else if self.ai.auto {
+                args["slide"] = serde_json::json!(self.idx);
+                args["pages"] = serde_json::json!([self.idx]);
+            }
         }
+        if !self.ai.picked_skills.is_empty() {
+            args["skills"] = serde_json::json!(self.ai.picked_skills);
+        }
+        args["visionMode"] = serde_json::json!(self.prefs.ai_vision_mode());
         self.ai.files.clear();
+        self.ai.picked_skills.clear();
         self.ai.input = text_editor::Content::new();
         self.ai_call(if fresh { "newDeck" } else { "send" }, vec![args])
     }
@@ -847,6 +960,7 @@ impl App {
                     self.thumbs = vec![None; nd.slides.len()];
                     self.start_thumbs(&nd);
                     self.idx = self.idx.min(nd.slides.len().saturating_sub(1));
+                    self.multi_slides.retain(|&k| k < nd.slides.len());
                     self.deck = Some(nd);
                     if let Some(st) = self.views.get_mut(&Slot::Preview) { st.file = None; st.prefetch = None; }
                 }
@@ -896,12 +1010,26 @@ impl App {
     pub fn snapshot(&self) -> remote::Snapshot {
         let mut s = remote::Snapshot { total: self.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0), audience_qr: self.remote.qr_mode.clone(),
             qa_open: self.remote.qa_open, reactions_on: self.remote.reactions_on, index: self.idx,
-            share_all: self.remote.share_all, download: self.remote.allow_download, ..Default::default() };
+            share_all: self.remote.share_all, download: self.remote.allow_download,
+            i18n_open: self.i18n.audience_open,
+            i18n_langs: self.i18n.langs.iter().filter(|l| self.i18n.audience_allowed.contains(&l.lang))
+                .map(|l| remote::LangOption { code: l.lang.clone(), label: l.label.clone() }).collect(),
+            i18n_all_langs: self.i18n.langs.iter()
+                .map(|l| remote::LangOption { code: l.lang.clone(), label: l.label.clone() }).collect(),
+            copilot: (self.copilot.busy || !self.copilot.error.is_empty() || !self.copilot.clusters.is_empty()).then(|| {
+                serde_json::json!({
+                    "busy": self.copilot.busy,
+                    "error": self.copilot.error,
+                    "model": self.copilot.model,
+                    "clusters": self.copilot.clusters,
+                })
+            }),
+            ..Default::default() };
         if let Some(sh) = &self.showing {
             let v = &sh.show;
             s.index = v.index;
             s.showing = true;
-            s.single = monitors::list().len() < 2;
+            s.single = sh.single;
             s.screen = v.screen.map(|x| match x { Screen::Black => "black", Screen::White => "white", Screen::End => "end" }.to_string());
             let el = v.timer.elapsed_at(Instant::now()).as_millis() as i64;
             s.timer = if v.timer.running() { remote::Timer { running: true, started_at: remotectl::now_ms() - el, acc: 0, target_ms: v.target_s as i64 * 1000 } }
@@ -921,7 +1049,7 @@ impl App {
         let c = match name {
             "next" => Some(Cmd::Next), "prev" => Some(Cmd::Prev), "first" => Some(Cmd::First), "last" => Some(Cmd::Last),
             "goto" => arg.as_u64().map(|n| Cmd::Goto(n as usize)),
-            "black" => Some(Cmd::Black), "white" => Some(Cmd::White), "replay" => Some(Cmd::Replay),
+            "black" => Some(Cmd::Black), "white" => Some(Cmd::White), "replay" => Some(Cmd::Replay), "clearInk" => Some(Cmd::ClearInk),
             "timerToggle" => Some(Cmd::TimerToggle), "timerReset" => Some(Cmd::TimerReset), "end" => Some(Cmd::End),
             _ => None,
         };
@@ -937,10 +1065,82 @@ impl App {
             "audienceQrCycle" => self.remote.cycle_qr(),
             "qaToggle" => self.remote.qa_open = !self.remote.qa_open,
             "reactionsToggle" => self.remote.reactions_on = !self.remote.reactions_on,
+            "copilotRun" => return self.copilot_run(),
+            "copilotCancel" => return self.copilot_cancel(),
+            "copilotClear" => { self.copilot_clear(); }
+            "i18nToggle" => return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::ToggleAudienceOpen),
+            "i18nToggleLang" => {
+                if let Some(code) = arg.as_str() {
+                    return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::ToggleAudienceLang(code.to_string()));
+                }
+                return Task::none();
+            }
             n if n.starts_with("form") => return self.form_cmd(n, arg),
             n => { self.remote.apply(n, arg); }
         }
         self.sync()
+    }
+
+    fn copilot_run(&mut self) -> Task<Msg> {
+        if self.copilot.busy { return Task::none() }
+        let qa_raw = self.remote.qa();
+        if qa_raw.is_empty() {
+            self.copilot.error = "Chưa có câu hỏi nào từ khán giả để gợi ý.".into();
+            return Task::none();
+        }
+        let qa_in: Vec<ai::copilot::QaInput> = qa_raw.into_iter().filter(|q| !q.answered).map(|q| {
+            ai::copilot::QaInput { id: q.id, author: q.author, text: q.text, slide: q.slide }
+        }).collect();
+        let (qa_use, unanswered_only) = if qa_in.is_empty() {
+            (self.remote.qa().into_iter().map(|q| ai::copilot::QaInput { id: q.id, author: q.author, text: q.text, slide: q.slide }).collect(), false)
+        } else {
+            (qa_in, true)
+        };
+        let notes: Vec<ai::copilot::SlideNote> = self.deck.as_ref().map(|d| {
+            d.slides.iter().enumerate().map(|(i, s)| ai::copilot::SlideNote {
+                slide: i + 1,
+                title: s.title.clone(),
+                notes: s.notes.clone(),
+            }).collect()
+        }).unwrap_or_default();
+        let cancel = ai::CancellationToken::new();
+        self.copilot.busy = true;
+        self.copilot.error.clear();
+        self.copilot.cancel = Some(cancel.clone());
+        let svc = self.ai.svc.clone();
+        let preferred = self.ai.account.clone();
+        Task::perform(async move {
+            svc.suggest_qa((!preferred.is_empty()).then_some(preferred.as_str()), qa_use, notes, unanswered_only, cancel).await
+        }, Msg::CopilotDone)
+    }
+
+    fn copilot_cancel(&mut self) -> Task<Msg> {
+        if let Some(tok) = self.copilot.cancel.take() { tok.cancel() }
+        self.copilot.busy = false;
+        self.sync()
+    }
+
+    fn copilot_clear(&mut self) {
+        if let Some(tok) = self.copilot.cancel.take() { tok.cancel() }
+        self.copilot.busy = false;
+        self.copilot.error.clear();
+        self.copilot.model.clear();
+        self.copilot.clusters.clear();
+    }
+
+    fn media_sync(&self, from: Slot, v: &serde_json::Value) -> Task<Msg> {
+        let Some(s) = &self.showing else { return Task::none() };
+        let (to_win, to_slot) = match from {
+            Slot::Cur => (s.audience, Slot::Audience),
+            Slot::Audience => (self.main, Slot::Cur),
+            _ => return Task::none(),
+        };
+        let idx = v["idx"].as_u64().unwrap_or(0) as u32;
+        let ev = v["ev"].as_str().unwrap_or("").to_string();
+        let t = v["t"].as_f64().unwrap_or(0.0);
+        if !matches!(ev.as_str(), "play" | "pause" | "seek") { return Task::none() }
+        let js = web::call("media_sync", &[idx.into(), ev.into(), t.into()]);
+        web::with(to_win, to_slot, Msg::Ignore, move |w| { let _ = w.evaluate_script(&js); })
     }
 
     /// Gửi trạng thái cho điện thoại khi có thay đổi.
@@ -994,7 +1194,7 @@ impl App {
         let size = Size::new(1280.0, 720.0);
         let (id, open) = window::open(window::Settings { size, position, decorations: false, exit_on_close_request: false, ..Default::default() });
         self.forms_show_started();
-        self.showing = Some(Showing { show: Show::new(total, from, Instant::now()), audience: id, audience_size: size, audience_ready: false, typed_at: None, audience_hidden: false });
+        self.showing = Some(Showing { show: Show::new(total, from, Instant::now()), audience: id, audience_size: size, audience_ready: false, typed_at: None, audience_hidden: false, single: ms.len() < 2 });
         self.ppop = None;
         Task::batch([open.then(|id| measure(id, Msg::AudienceOpened(id))), self.sync()])
     }
@@ -1012,6 +1212,7 @@ impl App {
     fn show_cmd(&mut self, c: Cmd) -> Task<Msg> {
         let single = monitors::list().len() < 2;
         let Some(s) = self.showing.as_mut() else { return Task::none() };
+        s.single = single;
         let was_swapped = s.show.swapped;
         s.show.run(c, Instant::now());
         s.typed_at = s.show.typed.map(|_| Instant::now());
@@ -1062,7 +1263,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1086,6 +1287,13 @@ impl App {
         if self.guide.is_some() {
             return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
         }
+        if name == "Escape" && self.settings_open { self.settings_open = false; return self.sync() }
+        if name == "Escape" && self.collab.open { return crate::collabctl::handle(self, crate::collabctl::CollabMsg::Close) }
+        if name == "Escape" && self.vault.open && self.page != Page::Vault { return crate::ui::vault::update(self, crate::ui::vault::VaultMsg::Close) }
+        if name == "Escape" && self.spell.open { return crate::ui::diff_review::update(self, crate::ui::diff_review::SpellMsg::Close) }
+        if name == "Escape" && self.skills.open { return crate::ui::skills::update(self, crate::ui::skills::SkillMsg::Close) }
+        if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
+        if name == "Escape" && self.video.open { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
         if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
         if name == "Escape" && self.mau.open { return self.update(Msg::Mau(crate::mauctl::Mau::Close)) }
@@ -1155,6 +1363,7 @@ impl App {
             Some("slide-state") => self.slide_state(slot, &v),
             Some("slide-event") => self.slide_event(slot, &v),
             Some("slide-input") => self.slide_input(slot, &v),
+            Some("media-sync") => self.media_sync(slot, &v),
             Some("qrpos") => { self.prefs.set_qr_pos(v["x"].as_f64().unwrap_or(0.92), v["y"].as_f64().unwrap_or(0.88)); self.save_prefs(); self.sync() }
             Some("qrmode") => { if let Some(m) = v["mode"].as_str().filter(|m| ["hidden", "pill", "card"].contains(m)) { self.remote.qr_mode = m.into() } self.sync() }
             _ => Task::none(),
@@ -1202,7 +1411,16 @@ impl App {
                 // đang trình chiếu: nút đóng kết thúc buổi chiếu; còn lại: thoát app
                 WinAct::Close => if self.showing.is_some() { self.end_show() } else { self.update(Msg::CloseRequested(self.main)) },
             },
-            Msg::CloseRequested(id) if id == self.main => { self.forms_flush(); self.save_runs(true); web::drop_all(); iced::exit() }
+            Msg::CloseRequested(id) if id == self.main => {
+                if let Some(c) = self.export_cancel.take() { c.cancel(); }
+                if let Some(c) = self.thumb_cancel.take() { c.cancel(); }
+                self.video.svc.cancel_all();
+                let rep = capture::kill_active_browsers();
+                if rep.killed_pids > 0 || rep.removed_dirs > 0 {
+                    crate::diag::log("CAP", &format!("exit cleanup killed={} dirs={}", rep.killed_pids, rep.removed_dirs));
+                }
+                self.forms_flush(); self.save_runs(true); web::drop_all(); iced::exit()
+            }
             Msg::CloseRequested(id) => if self.showing.as_ref().is_some_and(|s| s.audience == id) { self.end_show() } else { window::close(id) },
             Msg::CloseAudience(id) => window::close(id),
             Msg::Closed(_) | Msg::Ignore => Task::none(),
@@ -1231,7 +1449,7 @@ impl App {
             Msg::ToggleSide => { self.side = !self.side; self.prefs.set_bool("noSide", !self.side); self.save_prefs(); self.sync() }
             Msg::PickFolder => { self.menu = None; Task::batch([self.sync(), Task::perform(async { rfd::AsyncFileDialog::new().set_title("Mở thư mục bộ slide").pick_folder().await.map(|h| h.path().to_path_buf()) }, Msg::Picked)]) }
             Msg::PickFile => { self.menu = None; Task::batch([self.sync(), Task::perform(async {
-                rfd::AsyncFileDialog::new().set_title("Mở bộ slide").add_filter("Gói slide (.zip, .hpdeck)", &["zip", "hpdeck"]).pick_file().await.map(|h| h.path().to_path_buf())
+                rfd::AsyncFileDialog::new().set_title("Mở bộ slide").add_filter("Bộ slide (.zip, .hpdeck, .pptx, .ppt, .odp)", &["zip", "hpdeck", "pptx", "ppt", "odp"]).pick_file().await.map(|h| h.path().to_path_buf())
             }, Msg::Picked)]) }
             Msg::Picked(Some(p)) => self.open(p),
             Msg::Picked(None) => Task::none(),
@@ -1335,12 +1553,170 @@ impl App {
                     Err(e) => Msg::Toast(format!("Không mở được trang: {e}")),
                 })
             }
-            Msg::Soon(what) => { self.menu = None; self.toast(format!("{what}: đang chuyển sang bản Rust, sắp có.")); self.sync() }
+            Msg::Video(vm) => crate::videoctl::handle(self, vm),
+            Msg::I18n(im) => crate::i18nctl::handle(self, im),
+            Msg::Spell(sm) => crate::ui::diff_review::update(self, sm),
+            Msg::Skill(km) => crate::ui::skills::update(self, km),
+            Msg::Vault(vm) => crate::ui::vault::update(self, vm),
+            Msg::Collab(cm) => crate::collabctl::handle(self, cm),
+            Msg::SettingsOpen(on) => { self.settings_open = on; self.menu = None; self.sync() }
+            Msg::SetTheme(t) => { crate::ui::style::set_theme(t); self.prefs.set_ui_theme(t.id()); self.save_prefs(); Task::none() }
+            Msg::SetRailSide(r) => { self.rail_right = r; self.prefs.set_rail_right(r); self.save_prefs(); self.sync() }
+            Msg::SetRailWidth(w) => {
+                let w = w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
+                self.rail_w = w;
+                self.prefs.set_rail_width(w);
+                self.save_prefs();
+                self.sync()
+            }
+            Msg::OpenLog => {
+                if let Some(p) = crate::diag::log_path() { let _ = open::that(p); }
+                Task::none()
+            }
+            Msg::CleanupProcesses => {
+                if self.cleanup_busy { return Task::none(); }
+                self.cleanup_busy = true;
+                self.cleanup_note = "Đang kiểm tra và dọn tiến trình nền…".into();
+                Task::perform(
+                    async { tokio::task::spawn_blocking(|| capture::cleanup_orphaned_browsers(true)).await.unwrap_or_default() },
+                    |report| Msg::CleanupDone { manual: true, report },
+                )
+            }
+            Msg::CleanupDone { manual, report } => {
+                if manual || report.killed_pids > 0 || report.removed_dirs > 0 {
+                    crate::diag::log("CAP", &format!("cleanup manual={manual} killed={} dirs={}", report.killed_pids, report.removed_dirs));
+                }
+                if manual {
+                    self.cleanup_busy = false;
+                    let note = if report.killed_pids > 0 || report.removed_dirs > 0 {
+                        format!("Đã tắt {} tiến trình nền và xoá {} thư mục tạm.", report.killed_pids, report.removed_dirs)
+                    } else {
+                        "Không có tiến trình lỗi nào đang chạy ngầm.".into()
+                    };
+                    self.cleanup_note = note.clone();
+                    self.toast(note);
+                }
+                Task::none()
+            }
+            Msg::PickTemplateBrand(id) => { self.selected_brand_kit = id; Task::none() }
+            Msg::CreateFromTemplate(tpl_id) => {
+                let palette = self.selected_brand_kit.as_deref().and_then(|kid| {
+                    self.vault.installed_kits.iter().find(|k| k.manifest.id == kid).map(|k| {
+                        let fallback = deck::templates::TEMPLATES
+                            .iter()
+                            .find(|t| t.id == tpl_id)
+                            .map(|t| t.accent_hex)
+                            .unwrap_or("#d35230");
+                        deck::templates::palette_from_brand(&k.manifest.colors, &k.manifest.fonts, fallback)
+                    })
+                });
+                match deck::templates::create_deck_from_template(&self.dirs.decks, tpl_id, None, palette) {
+                    Ok(dir) => {
+                        self.toast("Đã tạo bộ slide từ mẫu chuẩn (0 token)!");
+                        self.update(Msg::Open(dir))
+                    }
+                    Err(e) => {
+                        self.toast(format!("Không tạo được từ mẫu: {e}"));
+                        Task::none()
+                    }
+                }
+            }
             Msg::Select(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
-                self.idx = i.min(last);
+                let target = i.min(last);
+                if self.shift {
+                    let anc = self.select_anchor.unwrap_or(self.idx).min(last);
+                    let (lo, hi) = if anc <= target { (anc, target) } else { (target, anc) };
+                    for k in lo..=hi {
+                        self.multi_slides.insert(k);
+                    }
+                    self.select_anchor = Some(anc);
+                } else if self.ctrl {
+                    if self.multi_slides.is_empty() && target != self.idx {
+                        self.multi_slides.insert(self.idx);
+                        self.multi_slides.insert(target);
+                    } else if !self.multi_slides.remove(&target) {
+                        self.multi_slides.insert(target);
+                    }
+                    self.select_anchor = Some(target);
+                } else {
+                    self.multi_slides.clear();
+                    self.select_anchor = Some(target);
+                }
+                self.idx = target;
                 if self.page == Page::Edit { return Task::batch([self.edit_load(""), self.sync()]) }
                 self.sync()
+            }
+            Msg::ToggleMultiSlide(i) => {
+                let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
+                let target = i.min(last);
+                if self.multi_slides.is_empty() && target != self.idx {
+                    self.multi_slides.insert(self.idx);
+                    self.multi_slides.insert(target);
+                } else if !self.multi_slides.remove(&target) {
+                    self.multi_slides.insert(target);
+                }
+                self.select_anchor = Some(target);
+                Task::none()
+            }
+            Msg::SelectAllMultiSlides => {
+                let n = self.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0);
+                self.multi_slides = (0..n).collect();
+                Task::none()
+            }
+            Msg::ClearMultiSlides => {
+                self.multi_slides.clear();
+                Task::none()
+            }
+            Msg::ToggleAiPagePicker => {
+                self.ai_page_picker = !self.ai_page_picker;
+                Task::none()
+            }
+            Msg::SplitStart(kind) => { self.drag_split = Some(kind); self.sync() }
+            Msg::SplitHover(kind) => { self.hover_split = kind; Task::none() }
+            Msg::CursorMove(pt) => {
+                if let Some(kind) = self.drag_split {
+                    let (w, h) = (self.size.width.max(1.0), self.size.height.max(1.0));
+                    match kind {
+                        DragSplit::Rail => {
+                            let raw = if self.rail_right { w - pt.x } else { pt.x };
+                            self.rail_w = raw.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
+                        }
+                        DragSplit::DeckLeft => {
+                            let rail_off = if self.rail_right { 0.0 } else { self.rail_w };
+                            self.deck_left_ratio = ((pt.x - rail_off) / w).clamp(layout::MIN_DECK_LEFT_RATIO, layout::MAX_DECK_LEFT_RATIO);
+                        }
+                        DragSplit::EditLeft => {
+                            self.edit_left_ratio = (pt.x / w).clamp(layout::MIN_EDIT_LEFT_RATIO, layout::MAX_EDIT_LEFT_RATIO);
+                        }
+                        DragSplit::EditRight => {
+                            self.edit_right_ratio = ((w - pt.x) / w).clamp(layout::MIN_EDIT_RIGHT_RATIO, layout::MAX_EDIT_RIGHT_RATIO);
+                        }
+                        DragSplit::Notes => {
+                            let bottom_pad = if self.page == Page::Edit { layout::EDIT_STATUS } else { 0.0 };
+                            self.notes_ratio = ((h - bottom_pad - pt.y) / h).clamp(layout::MIN_NOTES_RATIO, layout::MAX_NOTES_RATIO);
+                        }
+                    }
+                }
+                Task::none()
+            }
+            Msg::MouseDown(id) => {
+                if id == self.main && !self.views.is_empty() {
+                    return web::focus_host(self.main, Msg::Ignore);
+                }
+                Task::none()
+            }
+            Msg::MouseUp => {
+                if self.drag_split.take().is_some() {
+                    self.prefs.set_rail_width(self.rail_w);
+                    self.prefs.set_deck_left_ratio(self.deck_left_ratio);
+                    self.prefs.set_edit_left_ratio(self.edit_left_ratio);
+                    self.prefs.set_edit_right_ratio(self.edit_right_ratio);
+                    self.prefs.set_notes_ratio(self.notes_ratio);
+                    self.save_prefs();
+                    return self.sync();
+                }
+                Task::none()
             }
             Msg::Start(i) => self.start(i),
             Msg::Show(c) => self.show_cmd(c),
@@ -1385,7 +1761,7 @@ impl App {
                 if let Err(e) = open::that_detached(&dir) { self.toast(format!("Không mở được thư mục: {e}")) }
                 Task::none()
             }
-            Msg::Mods(sh) => { self.shift = sh; Task::none() }
+            Msg::Mods { shift, ctrl } => { self.shift = shift; self.ctrl = ctrl; Task::none() }
             Msg::AiEv(Ai(e)) => self.ai_event(e),
             Msg::AiAccounts(v) => {
                 let list = v["list"].as_array().cloned().unwrap_or_default();
@@ -1408,12 +1784,30 @@ impl App {
                 self.update(Msg::Ac(Ac::Check(cur)))
             }
             Msg::AiInput(a) => {
-                // Enter gửi, Shift+Enter xuống dòng
+                // Enter gửi, Shift+Enter xuống dòng; riêng /chinh-ta mở ngay hộp kiểm tra chính tả offline
                 if let text_editor::Action::Edit(text_editor::Edit::Enter) = &a {
-                    if !self.shift { let t = self.ai.input.text(); return self.ai_send(t, false) }
+                    if !self.shift {
+                        let t = self.ai.input.text();
+                        if matches!(t.trim().to_lowercase().as_str(), "/chinh-ta" | "/chinh" | "/spell" | "/kiem-tra-chinh-ta") {
+                            return self.update(Msg::AiSlashSpell);
+                        }
+                        return self.ai_send(t, false);
+                    }
                 }
+                let clicked = matches!(a, text_editor::Action::Click(_));
                 self.ai.input.perform(a);
+                if clicked && !self.views.is_empty() {
+                    return web::focus_host(self.main, Msg::Ignore);
+                }
                 Task::none()
+            }
+            Msg::AiSlashSpell => {
+                let cur = self.ai.input.text();
+                if crate::ui::ai::slash_query(&cur).is_some() {
+                    let next = crate::ui::ai::strip_slash_token(&cur);
+                    self.ai.input = text_editor::Content::with_text(&next);
+                }
+                crate::ui::diff_review::update(self, crate::ui::diff_review::SpellMsg::Open)
             }
             Msg::AiSend => {
                 let t = self.ai.input.text();
@@ -1512,7 +1906,14 @@ impl App {
             Msg::EditRight(t) => {
                 self.ed.right = t;
                 let show = t == RightTab::Props;
-                Task::batch([self.edit_js(web::call("edit_cmd", &["inspector".into(), serde_json::json!({"show": show}).to_string().into()])), self.sync()])
+                let mut tasks = vec![
+                    self.edit_js(web::call("edit_cmd", &["inspector".into(), serde_json::json!({"show": show}).to_string().into()])),
+                    self.sync(),
+                ];
+                if !show {
+                    tasks.push(web::focus_host(self.main, Msg::Ignore));
+                }
+                Task::batch(tasks)
             }
             Msg::EditCmd(name, arg) => { self.menu = None; Task::batch([self.sync(), self.edit_js(web::call("edit_cmd", &[name.into(), arg.to_string().into()]))]) }
             Msg::SlideAct(act, i) => {
@@ -1547,6 +1948,24 @@ impl App {
                 Task::none()
             }
             Msg::InsertComp(id) => self.edit_js(web::call("edit_cmd", &["insertComponent".into(), serde_json::json!({"id": id}).to_string().into()])),
+            Msg::PlaceComp(id, name) => {
+                let is_dbl = self.last_comp_click.as_ref().is_some_and(|(lid, at)| lid == &id && at.elapsed() < Duration::from_millis(380));
+                if is_dbl {
+                    self.last_comp_click = None;
+                    let cancel = self.edit_js(web::call("edit_cmd", &["cancelPlace".into(), "{}".into()]));
+                    let ins = self.edit_js(web::call("edit_cmd", &["insertComponent".into(), serde_json::json!({"id": id}).to_string().into()]));
+                    return Task::batch([cancel, ins]);
+                }
+                self.last_comp_click = Some((id.clone(), Instant::now()));
+                let js = web::call(
+                    "edit_cmd",
+                    &[
+                        "beginPlace".into(),
+                        serde_json::json!({"kind": "comp", "id": id, "label": name}).to_string().into(),
+                    ],
+                );
+                self.edit_js(js)
+            }
             Msg::DeleteComp(id) => {
                 let r = web::EDITOR.lock().ok().and_then(|mut g| g.as_mut().map(|e| e.call("edit:deleteComponent", &[id.into()])));
                 if r.is_some_and(|r| r["ok"].as_bool() == Some(true)) { self.ed.comps = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.components())).unwrap_or_default(); }
@@ -1590,6 +2009,15 @@ impl App {
             Msg::RemoteStarted(Ok(Srv(srv))) => {
                 self.remote.starting = false;
                 if let Some(d) = &self.deck { srv.set_deck(Some(remotectl::remote_deck(d))) }
+                srv.set_translator(Some(std::sync::Arc::new(|root: &std::path::Path, rel: &str, code: &str, raw: &str| {
+                    if let Some(tr) = edit::i18n::load_lang(root, code) {
+                        if let Some(st) = tr.slides.get(rel) {
+                            let (patched, applied, _) = edit::i18n::apply_translation_to_html(raw, rel, None, st);
+                            if applied > 0 { return patched; }
+                        }
+                    }
+                    raw.to_string()
+                })));
                 self.remote.info = srv.info();
                 self.remote.server = Some(srv);
                 self.remote.last_sent = None;
@@ -1701,6 +2129,24 @@ impl App {
             Msg::CustomUrlSet => { let st = self.remote.tunnel.set_custom_url(&self.remote.custom_url.clone()); self.tunnel_changed(st); Task::none() }
             Msg::EngageTab(t) => { self.remote.etab = t; Task::none() }
             Msg::AudCmd(n, a) => self.remote_cmd(&n, &a),
+            Msg::CopilotRun => self.copilot_run(),
+            Msg::CopilotDone(res) => {
+                self.copilot.busy = false;
+                self.copilot.cancel = None;
+                match res {
+                    Ok(r) => {
+                        self.copilot.error.clear();
+                        self.copilot.model = r.model_short;
+                        self.copilot.clusters = r.clusters;
+                    }
+                    Err(e) => {
+                        self.copilot.error = e;
+                    }
+                }
+                self.sync()
+            }
+            Msg::CopilotCancel => self.copilot_cancel(),
+            Msg::CopilotClear => { self.copilot_clear(); self.sync() }
             Msg::QaExport => {
                 let md = remote::export_qa_markdown(&self.remote.qa(), self.deck.as_ref().map(|d| d.title.as_str()).unwrap_or(""), "vi");
                 Task::perform(async move {
@@ -1750,8 +2196,10 @@ impl App {
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
-                if let Some(s) = &self.showing {
-                    if let Some(m) = monitors::pick(&monitors::list(), self.prefs.audience_display().as_deref(), false) {
+                if let Some(s) = &mut self.showing {
+                    let ms = monitors::list();
+                    s.single = ms.len() < 2;
+                    if let Some(m) = monitors::pick(&ms, self.prefs.audience_display().as_deref(), false) {
                         let id = s.audience;
                         let k = if cfg!(target_os = "windows") { self.scales.get(&id).copied().unwrap_or_else(monitors::primary_scale) } else { 1.0 };
                         t.push(window::set_mode(id, window::Mode::Windowed));
@@ -1781,6 +2229,9 @@ impl App {
         t.push(self.ac_poll());
         t.push(self.cloud_tick());
         self.gamma_poll();
+        crate::videoctl::tick(self);
+        crate::ui::diff_review::tick_status(self);
+        t.push(crate::collabctl::tick(self));
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
         // "Đã xuất xong" tự đóng sau 12 giây
@@ -2005,16 +2456,30 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Msg> {
+        let tick_ms = if cfg!(target_os = "windows") && self.selftest.is_none() {
+            if self.showing.is_some() || self.page == Page::Edit { 33 } else { 50 }
+        } else {
+            16
+        };
         Subscription::batch([
-            iced::time::every(Duration::from_millis(16)).map(|_| Msg::Tick),
+            iced::time::every(Duration::from_millis(tick_ms)).map(|_| Msg::Tick),
             window::resize_events().map(|(id, s)| Msg::Resized(id, s)),
             window::close_events().map(Msg::Closed),
             window::close_requests().map(Msg::CloseRequested),
             window::events().map(|(_, e)| match e { window::Event::FileDropped(p) => Msg::Dropped(p), _ => Msg::Ignore }),
             keyboard::listen().map(|e| match e {
                 keyboard::Event::KeyPressed { key, modifiers, .. } => Msg::Key(key, modifiers),
-                keyboard::Event::ModifiersChanged(m) => Msg::Mods(m.shift()),
+                keyboard::Event::ModifiersChanged(m) => Msg::Mods { shift: m.shift(), ctrl: m.control() || m.command() },
                 _ => Msg::Ignore,
+            }),
+            iced::event::listen_with(|ev, _status, id| match ev {
+                iced::Event::Mouse(iced::mouse::Event::ButtonPressed(iced::mouse::Button::Left)) => Some(Msg::MouseDown(id)),
+                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(iced::mouse::Button::Left)) => Some(Msg::MouseUp),
+                iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => Some(Msg::CursorMove(position)),
+                iced::Event::Touch(iced::touch::Event::FingerPressed { .. }) => Some(Msg::MouseDown(id)),
+                iced::Event::Touch(iced::touch::Event::FingerMoved { position, .. }) => Some(Msg::CursorMove(position)),
+                iced::Event::Touch(iced::touch::Event::FingerLifted { .. } | iced::touch::Event::FingerLost { .. }) => Some(Msg::MouseUp),
+                _ => None,
             }),
         ])
     }

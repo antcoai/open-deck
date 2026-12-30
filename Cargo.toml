@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/deck", "crates/present", "crates/app", "crates/bridge", "crates/remote", "crates/gamma", "crates/capture", "crates/export", "crates/edit", "crates/ai", "crates/relay", "crates/replica"]
+members = ["crates/deck", "crates/present", "crates/app", "crates/bridge", "crates/remote", "crates/gamma", "crates/capture", "crates/export", "crates/edit", "crates/ai", "crates/relay", "crates/replica", "crates/video"]
 
 [workspace.package]
 edition = "2021"
@@ -15,6 +15,13 @@ thiserror = "2"
 strip = true
 lto = "thin"
 codegen-units = 4
+
+# Fast optimized build for daily testing (skips LTO, enables incremental)
+[profile.release-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
 
 # đĩa gần đầy: bản dev không kèm thông tin gỡ lỗi (nhỏ hơn nhiều)
 [profile.dev]
