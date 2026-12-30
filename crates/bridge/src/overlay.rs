@@ -719,6 +719,14 @@ pub fn draw(ev_json: &str) {
 #[wasm_bindgen]
 pub fn clear_ink() { OV.with(|o| o.borrow_mut().apply(&DrawEv::Clear)) }
 
+/// Hiện lại con trỏ chuột trên màn chiếu và hẹn tự ẩn sau 1,8 giây đứng yên.
+pub(crate) fn wake_cursor() {
+    if OV.with(|o| o.borrow().look != "audience") { return }
+    if let Some(b) = doc().body() { let _ = b.class_list().remove_1("idle"); }
+    let id = timeout(1800, || if let Some(b) = doc().body() { let _ = b.class_list().add_1("idle"); });
+    OV.with(|o| { if let Some(old) = o.borrow_mut().idle_timer.replace(id) { win().clear_timeout_with_handle(old) } });
+}
+
 /// Gọi từ `stage::boot`: gắn bắt con trỏ (người trình bày) hoặc ô QR, ẩn con trỏ khi đứng yên (màn chiếu).
 pub fn boot(look: &str, w: f64, h: f64) {
     OV.with(|o| { let mut o = o.borrow_mut(); o.look = look.into(); o.w = w; o.h = h; o.color = PEN_COLOR.into(); o.qr_at = QR_POS; });
@@ -739,11 +747,7 @@ pub fn boot(look: &str, w: f64, h: f64) {
         listen(&w, "resize", |_: web_sys::Event| place_qr());
         if let Some(b) = doc().body() { let _ = b.class_list().add_1("idle"); }
         // con trỏ đứng yên 1,8 giây thì ẩn
-        listen(&w, "mousemove", |_: web_sys::MouseEvent| {
-            if let Some(b) = doc().body() { let _ = b.class_list().remove_1("idle"); }
-            let id = timeout(1800, || if let Some(b) = doc().body() { let _ = b.class_list().add_1("idle"); });
-            OV.with(|o| { if let Some(old) = o.borrow_mut().idle_timer.replace(id) { win().clear_timeout_with_handle(old) } });
-        });
+        listen(&w, "mousemove", |_: web_sys::MouseEvent| wake_cursor());
     }
 }
 

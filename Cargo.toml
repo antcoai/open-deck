@@ -16,6 +16,13 @@ strip = true
 lto = "thin"
 codegen-units = 4
 
+# Fast optimized build for daily testing (skips LTO, enables incremental)
+[profile.release-fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
 # đĩa gần đầy: bản dev không kèm thông tin gỡ lỗi (nhỏ hơn nhiều)
 [profile.dev]
 debug = 0

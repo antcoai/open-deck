@@ -1,10 +1,11 @@
 # Developer helper script for OpenDeck (Rust) on Windows 11.
 # Automatically loads MSVC vcvars64.bat and Windows SDK um\x64 lib/include paths.
-# Always runs cargo with -j 2 to prevent paging-file exhaustion (os error 1455).
+# Uses -j 4 by default and auto-detects rust-lld.exe for faster native linking.
 param(
-    [ValidateSet("run", "test", "build", "release", "bridge")]
+    [ValidateSet("run", "test", "build", "fast", "release", "bridge")]
     [string]$Task = "run",
     [switch]$Sandbox,
+    [int]$Jobs = 4,
     [string[]]$ExtraArgs = @()
 )
 
@@ -50,17 +51,44 @@ if ($Sandbox) {
     Write-Host "[dev.ps1] Using isolated OPENDECK_HOME=$sbDir"
 }
 
+# Auto-enable rust-lld linker for faster native Windows linking (skip for wasm bridge)
+$savedRustflags = $env:RUSTFLAGS
+$useLld = $false
+if ($Task -ne "bridge" -and -not $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER) {
+    $sysroot = (rustc --print sysroot 2>$null)
+    if ($sysroot) {
+        $lld = Join-Path $sysroot "lib\rustlib\x86_64-pc-windows-msvc\bin\rust-lld.exe"
+        if (Test-Path $lld) {
+            $env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = $lld
+            $env:RUSTFLAGS = ("$savedRustflags -C linker-flavor=lld-link").Trim()
+            $useLld = $true
+            Write-Host "[dev.ps1] Using rust-lld linker ($lld), -j $Jobs"
+        }
+    }
+}
+
 Push-Location $RsRoot
 try {
     $extra = @($ExtraArgs | ForEach-Object { $_ -split '\s+' } | Where-Object { $_ -ne '' })
-    switch ($Task) {
-        "bridge"  { & (Join-Path $RsRoot "scripts\build-bridge.ps1") }
-        "build"   { cargo build -j 2 @extra }
-        "release" { cargo build --release -j 2 -p opendeck -p relay @extra }
-        "test"    { cargo test -j 2 --no-fail-fast @extra }
-        "run"     { cargo run -j 2 -p opendeck @extra }
+    $runCargo = {
+        switch ($Task) {
+            "bridge"  { & (Join-Path $RsRoot "scripts\build-bridge.ps1") }
+            "build"   { cargo build -j $Jobs @extra }
+            "fast"    { cargo build --profile release-fast -j $Jobs -p opendeck @extra }
+            "release" { cargo build --release -j $Jobs -p opendeck -p relay @extra }
+            "test"    { cargo test -j $Jobs --no-fail-fast @extra }
+            "run"     { cargo run -j $Jobs -p opendeck @extra }
+        }
+    }
+    & $runCargo
+    if ($LASTEXITCODE -ne 0 -and $useLld) {
+        Write-Warning "[dev.ps1] rust-lld link failed; falling back to MSVC link.exe..."
+        Remove-Item Env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER -ErrorAction SilentlyContinue
+        $env:RUSTFLAGS = $savedRustflags
+        & $runCargo
     }
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 } finally {
+    $env:RUSTFLAGS = $savedRustflags
     Pop-Location
 }

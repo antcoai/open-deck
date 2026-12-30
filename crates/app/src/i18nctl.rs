@@ -175,6 +175,7 @@ pub fn handle(a: &mut App, m: I18nMsg) -> Task<Msg> {
     match m {
         I18nMsg::Open => {
             a.menu = None;
+            a.ppop = None;
             if let Some(d) = &a.deck {
                 a.i18n.refresh(&d.root, &d.slides);
             }

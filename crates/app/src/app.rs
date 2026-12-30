@@ -94,6 +94,8 @@ pub struct Showing {
     pub typed_at: Option<Instant>,
     /// chỉ một màn hình: cửa sổ chiếu đang thu nhỏ để xem màn người trình bày
     pub audience_hidden: bool,
+    /// cache số màn hình (< 2) để tránh gọi EnumDisplayMonitors liên tục trong snapshot()
+    pub single: bool,
 }
 
 /// Những gì đã gửi cho một webview (để không gửi lặp).
@@ -112,7 +114,18 @@ struct ViewSt {
     overlay: Option<String>,
     /// chế độ bút đã gửi (màn người trình bày)
     draw_mode: Option<(String, String)>,
+    interact: bool,
     clear_ink: u32,
+}
+
+/// Trạng thái AI Co-pilot Q&A trên màn diễn giả (chỉ chạy thủ công, không tự gọi nền).
+#[derive(Default)]
+pub struct CopilotState {
+    pub busy: bool,
+    pub error: String,
+    pub model: String,
+    pub clusters: Vec<ai::copilot::QaCluster>,
+    pub cancel: Option<ai::CancellationToken>,
 }
 
 pub struct App {
@@ -171,6 +184,7 @@ pub struct App {
     pub kho: crate::khoctl::KhoUi,
     pub video: crate::videoctl::VideoState,
     pub i18n: crate::i18nctl::I18nState,
+    pub copilot: CopilotState,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -323,6 +337,11 @@ pub enum Msg {
     /// lệnh hỏi đáp / biểu mẫu của diễn giả (tên, đối số) như điện thoại gửi
     AudCmd(String, serde_json::Value),
     QaExport,
+    /// AI Co-pilot Q&A trên màn diễn giả
+    CopilotRun,
+    CopilotDone(Result<ai::copilot::CopilotResult, String>),
+    CopilotCancel,
+    CopilotClear,
     /// sửa biểu mẫu (màn Sửa, thẻ Biểu mẫu)
     Forms(crate::formsctl::FEd),
     /// hộp Chia sẻ (link xem trên máy chủ phòng)
@@ -415,7 +434,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, i18n: crate::i18nctl::I18nState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, i18n: crate::i18nctl::I18nState::default(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -479,7 +498,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.i18n.open || self.video.open || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -498,7 +517,7 @@ impl App {
             Some(s) => {
                 let sh = &s.show;
                 let (cur, next) = layout::presenter(w, h);
-                let calm = self.ppop.is_none() && !sh.grid;
+                let calm = self.ppop.is_none() && !sh.grid && !self.i18n.open && !self.video.open;
                 let cover = match sh.screen {
                     Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen. Bấm B để tiếp tục.".to_string()),
                     Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng. Bấm W để tiếp tục.".into()),
@@ -526,6 +545,7 @@ impl App {
         let size = self.deck_size();
         let replay = self.showing.as_ref().map(|s| s.show.replay).unwrap_or(0);
         let clear_ink = self.showing.as_ref().map(|s| s.show.clear_ink).unwrap_or(0);
+        let interact = self.showing.as_ref().is_some_and(|s| s.show.interact);
         let overlay = self.overlay_json();
         let draw_mode = self.showing.as_ref().map(|s| (match s.show.draw { Some(present::Draw::Laser) => "laser", Some(present::Draw::Pen) => "pen", None => "" }.to_string(), s.show.draw_color.clone())).unwrap_or_default();
         for (slot, win, r, vis, file, pre, step, cover, jump) in self.wanted() {
@@ -556,6 +576,7 @@ impl App {
                 if (slot == Slot::Audience || slot == Slot::Cur) && st.replay != replay { st.replay = replay; js.push(web::call("replay", &[])) }
                 if slot == Slot::Audience && st.overlay.as_ref() != Some(&overlay) { js.push(web::call("overlay", &[overlay.clone().into()])); st.overlay = Some(overlay.clone()); }
                 if slot == Slot::Cur && st.draw_mode.as_ref() != Some(&draw_mode) { js.push(web::call("draw_mode", &[draw_mode.0.clone().into(), draw_mode.1.clone().into()])); st.draw_mode = Some(draw_mode.clone()); }
+                if (slot == Slot::Cur || slot == Slot::Audience) && st.interact != interact { js.push(web::call("set_interact", &[interact.into()])); st.interact = interact; }
                 if (slot == Slot::Audience || slot == Slot::Cur) && st.clear_ink != clear_ink {
                     st.clear_ink = clear_ink;
                     if slot == Slot::Cur { js.push(web::call("clear_ink", &[])) } else { js.push(web::call("draw", &[r#"{"type":"clear"}"#.into()])) }
@@ -908,12 +929,20 @@ impl App {
                 .map(|l| remote::LangOption { code: l.lang.clone(), label: l.label.clone() }).collect(),
             i18n_all_langs: self.i18n.langs.iter()
                 .map(|l| remote::LangOption { code: l.lang.clone(), label: l.label.clone() }).collect(),
+            copilot: (self.copilot.busy || !self.copilot.error.is_empty() || !self.copilot.clusters.is_empty()).then(|| {
+                serde_json::json!({
+                    "busy": self.copilot.busy,
+                    "error": self.copilot.error,
+                    "model": self.copilot.model,
+                    "clusters": self.copilot.clusters,
+                })
+            }),
             ..Default::default() };
         if let Some(sh) = &self.showing {
             let v = &sh.show;
             s.index = v.index;
             s.showing = true;
-            s.single = monitors::list().len() < 2;
+            s.single = sh.single;
             s.screen = v.screen.map(|x| match x { Screen::Black => "black", Screen::White => "white", Screen::End => "end" }.to_string());
             let el = v.timer.elapsed_at(Instant::now()).as_millis() as i64;
             s.timer = if v.timer.running() { remote::Timer { running: true, started_at: remotectl::now_ms() - el, acc: 0, target_ms: v.target_s as i64 * 1000 } }
@@ -933,7 +962,7 @@ impl App {
         let c = match name {
             "next" => Some(Cmd::Next), "prev" => Some(Cmd::Prev), "first" => Some(Cmd::First), "last" => Some(Cmd::Last),
             "goto" => arg.as_u64().map(|n| Cmd::Goto(n as usize)),
-            "black" => Some(Cmd::Black), "white" => Some(Cmd::White), "replay" => Some(Cmd::Replay),
+            "black" => Some(Cmd::Black), "white" => Some(Cmd::White), "replay" => Some(Cmd::Replay), "clearInk" => Some(Cmd::ClearInk),
             "timerToggle" => Some(Cmd::TimerToggle), "timerReset" => Some(Cmd::TimerReset), "end" => Some(Cmd::End),
             _ => None,
         };
@@ -949,6 +978,9 @@ impl App {
             "audienceQrCycle" => self.remote.cycle_qr(),
             "qaToggle" => self.remote.qa_open = !self.remote.qa_open,
             "reactionsToggle" => self.remote.reactions_on = !self.remote.reactions_on,
+            "copilotRun" => return self.copilot_run(),
+            "copilotCancel" => return self.copilot_cancel(),
+            "copilotClear" => { self.copilot_clear(); }
             "i18nToggle" => return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::ToggleAudienceOpen),
             "i18nToggleLang" => {
                 if let Some(code) = arg.as_str() {
@@ -960,6 +992,68 @@ impl App {
             n => { self.remote.apply(n, arg); }
         }
         self.sync()
+    }
+
+    fn copilot_run(&mut self) -> Task<Msg> {
+        if self.copilot.busy { return Task::none() }
+        let qa_raw = self.remote.qa();
+        if qa_raw.is_empty() {
+            self.copilot.error = "Chưa có câu hỏi nào từ khán giả để gợi ý.".into();
+            return Task::none();
+        }
+        let qa_in: Vec<ai::copilot::QaInput> = qa_raw.into_iter().filter(|q| !q.answered).map(|q| {
+            ai::copilot::QaInput { id: q.id, author: q.author, text: q.text, slide: q.slide }
+        }).collect();
+        let (qa_use, unanswered_only) = if qa_in.is_empty() {
+            (self.remote.qa().into_iter().map(|q| ai::copilot::QaInput { id: q.id, author: q.author, text: q.text, slide: q.slide }).collect(), false)
+        } else {
+            (qa_in, true)
+        };
+        let notes: Vec<ai::copilot::SlideNote> = self.deck.as_ref().map(|d| {
+            d.slides.iter().enumerate().map(|(i, s)| ai::copilot::SlideNote {
+                slide: i + 1,
+                title: s.title.clone(),
+                notes: s.notes.clone(),
+            }).collect()
+        }).unwrap_or_default();
+        let cancel = ai::CancellationToken::new();
+        self.copilot.busy = true;
+        self.copilot.error.clear();
+        self.copilot.cancel = Some(cancel.clone());
+        let svc = self.ai.svc.clone();
+        let preferred = self.ai.account.clone();
+        Task::perform(async move {
+            svc.suggest_qa((!preferred.is_empty()).then_some(preferred.as_str()), qa_use, notes, unanswered_only, cancel).await
+        }, Msg::CopilotDone)
+    }
+
+    fn copilot_cancel(&mut self) -> Task<Msg> {
+        if let Some(tok) = self.copilot.cancel.take() { tok.cancel() }
+        self.copilot.busy = false;
+        self.sync()
+    }
+
+    fn copilot_clear(&mut self) {
+        if let Some(tok) = self.copilot.cancel.take() { tok.cancel() }
+        self.copilot.busy = false;
+        self.copilot.error.clear();
+        self.copilot.model.clear();
+        self.copilot.clusters.clear();
+    }
+
+    fn media_sync(&self, from: Slot, v: &serde_json::Value) -> Task<Msg> {
+        let Some(s) = &self.showing else { return Task::none() };
+        let (to_win, to_slot) = match from {
+            Slot::Cur => (s.audience, Slot::Audience),
+            Slot::Audience => (self.main, Slot::Cur),
+            _ => return Task::none(),
+        };
+        let idx = v["idx"].as_u64().unwrap_or(0) as u32;
+        let ev = v["ev"].as_str().unwrap_or("").to_string();
+        let t = v["t"].as_f64().unwrap_or(0.0);
+        if !matches!(ev.as_str(), "play" | "pause" | "seek") { return Task::none() }
+        let js = web::call("media_sync", &[idx.into(), ev.into(), t.into()]);
+        web::with(to_win, to_slot, Msg::Ignore, move |w| { let _ = w.evaluate_script(&js); })
     }
 
     /// Gửi trạng thái cho điện thoại khi có thay đổi.
@@ -1013,7 +1107,7 @@ impl App {
         let size = Size::new(1280.0, 720.0);
         let (id, open) = window::open(window::Settings { size, position, decorations: false, exit_on_close_request: false, ..Default::default() });
         self.forms_show_started();
-        self.showing = Some(Showing { show: Show::new(total, from, Instant::now()), audience: id, audience_size: size, audience_ready: false, typed_at: None, audience_hidden: false });
+        self.showing = Some(Showing { show: Show::new(total, from, Instant::now()), audience: id, audience_size: size, audience_ready: false, typed_at: None, audience_hidden: false, single: ms.len() < 2 });
         self.ppop = None;
         Task::batch([open.then(|id| measure(id, Msg::AudienceOpened(id))), self.sync()])
     }
@@ -1031,6 +1125,7 @@ impl App {
     fn show_cmd(&mut self, c: Cmd) -> Task<Msg> {
         let single = monitors::list().len() < 2;
         let Some(s) = self.showing.as_mut() else { return Task::none() };
+        s.single = single;
         let was_swapped = s.show.swapped;
         s.show.run(c, Instant::now());
         s.typed_at = s.show.typed.map(|_| Instant::now());
@@ -1081,7 +1176,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_some() || self.i18n.open || self.video.open || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1105,6 +1200,8 @@ impl App {
         if self.guide.is_some() {
             return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
         }
+        if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
+        if name == "Escape" && self.video.open { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
         if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
         if name == "Escape" && self.mau.open { return self.update(Msg::Mau(crate::mauctl::Mau::Close)) }
@@ -1174,6 +1271,7 @@ impl App {
             Some("slide-state") => self.slide_state(slot, &v),
             Some("slide-event") => self.slide_event(slot, &v),
             Some("slide-input") => self.slide_input(slot, &v),
+            Some("media-sync") => self.media_sync(slot, &v),
             Some("qrpos") => { self.prefs.set_qr_pos(v["x"].as_f64().unwrap_or(0.92), v["y"].as_f64().unwrap_or(0.88)); self.save_prefs(); self.sync() }
             Some("qrmode") => { if let Some(m) = v["mode"].as_str().filter(|m| ["hidden", "pill", "card"].contains(m)) { self.remote.qr_mode = m.into() } self.sync() }
             _ => Task::none(),
@@ -1742,6 +1840,24 @@ impl App {
             Msg::CustomUrlSet => { let st = self.remote.tunnel.set_custom_url(&self.remote.custom_url.clone()); self.tunnel_changed(st); Task::none() }
             Msg::EngageTab(t) => { self.remote.etab = t; Task::none() }
             Msg::AudCmd(n, a) => self.remote_cmd(&n, &a),
+            Msg::CopilotRun => self.copilot_run(),
+            Msg::CopilotDone(res) => {
+                self.copilot.busy = false;
+                self.copilot.cancel = None;
+                match res {
+                    Ok(r) => {
+                        self.copilot.error.clear();
+                        self.copilot.model = r.model_short;
+                        self.copilot.clusters = r.clusters;
+                    }
+                    Err(e) => {
+                        self.copilot.error = e;
+                    }
+                }
+                self.sync()
+            }
+            Msg::CopilotCancel => self.copilot_cancel(),
+            Msg::CopilotClear => { self.copilot_clear(); self.sync() }
             Msg::QaExport => {
                 let md = remote::export_qa_markdown(&self.remote.qa(), self.deck.as_ref().map(|d| d.title.as_str()).unwrap_or(""), "vi");
                 Task::perform(async move {
@@ -1791,8 +1907,10 @@ impl App {
             Msg::SetDisplay(d) => {
                 self.prefs.set_audience_display(d); self.prefs.set_swapped(false); self.save_prefs(); self.ppop = None;
                 let mut t = vec![self.sync()];
-                if let Some(s) = &self.showing {
-                    if let Some(m) = monitors::pick(&monitors::list(), self.prefs.audience_display().as_deref(), false) {
+                if let Some(s) = &mut self.showing {
+                    let ms = monitors::list();
+                    s.single = ms.len() < 2;
+                    if let Some(m) = monitors::pick(&ms, self.prefs.audience_display().as_deref(), false) {
                         let id = s.audience;
                         let k = if cfg!(target_os = "windows") { self.scales.get(&id).copied().unwrap_or_else(monitors::primary_scale) } else { 1.0 };
                         t.push(window::set_mode(id, window::Mode::Windowed));
@@ -2047,8 +2165,13 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Msg> {
+        let tick_ms = if cfg!(target_os = "windows") && self.selftest.is_none() {
+            if self.showing.is_some() || self.page == Page::Edit { 33 } else { 50 }
+        } else {
+            16
+        };
         Subscription::batch([
-            iced::time::every(Duration::from_millis(16)).map(|_| Msg::Tick),
+            iced::time::every(Duration::from_millis(tick_ms)).map(|_| Msg::Tick),
             window::resize_events().map(|(id, s)| Msg::Resized(id, s)),
             window::close_events().map(Msg::Closed),
             window::close_requests().map(Msg::CloseRequested),

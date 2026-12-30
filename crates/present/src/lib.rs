@@ -26,7 +26,7 @@ pub enum Cmd {
     StepTotal(u32),
     /// mục tiêu đếm ngược (giây), 0 = đếm xuôi
     TimerTarget(u64),
-    Laser, Pen, ClearInk,
+    Laser, Pen, Interact, ClearInk,
     Grid,
     /// Enter: nhảy tới số đang gõ, không có số thì như Next
     Enter,
@@ -49,6 +49,7 @@ pub fn key_cmd(key: &str, ctrl_alt_meta: bool) -> Option<Cmd> {
         "g" | "G" | "-" => Cmd::Grid,
         "l" | "L" => Cmd::Laser,
         "d" | "D" => Cmd::Pen,
+        "i" | "I" => Cmd::Interact,
         "c" | "C" => Cmd::ClearInk,
         "Escape" => Cmd::End,
         k if k.len() == 1 && k.as_bytes()[0].is_ascii_digit() => Cmd::Digit(k.as_bytes()[0] - b'0'),
@@ -110,6 +111,8 @@ pub struct Show {
     pub target_s: u64,
     pub draw: Option<Draw>,
     pub draw_color: String,
+    /// bật chế độ tương tác tự do trực tiếp với nội dung/video trong slide (phím I)
+    pub interact: bool,
     /// tăng mỗi lần xoá nét vẽ
     pub clear_ink: u32,
     pub grid: bool,
@@ -121,7 +124,7 @@ impl Show {
         let mut timer = Timer::default();
         timer.start_at(now);
         Show { index, total, screen: None, timer, typed: None, max_reached: index, replay: 0, swapped: false, ended: false,
-            step: 0, step_total: 0, target_s: 0, draw: None, draw_color: "#ff3b30".into(), clear_ink: 0, grid: false }
+            step: 0, step_total: 0, target_s: 0, draw: None, draw_color: "#ff3b30".into(), interact: false, clear_ink: 0, grid: false }
     }
 
     fn go(&mut self, i: usize) {
@@ -158,8 +161,9 @@ impl Show {
             Cmd::Goto(i) => { self.grid = false; self.go(i) }
             Cmd::StepTotal(n) => { self.step_total = n; self.step = self.step.min(n) }
             Cmd::TimerTarget(s) => self.target_s = s,
-            Cmd::Laser => self.draw = if self.draw == Some(Draw::Laser) { None } else { Some(Draw::Laser) },
-            Cmd::Pen => self.draw = if self.draw == Some(Draw::Pen) { None } else { Some(Draw::Pen) },
+            Cmd::Laser => { self.draw = if self.draw == Some(Draw::Laser) { None } else { Some(Draw::Laser) }; if self.draw.is_some() { self.interact = false } }
+            Cmd::Pen => { self.draw = if self.draw == Some(Draw::Pen) { None } else { Some(Draw::Pen) }; if self.draw.is_some() { self.interact = false } }
+            Cmd::Interact => { self.interact = !self.interact; if self.interact { self.draw = None } }
             Cmd::ClearInk => self.clear_ink += 1,
             Cmd::Grid => self.grid = !self.grid,
             Cmd::Enter => {}

@@ -96,6 +96,7 @@ fn tools(a: &App) -> Element<'_, Msg> {
         tool(ic::BREPLAY, "Chạy lại hiệu ứng (R)", false, Msg::Show(Cmd::Replay)),
         tool(ic::BSWAP, "Đổi màn hình (Tab)", false, Msg::Show(Cmd::Swap)),
         sep(),
+        tool(ic::BINTERACT, "Tương tác slide / video (I)", s.interact, Msg::Show(Cmd::Interact)),
         tool(ic::BLASER, "Bút laser (L)", s.draw == Some(Draw::Laser), Msg::Show(Cmd::Laser)),
         tool(ic::BPEN, "Bút vẽ (D)", s.draw == Some(Draw::Pen), Msg::Show(Cmd::Pen)),
         dots(s),
