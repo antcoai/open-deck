@@ -22,7 +22,7 @@ use std::sync::{mpsc, Arc, RwLock};
 use std::time::{Duration, Instant};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Page { Start, Slides, Videos, Cloud, Deck, Edit, Data }
+pub enum Page { Start, Slides, Videos, Vault, Cloud, Deck, Edit, Data }
 
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +183,12 @@ pub struct App {
     pub mau: crate::mauctl::MauUi,
     pub kho: crate::khoctl::KhoUi,
     pub video: crate::videoctl::VideoState,
+    pub rail_w: f32,
+    pub rail_right: bool,
+    pub settings_open: bool,
+    pub selected_brand_kit: Option<String>,
+    pub vault: crate::ui::vault::VaultState,
+    pub collab: crate::collabctl::CollabState,
     pub i18n: crate::i18nctl::I18nState,
     pub spell: crate::ui::diff_review::SpellState,
     pub skills: crate::ui::skills::SkillState,
@@ -253,6 +259,14 @@ pub enum Msg {
     I18n(crate::i18nctl::I18nMsg),
     Spell(crate::ui::diff_review::SpellMsg),
     Skill(crate::ui::skills::SkillMsg),
+    Vault(crate::ui::vault::VaultMsg),
+    Collab(crate::collabctl::CollabMsg),
+    SettingsOpen(bool),
+    SetTheme(crate::ui::style::ThemeId),
+    SetRailSide(bool),
+    SetRailWidth(f32),
+    OpenLog,
+    PickTemplateBrand(Option<String>),
     CreateFromTemplate(&'static str),
     /// trang web: xem thử trên điện thoại (true) / máy tính (false)
     WebPhone(bool),
@@ -420,6 +434,9 @@ impl App {
         let (gm_data, gm_decks) = (dirs.data.clone(), dirs.decks.clone());
         let video = crate::videoctl::VideoState::new(&dirs.data, &dirs.videos());
         let prefs = Prefs::load(&dirs.data.join("prefs.json"));
+        crate::ui::style::set_theme(crate::ui::style::ThemeId::from_id(&prefs.ui_theme()));
+        let rail_w = prefs.rail_width();
+        let rail_right = prefs.rail_right();
         let gm_sel = prefs.home_gen_gamma();
         let (tx, rx) = mpsc::channel();
         let (jobs_tx, jobs_rx) = mpsc::channel();
@@ -439,7 +456,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -460,6 +477,8 @@ impl App {
         t.push(Task::perform(async move { svc.accounts_view(true).await }, Msg::AiAccounts));
         app.ai.refresh();
         app.skills.list = app.ai.svc.skills_list();
+        app.vault.items = deck::vault::Vault::new(&app.dirs.data).list();
+        app.vault.installed_kits = ai::brandkit::list_installed_kits(&app.dirs.data);
         if app.selftest.is_none() && !app.prefs.guide_done() { app.guide = Some(0); app.guide_first = true; }
         if let Some(p) = arg { t.push(Task::done(Msg::Open(p))) }
         (app, Task::batch(t))
@@ -504,7 +523,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.i18n.open || self.video.open || self.spell.open || self.skills.open || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -515,7 +534,7 @@ impl App {
         match &self.showing {
             None => {
                 let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
-                v.push((Slot::Preview, self.main, layout::deck_preview(w, h, self.side), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
+                v.push((Slot::Preview, self.main, layout::deck_preview_at(w, h, self.side, self.rail_w, self.rail_right), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
                 let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && self.ed.left != LeftTab::Forms;
                 v.push((Slot::Edit, self.main, layout::edit_view(w, h, self.side, self.ed.right == RightTab::Props), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
@@ -723,7 +742,7 @@ impl App {
         true
     }
 
-    fn edit_js(&self, js: String) -> Task<Msg> { web::with(self.main, Slot::Edit, Msg::Ignore, move |v| { let _ = v.evaluate_script(&js); }) }
+    pub(crate) fn edit_js(&self, js: String) -> Task<Msg> { web::with(self.main, Slot::Edit, Msg::Ignore, move |v| { let _ = v.evaluate_script(&js); }) }
 
     /// Nạp slide đang chọn vào khung sửa.
     pub(crate) fn edit_load(&mut self, select: &str) -> Task<Msg> {
@@ -1182,7 +1201,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.i18n.open || self.video.open || self.spell.open || self.skills.open || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1206,6 +1225,9 @@ impl App {
         if self.guide.is_some() {
             return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
         }
+        if name == "Escape" && self.settings_open { self.settings_open = false; return self.sync() }
+        if name == "Escape" && self.collab.open { return crate::collabctl::handle(self, crate::collabctl::CollabMsg::Close) }
+        if name == "Escape" && self.vault.open && self.page != Page::Vault { return crate::ui::vault::update(self, crate::ui::vault::VaultMsg::Close) }
         if name == "Escape" && self.spell.open { return crate::ui::diff_review::update(self, crate::ui::diff_review::SpellMsg::Close) }
         if name == "Escape" && self.skills.open { return crate::ui::skills::update(self, crate::ui::skills::SkillMsg::Close) }
         if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
@@ -1464,8 +1486,35 @@ impl App {
             Msg::I18n(im) => crate::i18nctl::handle(self, im),
             Msg::Spell(sm) => crate::ui::diff_review::update(self, sm),
             Msg::Skill(km) => crate::ui::skills::update(self, km),
+            Msg::Vault(vm) => crate::ui::vault::update(self, vm),
+            Msg::Collab(cm) => crate::collabctl::handle(self, cm),
+            Msg::SettingsOpen(on) => { self.settings_open = on; self.menu = None; self.sync() }
+            Msg::SetTheme(t) => { crate::ui::style::set_theme(t); self.prefs.set_ui_theme(t.id()); self.save_prefs(); Task::none() }
+            Msg::SetRailSide(r) => { self.rail_right = r; self.prefs.set_rail_right(r); self.save_prefs(); self.sync() }
+            Msg::SetRailWidth(w) => {
+                let w = w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
+                self.rail_w = w;
+                self.prefs.set_rail_width(w);
+                self.save_prefs();
+                self.sync()
+            }
+            Msg::OpenLog => {
+                if let Some(p) = crate::diag::log_path() { let _ = open::that(p); }
+                Task::none()
+            }
+            Msg::PickTemplateBrand(id) => { self.selected_brand_kit = id; Task::none() }
             Msg::CreateFromTemplate(tpl_id) => {
-                match deck::templates::create_deck_from_template(&self.dirs.decks, tpl_id, None, None) {
+                let palette = self.selected_brand_kit.as_deref().and_then(|kid| {
+                    self.vault.installed_kits.iter().find(|k| k.manifest.id == kid).map(|k| {
+                        let fallback = deck::templates::TEMPLATES
+                            .iter()
+                            .find(|t| t.id == tpl_id)
+                            .map(|t| t.accent_hex)
+                            .unwrap_or("#d35230");
+                        deck::templates::palette_from_brand(&k.manifest.colors, &k.manifest.fonts, fallback)
+                    })
+                });
+                match deck::templates::create_deck_from_template(&self.dirs.decks, tpl_id, None, palette) {
                     Ok(dir) => {
                         self.toast("Đã tạo bộ slide từ mẫu chuẩn (0 token)!");
                         self.update(Msg::Open(dir))
@@ -1952,6 +2001,7 @@ impl App {
         self.gamma_poll();
         crate::videoctl::tick(self);
         crate::ui::diff_review::tick_status(self);
+        t.push(crate::collabctl::tick(self));
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
         // "Đã xuất xong" tự đóng sau 12 giây

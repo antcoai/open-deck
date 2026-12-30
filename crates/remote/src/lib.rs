@@ -40,6 +40,7 @@ mod model;
 mod payload;
 pub mod relay;
 pub mod cloud;
+pub mod collab;
 pub mod kho;
 mod server;
 mod tunnel;

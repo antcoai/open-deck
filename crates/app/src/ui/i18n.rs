@@ -8,30 +8,28 @@ use edit::i18n::PRESET_LANGS;
 use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text, text_input, Column, Row, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 
-const SURFACE2: Color = rgb(0xf7f8f9);
-const OK_GREEN: Color = rgb(0x15803d);
-
 pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     if !a.i18n.open {
         return None;
     }
+    let p = pal();
     let st = &a.i18n;
 
     let head = row![
         column![
-            text("Đa ngôn ngữ slide (i18n)").size(17).font(BOLD).color(INK),
-            text("Lưu riêng tại i18n/<mã>.json · Vá tạm khi xem & trình chiếu, giữ nguyên file gốc").size(12).color(MUTED),
+            text("Đa ngôn ngữ slide (i18n)").size(17).font(BOLD).color(p.ink),
+            text("Lưu riêng tại i18n/<mã>.json · Vá tạm khi xem & trình chiếu, giữ nguyên file gốc").size(12).color(p.muted),
         ]
         .spacing(2)
         .width(Length::Fill),
-        button(text("×").size(18).color(MUTED)).padding([2, 10]).style(flat).on_press(Msg::I18n(I18nMsg::Close)),
+        button(text("×").size(18).color(p.muted)).padding([2, 10]).style(flat).on_press(Msg::I18n(I18nMsg::Close)),
     ]
     .align_y(Alignment::Center);
 
     let banner: Option<Element<'_, Msg>> = if !st.error.is_empty() {
-        Some(container(text(st.error.clone()).size(12).color(RED)).width(Length::Fill).padding([7, 10]).style(panel(SURFACE2, 8.0, Some(RED))).into())
+        Some(container(text(st.error.clone()).size(12).color(p.danger)).width(Length::Fill).padding([7, 10]).style(panel(p.danger_bg, 8.0, Some(p.danger_line))).into())
     } else if !st.status.is_empty() {
-        Some(container(text(st.status.clone()).size(12).color(OK_GREEN)).width(Length::Fill).padding([6, 10]).style(panel(SURFACE2, 8.0, Some(LINE))).into())
+        Some(container(text(st.status.clone()).size(12).color(p.ok)).width(Length::Fill).padding([6, 10]).style(panel(p.ok_bg, 8.0, Some(p.ok_line))).into())
     } else {
         None
     };
@@ -48,13 +46,16 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             let on = i == cur_idx;
             let short = if sl.title.trim().is_empty() { format!("Slide {}", i + 1) } else { format!("{}", i + 1) };
             s_tabs = s_tabs.push(
-                button(text(short).size(12).font(if on { SEMI } else { MEDIUM }).color(if on { BLUE } else { INK }))
+                button(text(short).size(12).font(if on { SEMI } else { MEDIUM }).color(if on { p.blue } else { p.ink }))
                     .padding([5, 10])
-                    .style(move |_, s| button::Style {
-                        background: Some(if on { BLUE_SOFT } else if matches!(s, button::Status::Hovered) { HOV } else { SURFACE2 }.into()),
-                        border: Border { color: if on { BLUE } else { LINE2 }, width: 1.0, radius: 7.0.into() },
-                        text_color: if on { BLUE } else { INK },
-                        ..Default::default()
+                    .style(move |_, s| {
+                        let p = pal();
+                        button::Style {
+                            background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface2 }.into()),
+                            border: Border { color: if on { p.blue } else { p.line2 }, width: 1.0, radius: 7.0.into() },
+                            text_color: if on { p.blue } else { p.ink },
+                            ..Default::default()
+                        }
                     })
                     .on_press(Msg::I18n(I18nMsg::EditSelectSlide(i))),
             );
@@ -64,7 +65,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             let src_blks = st.source_blocks.get(&sl.file).map(Vec::as_slice).unwrap_or(&[]);
             let tr_map = editing.slides.get(&sl.file).map(|s| &s.blocks);
             if src_blks.is_empty() {
-                rows = rows.push(text("Slide này không có khối chữ nào.").size(12.5).color(MUTED2));
+                rows = rows.push(text("Slide này không có khối chữ nào.").size(12.5).color(p.muted2));
             } else {
                 for b in src_blks {
                     let bid = b.id.clone();
@@ -78,8 +79,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                         container(
                             row![
                                 column![
-                                    text(format!("{scope_lbl} · {}", b.id)).size(10.5).font(BOLD).color(MUTED2),
-                                    text(b.text.clone()).size(12.5).color(MUTED),
+                                    text(format!("{scope_lbl} · {}", b.id)).size(10.5).font(BOLD).color(p.muted2),
+                                    text(b.text.clone()).size(12.5).color(p.muted),
                                 ]
                                 .spacing(2)
                                 .width(Length::FillPortion(2)),
@@ -94,7 +95,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                             .align_y(Alignment::Center),
                         )
                         .padding([8, 10])
-                        .style(panel(SURFACE2, 8.0, Some(LINE))),
+                        .style(panel(p.surface2, 8.0, Some(p.line))),
                     );
                 }
             }
@@ -104,8 +105,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             row![
                 button(text("← Danh sách").size(12.5)).padding([6, 12]).style(small).on_press(Msg::I18n(I18nMsg::CloseEditor)),
                 column![
-                    text(format!("Chỉnh bản dịch: {} ({})", editing.label, editing.lang.to_ascii_uppercase())).size(14).font(BOLD).color(INK),
-                    text(if st.edit_dirty { "Có thay đổi chưa lưu" } else { "Khớp dữ liệu đã lưu" }).size(11.5).color(if st.edit_dirty { BLUE } else { MUTED }),
+                    text(format!("Chỉnh bản dịch: {} ({})", editing.label, editing.lang.to_ascii_uppercase())).size(14).font(BOLD).color(p.ink),
+                    text(if st.edit_dirty { "Có thay đổi chưa lưu" } else { "Khớp dữ liệu đã lưu" }).size(11.5).color(if st.edit_dirty { p.blue } else { p.muted }),
                 ]
                 .spacing(1)
                 .width(Length::Fill),
@@ -122,13 +123,16 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         let mut active_row = Row::new().spacing(6);
         let orig_on = st.active_lang.is_none();
         active_row = active_row.push(
-            button(text("Gốc (mặc định)").size(12.5).font(if orig_on { SEMI } else { MEDIUM }).color(if orig_on { BLUE } else { INK }))
+            button(text("Gốc (mặc định)").size(12.5).font(if orig_on { SEMI } else { MEDIUM }).color(if orig_on { p.blue } else { p.ink }))
                 .padding([6, 12])
-                .style(move |_, s| button::Style {
-                    background: Some(if orig_on { BLUE_SOFT } else if matches!(s, button::Status::Hovered) { HOV } else { SURFACE2 }.into()),
-                    border: Border { color: if orig_on { BLUE } else { LINE2 }, width: 1.0, radius: 999.0.into() },
-                    text_color: if orig_on { BLUE } else { INK },
-                    ..Default::default()
+                .style(move |_, s| {
+                    let p = pal();
+                    button::Style {
+                        background: Some(if orig_on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface2 }.into()),
+                        border: Border { color: if orig_on { p.blue } else { p.line2 }, width: 1.0, radius: 999.0.into() },
+                        text_color: if orig_on { p.blue } else { p.ink },
+                        ..Default::default()
+                    }
                 })
                 .on_press(Msg::I18n(I18nMsg::SelectLang(None))),
         );
@@ -136,20 +140,23 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             let on = st.active_lang.as_deref() == Some(l.lang.as_str());
             let code = l.lang.clone();
             active_row = active_row.push(
-                button(text(format!("{} ({})", l.label, l.lang.to_ascii_uppercase())).size(12.5).font(if on { SEMI } else { MEDIUM }).color(if on { BLUE } else { INK }))
+                button(text(format!("{} ({})", l.label, l.lang.to_ascii_uppercase())).size(12.5).font(if on { SEMI } else { MEDIUM }).color(if on { p.blue } else { p.ink }))
                     .padding([6, 12])
-                    .style(move |_, s| button::Style {
-                        background: Some(if on { BLUE_SOFT } else if matches!(s, button::Status::Hovered) { HOV } else { SURFACE2 }.into()),
-                        border: Border { color: if on { BLUE } else { LINE2 }, width: 1.0, radius: 999.0.into() },
-                        text_color: if on { BLUE } else { INK },
-                        ..Default::default()
+                    .style(move |_, s| {
+                        let p = pal();
+                        button::Style {
+                            background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface2 }.into()),
+                            border: Border { color: if on { p.blue } else { p.line2 }, width: 1.0, radius: 999.0.into() },
+                            text_color: if on { p.blue } else { p.ink },
+                            ..Default::default()
+                        }
                     })
                     .on_press(Msg::I18n(I18nMsg::SelectLang(Some(code)))),
             );
         }
         body = body.push(
             column![
-                text("NGÔN NGỮ HIỂN THỊ (XEM TRƯỚC & TRÌNH CHIẾU)").size(11).font(BOLD).color(MUTED),
+                text("NGÔN NGỮ HIỂN THỊ (XEM TRƯỚC & TRÌNH CHIẾU)").size(11).font(BOLD).color(p.muted),
                 active_row.wrap(),
             ]
             .spacing(6),
@@ -161,13 +168,16 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             let on = st.audience_allowed.contains(&l.lang);
             let code = l.lang.clone();
             aud_langs_row = aud_langs_row.push(
-                button(text(format!("{}{}", if on { "✓ " } else { "" }, l.label)).size(12).color(if on { OK_GREEN } else { MUTED }))
+                button(text(format!("{}{}", if on { "✓ " } else { "" }, l.label)).size(12).color(if on { p.ok } else { p.muted }))
                     .padding([5, 10])
-                    .style(move |_, s| button::Style {
-                        background: Some(if on { BLUE_SOFT } else if matches!(s, button::Status::Hovered) { HOV } else { Color::WHITE }.into()),
-                        border: Border { color: if on { OK_GREEN } else { LINE2 }, width: 1.0, radius: 999.0.into() },
-                        text_color: if on { OK_GREEN } else { MUTED },
-                        ..Default::default()
+                    .style(move |_, s| {
+                        let p = pal();
+                        button::Style {
+                            background: Some(if on { p.ok_bg } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()),
+                            border: Border { color: if on { p.ok_line } else { p.line2 }, width: 1.0, radius: 999.0.into() },
+                            text_color: if on { p.ok } else { p.muted },
+                            ..Default::default()
+                        }
                     })
                     .on_press(Msg::I18n(I18nMsg::ToggleAudienceLang(code))),
             );
@@ -177,12 +187,12 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 column![
                     row![
                         column![
-                            text("ĐA NGÔN NGỮ KHÁN GIẢ (MÀN HÌNH QR)").size(11).font(BOLD).color(MUTED),
+                            text("ĐA NGÔN NGỮ KHÁN GIẢ (MÀN HÌNH QR)").size(11).font(BOLD).color(p.muted),
                             text(if st.audience_open {
                                 "Mỗi khán giả tự chọn ngôn ngữ riêng trên điện thoại, không ảnh hưởng màn chiếu chính."
                             } else {
                                 "Đang tạm tắt — khán giả chỉ xem ngôn ngữ gốc của bộ slide."
-                            }).size(11.5).color(MUTED2),
+                            }).size(11.5).color(p.muted2),
                         ].spacing(2).width(Length::Fill),
                         button(text(if st.audience_open { "Đang BẬT" } else { "Đang TẮT" }).size(12).font(SEMI))
                             .padding([5, 12])
@@ -190,7 +200,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                             .on_press(Msg::I18n(I18nMsg::ToggleAudienceOpen)),
                     ].spacing(8).align_y(Alignment::Center),
                     if st.langs.is_empty() {
-                        Element::from(text("Tạo ít nhất 1 gói dịch để mở cho khán giả chọn.").size(11.5).color(MUTED2))
+                        Element::from(text("Tạo ít nhất 1 gói dịch để mở cho khán giả chọn.").size(11.5).color(p.muted2))
                     } else {
                         aud_langs_row.wrap().into()
                     },
@@ -198,13 +208,13 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             )
             .width(Length::Fill)
             .padding(10)
-            .style(panel(SURFACE2, 10.0, Some(LINE))),
+            .style(panel(p.surface2, 10.0, Some(p.line))),
         );
 
         // 2. Danh sách các bản dịch hiện có
         let mut list_col = Column::new().spacing(6);
         if st.langs.is_empty() {
-            list_col = list_col.push(text("Chưa có gói ngôn ngữ nào trong thư mục i18n/.").size(12).color(MUTED2));
+            list_col = list_col.push(text("Chưa có gói ngôn ngữ nào trong thư mục i18n/.").size(12).color(p.muted2));
         } else {
             for l in &st.langs {
                 let stale = st.stale_counts.get(&l.lang).copied().unwrap_or(0);
@@ -221,28 +231,28 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                     container(
                         row![
                             column![
-                                text(format!("{} ({})", l.label, l.lang)).size(13).font(SEMI).color(INK),
-                                text(sub).size(11.5).color(if stale > 0 { BLUE } else { MUTED }),
+                                text(format!("{} ({})", l.label, l.lang)).size(13).font(SEMI).color(p.ink),
+                                text(sub).size(11.5).color(if stale > 0 { p.blue } else { p.muted }),
                             ]
                             .spacing(2)
                             .width(Length::Fill),
                             button(text("Sửa").size(12).font(SEMI)).padding([4, 10]).style(outline).on_press(Msg::I18n(I18nMsg::EditLang(code_edit))),
                             button(text("Dùng").size(12)).padding([4, 10]).style(small).on_press(Msg::I18n(I18nMsg::SelectLang(Some(code_sel)))),
                             button(text("JSON").size(11.5)).padding([4, 8]).style(flat).on_press(Msg::I18n(I18nMsg::OpenFile(code_open))),
-                            button(text("Xoá").size(12).color(RED)).padding([4, 10]).style(small).on_press(Msg::I18n(I18nMsg::DeleteLang(code_del))),
+                            button(text("Xoá").size(12).color(p.danger)).padding([4, 10]).style(small).on_press(Msg::I18n(I18nMsg::DeleteLang(code_del))),
                         ]
                         .spacing(6)
                         .align_y(Alignment::Center),
                     )
                     .padding([8, 10])
-                    .style(panel(SURFACE2, 8.0, Some(LINE))),
+                    .style(panel(p.surface2, 8.0, Some(p.line))),
                 );
             }
         }
         body = body.push(
             column![
                 row![
-                    text("GÓI DỊCH ĐÃ LƯU").size(11).font(BOLD).color(MUTED).width(Length::Fill),
+                    text("GÓI DỊCH ĐÃ LƯU").size(11).font(BOLD).color(p.muted).width(Length::Fill),
                     button(text("Mở thư mục i18n").size(11.5)).padding([3, 8]).style(flat).on_press(Msg::I18n(I18nMsg::OpenFolder)),
                 ]
                 .align_y(Alignment::Center),
@@ -262,7 +272,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         body = body.push(
             container(
                 column![
-                    text("TẠO HOẶC DỊCH NGÔN NGỮ MỚI").size(11).font(BOLD).color(MUTED),
+                    text("TẠO HOẶC DỊCH NGÔN NGỮ MỚI").size(11).font(BOLD).color(p.muted),
                     preset_row.wrap(),
                     row![
                         text_input("Mã (vd: en, ja)", &st.target_code).on_input(|s| Msg::I18n(I18nMsg::TargetCode(s))).width(130).padding([7, 10]).size(12.5).style(input),
@@ -282,13 +292,13 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             )
             .width(Length::Fill)
             .padding(12)
-            .style(panel(SURFACE2, 10.0, Some(LINE))),
+            .style(panel(p.surface2, 10.0, Some(p.line))),
         );
     }
 
     let mut shell_col = column![
         head,
-        container(Space::new()).width(Length::Fill).height(1).style(fill(HAIR)),
+        container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
     ].spacing(10);
     if let Some(b) = banner {
         shell_col = shell_col.push(b);
@@ -296,7 +306,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     shell_col = shell_col.push(container(scrollable(body)).max_height(480.0));
     let modal = container(shell_col.width(modal_w))
         .padding(20)
-        .style(pop(Color::WHITE, LINE));
+        .style(pop(p.surface, p.line));
 
     let bg = mouse_area(
         container(Space::new())
