@@ -15,7 +15,9 @@
 | `edit` | Sửa slide. |
 | `ai` | Trợ lý AI. |
 | `gamma` | Tạo slide bằng Gamma. |
-| `capture`, `export` | Chụp ảnh slide và xuất file. |
+| `capture`, `export` | Chụp ảnh slide (Chrome/Edge auto-fallback, `DevToolsActivePort`, dọn tiến trình mồ côi đa nền tảng) và xuất file. |
+| `replica` | Nhân bản / tái dựng giao diện trang web thành slide HTML. |
+| `video` | Video Studio 1080p: Blaze TTS, phụ đề WebVTT đa/song ngữ, đồng hồ ảo `clock.js`, `ffmpeg`. |
 
 ## Build và test
 
@@ -26,7 +28,17 @@ cargo build -p opendeck
 cargo test -p opendeck -p bridge -p remote -p relay
 ```
 
-Chạy tự kiểm tra trên một Xvfb riêng, không bao giờ dùng DISPLAY=:0 (màn hình thật của người dùng):
+Trên Windows dùng PowerShell:
+
+```powershell
+.\scripts\dev.ps1 -Task bridge
+.\scripts\dev.ps1 -Task fast
+.\scripts\dev.ps1 -Task test -ExtraArgs '-p deck -p present -p bridge -p remote -p gamma -p capture -p export -p ai -p relay -p replica -p video -p opendeck'
+.\scripts\dev.ps1 -Task test -ExtraArgs '-p edit --lib --test htmledit'
+.\scripts\dev.ps1 -Task release
+```
+
+Trên Linux chạy tự kiểm tra trên một Xvfb riêng, không bao giờ dùng DISPLAY=:0 (màn hình thật của người dùng):
 
 ```bash
 DISPLAY=:<xvfb> bash scripts/selftest-app.sh target/debug/opendeck <thư mục deck> <thư mục ảnh>
