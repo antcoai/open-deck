@@ -62,7 +62,7 @@ pub fn new_deck_dir_in(parent: &Path, name: &str, f: &deck::format::Format) -> s
         }
     }
     let cfg_path = dir.join("assets/config.js");
-    let cfg = std::fs::read_to_string(&cfg_path)?;
+    let cfg = std::fs::read_to_string(&cfg_path)?.replace("\r\n", "\n");
     if f.id == deck::format::default().id {
         return Ok(dir);
     }
