@@ -928,6 +928,7 @@ impl App {
         if !self.ai.picked_skills.is_empty() {
             args["skills"] = serde_json::json!(self.ai.picked_skills);
         }
+        args["visionMode"] = serde_json::json!(self.prefs.ai_vision_mode());
         self.ai.files.clear();
         self.ai.picked_skills.clear();
         self.ai.input = text_editor::Content::new();

@@ -6,10 +6,6 @@ use iced::widget::{button, column, container, mouse_area, pick_list, row, scroll
 use iced::{Alignment, Border, Color, Element, Length};
 use serde_json::Value;
 
-const GREEN: Color = rgb(0x15803d);
-const RED_T: Color = rgb(0xb42318);
-const LINK: Color = rgb(0x1d4ed8);
-
 fn who(p: &str) -> (&'static str, &'static str) {
     match p {
         "claude" => ("Claude", "Đăng nhập bằng tài khoản Claude (gói Pro hoặc Max)"),
@@ -237,6 +233,12 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         .collect();
     let cur_strong = a.prefs.ai_slot_strong().unwrap_or_default();
     let cur_fast = a.prefs.ai_slot_fast().unwrap_or_default();
+    let vision_opts = vec![
+        Opt { id: "once".into(), label: "Chỉ 1 lần cuối (Mặc định)".into() },
+        Opt { id: "off".into(), label: "Tắt (tiết kiệm token tối đa)".into() },
+        Opt { id: "thorough".into(), label: "Kiểm kỹ (tối đa 3 vòng)".into() },
+    ];
+    let cur_vision = a.prefs.ai_vision_mode();
     let router_box = container(column![
         text("Định tuyến AI thông minh (Strong / Fast)").size(14.5).font(SEMI).color(pl.ink),
         text("Tự động chọn model mạnh cho thiết kế / dàn ý, model nhanh & rẻ cho chính tả / dịch / Co-pilot Q&A.").size(12.5).color(pl.muted),
@@ -247,6 +249,11 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             pick_list(strong_opts.clone(), strong_opts.iter().find(|o| o.id == cur_fast).cloned(), |o: Opt| Msg::Ac(Ac::RouterFast((!o.id.is_empty()).then_some(o.id)))).text_size(12.5).padding([5, 9]).menu_style(menu_style),
             iced::widget::checkbox(a.prefs.ai_auto_route()).label("Tự động").on_toggle(|on| Msg::Ac(Ac::RouterAuto(on))).size(15).text_size(12.5),
         ].spacing(8).align_y(Alignment::Center).wrap(),
+        row![
+            text("Tự kiểm hình ảnh (view_slides):").size(12.5).color(pl.muted),
+            pick_list(vision_opts.clone(), vision_opts.iter().find(|o| o.id == cur_vision).cloned(), |o: Opt| Msg::Ac(Ac::VisionMode(o.id))).text_size(12.5).padding([5, 9]).menu_style(menu_style),
+        ].spacing(8).align_y(Alignment::Center).wrap(),
+        text("Model không hỗ trợ vision (DeepSeek, Ollama text…) tự động tắt view_slides để tránh tốn token.").size(11.5).color(pl.muted2),
     ].spacing(8)).padding([12, 14]).width(Length::Fill).style(panel(pl.surface2, 14.0, Some(pl.line)));
     list = list.push(router_box);
     list = list.push(gamma_box(a));

@@ -9,8 +9,99 @@ use crate::run::{AgentEvent, CallTool};
 use crate::tools::{Content, ToolDef};
 use crate::util::head;
 use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
+
+const SLIDE_IMG_PREFIX: &str = "Ảnh chụp slide từ công cụ vừa chạy:";
+const OLD_IMG_PLACEHOLDER: &str = "[đã xem ảnh slide ở bước trước]";
+
+static NO_VISION_MODELS: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+
+fn no_vision_set() -> &'static Mutex<HashSet<String>> {
+    NO_VISION_MODELS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn vision_cache_key(account: &Account) -> String {
+    let default_base = if account.provider == "ollama" { DEFAULT_OLLAMA_BASE } else { DEFAULT_OPENAI_BASE };
+    let default_model = if account.provider == "ollama" { DEFAULT_OLLAMA_MODEL } else { DEFAULT_OPENAI_MODEL };
+    let base = norm_base(account.base_url.as_deref(), default_base);
+    let model = account.model.as_deref().map(str::trim).filter(|m| !m.is_empty()).unwrap_or(default_model).to_ascii_lowercase();
+    format!("{}|{base}|{model}", account.provider)
+}
+
+/// Kiểm tra nhanh model có hỗ trợ vision (đọc ảnh `view_slides`) hay không.
+/// Tự nhớ cờ `no_vision` sau lần đầu API OpenAI-compatible báo HTTP 400 do không nhận `image_url`.
+pub fn model_has_vision(account: &Account) -> bool {
+    if !matches!(account.provider.as_str(), "openai" | "ollama") {
+        return true;
+    }
+    let key = vision_cache_key(account);
+    if no_vision_set().lock().unwrap().contains(&key) {
+        return false;
+    }
+    let default_model = if account.provider == "ollama" { DEFAULT_OLLAMA_MODEL } else { DEFAULT_OPENAI_MODEL };
+    let m = account.model.as_deref().map(str::trim).filter(|s| !s.is_empty()).unwrap_or(default_model).to_ascii_lowercase();
+    const VISION_TOKENS: &[&str] = &[
+        "vision", "-vl", "_vl", "4o", "4.1", "gpt-5", "claude", "gemini",
+        "pixtral", "llava", "minicpm-v", "gemma3", "gemma-3", "o1", "o3", "o4",
+        "omni", "kimi-vl", "internvl",
+    ];
+    if VISION_TOKENS.iter().any(|t| m.contains(t)) {
+        return true;
+    }
+    const TEXT_ONLY_FAMILIES: &[&str] = &[
+        "deepseek-chat", "deepseek-reasoner", "deepseek-r1", "deepseek-v3",
+        "qwen2.5", "qwen3", "qwen2", "llama3", "llama-3", "mistral", "mixtral",
+        "codellama", "phi3", "phi-3", "phi4", "phi-4", "gemma2", "gemma-2", "yi-",
+    ];
+    if TEXT_ONLY_FAMILIES.iter().any(|t| m.contains(t)) {
+        return false;
+    }
+    true
+}
+
+/// Nén ảnh slide của các vòng `view_slides` cũ thành chữ ngắn để tránh lăn cầu tuyết token.
+fn compress_old_openai_images(messages: &mut [Value]) {
+    for m in messages.iter_mut() {
+        if m.get("role").and_then(Value::as_str) != Some("user") {
+            continue;
+        }
+        let Some(arr) = m.get_mut("content").and_then(Value::as_array_mut) else { continue };
+        let is_slide_batch = arr.first().and_then(|c| c.get("text")).and_then(Value::as_str) == Some(SLIDE_IMG_PREFIX);
+        if !is_slide_batch {
+            continue;
+        }
+        for c in arr.iter_mut() {
+            if c.get("type").and_then(Value::as_str) == Some("image_url") {
+                *c = json!({ "type": "text", "text": OLD_IMG_PLACEHOLDER });
+            }
+        }
+    }
+}
+
+/// Nén ảnh trong `tool_result` cũ (Anthropic Messages API) trước khi thêm ảnh mới.
+fn compress_old_anthropic_images(messages: &mut [Value]) {
+    for m in messages.iter_mut() {
+        if m.get("role").and_then(Value::as_str) != Some("user") {
+            continue;
+        }
+        let Some(results) = m.get_mut("content").and_then(Value::as_array_mut) else { continue };
+        for r in results.iter_mut() {
+            if r.get("type").and_then(Value::as_str) != Some("tool_result") {
+                continue;
+            }
+            if let Some(blocks) = r.get_mut("content").and_then(Value::as_array_mut) {
+                for b in blocks.iter_mut() {
+                    if b.get("type").and_then(Value::as_str) == Some("image") {
+                        *b = json!({ "type": "text", "text": OLD_IMG_PLACEHOLDER });
+                    }
+                }
+            }
+        }
+    }
+}
 
 pub const DEFAULT_OPENAI_BASE: &str = "https://api.openai.com/v1";
 pub const DEFAULT_OPENAI_MODEL: &str = "gpt-4.1-mini";
@@ -252,8 +343,9 @@ pub async fn run_openai(
             },
             _ = cancel.cancelled() => return None,
         };
-        // Model local không hỗ trợ vision trả 400 khi gặp `image_url`: bỏ ảnh và thử lại 1 lần
+        // Model local không hỗ trợ vision trả 400 khi gặp `image_url`: bỏ ảnh, ghi nhớ và thử lại 1 lần
         if res.status().as_u16() == 400 && strip_openai_images(&mut messages) {
+            no_vision_set().lock().unwrap().insert(vision_cache_key(account));
             body = build_body(&messages).to_string();
             let req2 = apply_openai_headers(http.post(&url), api_key.as_deref(), &base).body(body).send();
             res = tokio::select! {
@@ -332,7 +424,8 @@ pub async fn run_openai(
             }
         }
         if !pending_images.is_empty() {
-            let mut content = vec![json!({ "type": "text", "text": "Ảnh chụp slide từ công cụ vừa chạy:" })];
+            compress_old_openai_images(&mut messages);
+            let mut content = vec![json!({ "type": "text", "text": SLIDE_IMG_PREFIX })];
             content.extend(pending_images);
             messages.push(json!({ "role": "user", "content": content }));
         }
@@ -450,6 +543,12 @@ pub async fn run_anthropic(
                 })
                 .collect();
             results.push(json!({ "type": "tool_result", "tool_use_id": id, "is_error": !ok, "content": blocks }));
+        }
+        let has_new_img = results.iter().any(|r| {
+            r.get("content").and_then(Value::as_array).is_some_and(|bs| bs.iter().any(|b| b.get("type").and_then(Value::as_str) == Some("image")))
+        });
+        if has_new_img {
+            compress_old_anthropic_images(&mut messages);
         }
         messages.push(json!({ "role": "user", "content": results }));
     }
@@ -586,5 +685,42 @@ mod tests {
         assert!(check_openai(&base, None, "Ollama").await.is_ok());
         let list = list_openai_models(&base, None).await;
         assert_eq!(list.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), vec!["gpt-4.1-mini", "qwen2.5:7b"]);
+    }
+
+    #[test]
+    fn nhan_dien_vision_va_nen_anh_cu() {
+        let acc = |provider: &str, model: &str| Account { provider: provider.into(), model: Some(model.into()), ..Default::default() };
+        assert!(model_has_vision(&acc("gemini", "gemini-2.5-flash")));
+        assert!(model_has_vision(&acc("openai", "gpt-4.1-mini")));
+        assert!(model_has_vision(&acc("ollama", "qwen2.5-vl:7b")));
+        assert!(!model_has_vision(&acc("openai", "deepseek-chat")));
+        assert!(!model_has_vision(&acc("ollama", "qwen2.5:7b")));
+        assert!(!model_has_vision(&acc("ollama", "llama3.1:8b")));
+
+        let mut oai_msgs = vec![json!({
+            "role": "user",
+            "content": [
+                { "type": "text", "text": SLIDE_IMG_PREFIX },
+                { "type": "image_url", "image_url": { "url": "data:image/jpeg;base64,AAA" } }
+            ]
+        })];
+        compress_old_openai_images(&mut oai_msgs);
+        assert_eq!(oai_msgs[0]["content"][1]["type"], "text");
+        assert_eq!(oai_msgs[0]["content"][1]["text"], OLD_IMG_PLACEHOLDER);
+
+        let mut ant_msgs = vec![json!({
+            "role": "user",
+            "content": [{
+                "type": "tool_result",
+                "tool_use_id": "t1",
+                "content": [
+                    { "type": "text", "text": "Slide 1:" },
+                    { "type": "image", "source": { "type": "base64", "media_type": "image/jpeg", "data": "BBB" } }
+                ]
+            }]
+        })];
+        compress_old_anthropic_images(&mut ant_msgs);
+        assert_eq!(ant_msgs[0]["content"][0]["content"][1]["type"], "text");
+        assert_eq!(ant_msgs[0]["content"][0]["content"][1]["text"], OLD_IMG_PLACEHOLDER);
     }
 }

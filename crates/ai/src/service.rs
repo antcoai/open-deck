@@ -105,6 +105,65 @@ pub struct SendArgs {
     /// mã các kỹ năng người dùng chọn đính kèm (tối đa 6)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skills: Vec<String>,
+    /// chế độ tự kiểm hình ảnh `view_slides`: `off` | `once` (mặc định) | `thorough`
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "visionMode")]
+    pub vision_mode: Option<String>,
+}
+
+/// Chế độ tự kiểm slide bằng ảnh chụp `view_slides`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisionMode {
+    Off,
+    Once,
+    Thorough,
+}
+
+impl VisionMode {
+    pub fn parse(s: Option<&str>) -> Self {
+        match s.map(str::trim).map(str::to_ascii_lowercase).as_deref() {
+            Some("off") => Self::Off,
+            Some("thorough") => Self::Thorough,
+            _ => Self::Once,
+        }
+    }
+
+    pub fn max_views(self) -> usize {
+        match self {
+            Self::Off => 0,
+            Self::Once => 1,
+            Self::Thorough => 3,
+        }
+    }
+}
+
+/// Nhận diện yêu cầu chỉ thao tác chữ/ghi chú/dịch để đính kèm `id|text` siêu nhẹ thay vì full HTML.
+pub fn is_text_only_request(text: &str, skills: &[String]) -> bool {
+    let t = text.to_lowercase();
+    const VISUAL_KW: &[&str] = &[
+        "hiệu ứng", "hieu ung", "bố cục", "bo cuc", "layout", "làm đẹp", "lam dep",
+        "thiết kế", "thiet ke", "màu", "mau sac", "biểu đồ", "bieu do", "svg",
+        "ảnh", "hình", "animation", "chuyển động", "chuyen dong", "vẽ", "clone",
+        "thêm slide", "them slide", "làm mới", "lam moi", "tạo slide", "tao slide",
+        "khung", "căn lề", "cỡ chữ", "font", "phông",
+    ];
+    if VISUAL_KW.iter().any(|k| t.contains(k)) {
+        return false;
+    }
+    const VISUAL_SKILLS: &[&str] = &["lam-dep", "chuyen-dong", "truc-quan-so-lieu", "so-do", "hinh-anh"];
+    if skills.iter().any(|s| VISUAL_SKILLS.contains(&s.as_str())) {
+        return false;
+    }
+    const TEXT_KW: &[&str] = &[
+        "chính tả", "chinh ta", "rút gọn", "rut gon", "ghi chú", "ghi chu",
+        "lời đọc", "loi doc", "dịch", "dich ", "song ngữ", "song ngu",
+        "tiêu đề", "tieu de", "tóm tắt", "tom tat", "sửa chữ", "sua chu",
+        "giọng văn", "giong van", "viết lại chữ", "câu chữ", "diễn đạt", "ngữ pháp",
+    ];
+    if TEXT_KW.iter().any(|k| t.contains(k)) {
+        return true;
+    }
+    const TEXT_SKILLS: &[&str] = &["ghi-chu-noi", "song-ngu", "boc-tach-noi-dung-html", "viet-chu-slide"];
+    skills.iter().any(|s| TEXT_SKILLS.contains(&s.as_str()))
 }
 
 struct Queued {
@@ -1234,11 +1293,26 @@ fn send(inner: &Arc<Inner>, a: SendArgs, fresh: bool) -> BoxFut<'_, R<Value>> {
         }
         pg.truncate(12);
         let mut room: i64 = 60000;
+        let compact_ctx = !fresh && is_text_only_request(&text, &a.skills);
         let mut page_text = Vec::new();
         for &k in &pg {
             let s = &deck.slides[k];
             let html = i.ops.abs(&s.file).and_then(|p| std::fs::read_to_string(p).map_err(|e| e.to_string()))?;
             let head_ = format!("Slide {} “{}”{}", k + 1, s.title, if s.notes.is_empty() { String::new() } else { format!("\nGhi chú người nói: {}", s.notes) });
+            if compact_ctx {
+                let st_txt = edit::spell::extract_slide_text(k + 1, &s.file, &html, Some(&s.title), (!s.notes.is_empty()).then_some(s.notes.as_str()));
+                let lines = st_txt
+                    .blocks
+                    .iter()
+                    .map(|b| format!("{}|{}", b.id, b.text.replace('\n', "\\n")))
+                    .collect::<Vec<_>>()
+                    .join("\n");
+                turn.lock().unwrap().seen.insert(s.file.clone(), hash(&html));
+                page_text.push(format!(
+                    "{head_}\n(chế độ tiết kiệm token — dùng patch_deck_text để sửa chữ, chỉ gọi read_slide nếu thật sự cần sửa bố cục HTML)\n{lines}"
+                ));
+                continue;
+            }
             let n = html.encode_utf16().count() as i64;
             if n > room {
                 page_text.push(format!("{head_}\n(dài, dùng read_slide để đọc)"));
@@ -1294,9 +1368,10 @@ fn send(inner: &Arc<Inner>, a: SendArgs, fresh: bool) -> BoxFut<'_, R<Value>> {
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join("\n\n");
+        let vision_mode = VisionMode::parse(a.vision_mode.as_deref());
         let (inner2, msg_id) = (inner.clone(), msg.id.clone());
         tokio::spawn(async move {
-            if let Err(e) = turn_task(&inner2, account, prior, ask_text).await {
+            if let Err(e) = turn_task(&inner2, account, prior, ask_text, vision_mode).await {
                 let mut st = inner2.st.lock().unwrap();
                 inner2.update_msg(&mut st, &msg_id, |m| m.error = Some(e));
             }
@@ -1380,7 +1455,7 @@ fn khổ_line(id: Option<&str>, size: (u32, u32)) -> String {
     }
 }
 
-async fn turn_task(i: &Arc<Inner>, account: Account, prior: usize, ask_text: String) -> R<()> {
+async fn turn_task(i: &Arc<Inner>, account: Account, prior: usize, ask_text: String, vision_mode: VisionMode) -> R<()> {
     let srv = i.mcp().await?;
     let cwd = i.cfg.data_dir.join("sandbox");
     mkdir_private(&cwd).map_err(|e| e.to_string())?;
@@ -1408,16 +1483,40 @@ async fn turn_task(i: &Arc<Inner>, account: Account, prior: usize, ask_text: Str
         (msg_id, cancel, run_text, text)
     };
     let moved = Arc::new(AtomicBool::new(false));
-    let tools_list = crate::tools::TOOLS.clone();
-    let i2 = i.clone();
-    let call: crate::run::CallTool = Arc::new(move |n: String, a: Value| -> BoxFut<'static, Result<Vec<Content>, String>> {
-        let i3 = i2.clone();
-        Box::pin(async move { i3.tools.call(&n, a).await })
-    });
+    let view_count = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let all_tools = crate::tools::TOOLS.clone();
     // → lỗi (chuỗi) hoặc None; `moved` = đã làm được gì đó nên không thử lại bằng cách khác.
     let go = |acc: Account, text: String| {
-        let (moved, msg_id, cancel, srv, cwd, tools_list) = (moved.clone(), msg_id.clone(), cancel.clone(), srv.clone(), cwd.clone(), tools_list.clone());
-        let call = call.clone();
+        let (moved, view_count, msg_id, cancel, srv, cwd, all_tools) = (moved.clone(), view_count.clone(), msg_id.clone(), cancel.clone(), srv.clone(), cwd.clone(), all_tools.clone());
+        let effective_vision = if !crate::api::model_has_vision(&acc) { VisionMode::Off } else { vision_mode };
+        let tools_list: Vec<crate::tools::ToolDef> = if effective_vision == VisionMode::Off {
+            all_tools.into_iter().filter(|t| t.name != "view_slides").collect()
+        } else {
+            all_tools
+        };
+        let vision_hint = match effective_vision {
+            VisionMode::Off => "\n\n## Chế độ kiểm tra hiện tại\n- Tự kiểm ảnh (view_slides) đang TẮT cho model/cấu hình này: không gọi view_slides, chỉ tự kiểm bằng check_deck.",
+            VisionMode::Once => "\n\n## Chế độ kiểm tra hiện tại\n- Chế độ tiết kiệm: chỉ gọi view_slides tối đa 1 lần cuối sau khi hoàn tất chỉnh sửa bố cục/hiệu ứng (không gọi cho tác vụ chỉ sửa chữ/ghi chú).",
+            VisionMode::Thorough => "\n\n## Chế độ kiểm tra hiện tại\n- Chế độ kiểm kỹ: tối đa 3 lượt view_slides cho các thay đổi bố cục quan trọng.",
+        };
+        let i2 = i.clone();
+        let call: crate::run::CallTool = Arc::new(move |n: String, a: Value| -> BoxFut<'static, Result<Vec<Content>, String>> {
+            let i3 = i2.clone();
+            let vc = view_count.clone();
+            Box::pin(async move {
+                if n == "view_slides" {
+                    if effective_vision == VisionMode::Off {
+                        return Ok(vec![Content::text("Chế độ tự kiểm ảnh (view_slides) đang tắt hoặc model không hỗ trợ nhìn ảnh. Chỉ dùng check_deck để kiểm lỗi và hoàn tất.")]);
+                    }
+                    let max_v = effective_vision.max_views();
+                    let prev = vc.fetch_add(1, Ordering::SeqCst);
+                    if prev >= max_v {
+                        return Ok(vec![Content::text(format!("Đã dùng đủ {max_v} lượt view_slides cho yêu cầu này. Không cần chụp lại nữa — dùng kết quả đã xem và check_deck để kết thúc."))]);
+                    }
+                }
+                i3.tools.call(&n, a).await
+            })
+        });
         async move {
             let provider = acc.provider.clone();
             let mut on_event = |ev: AgentEvent| {
@@ -1484,7 +1583,7 @@ async fn turn_task(i: &Arc<Inner>, account: Account, prior: usize, ask_text: Str
                     account: &acc,
                     cwd: &cwd,
                     message: &text,
-                    system: &format!("{SYSTEM}{}", i.library.prompt()),
+                    system: &format!("{SYSTEM}{}{vision_hint}", i.library.prompt()),
                     mcp_url: &srv.url,
                     token: &srv.token,
                     tools: &tools_list,
@@ -1658,5 +1757,27 @@ impl Inner {
         }
         self.emit(UiEvent::Reset);
         Ok(dir)
+    }
+}
+
+#[cfg(test)]
+mod vision_token_tests {
+    use super::*;
+
+    #[test]
+    fn vision_mode_and_text_only_detection() {
+        assert_eq!(VisionMode::parse(None), VisionMode::Once);
+        assert_eq!(VisionMode::parse(Some("off")), VisionMode::Off);
+        assert_eq!(VisionMode::parse(Some("thorough")), VisionMode::Thorough);
+        assert_eq!(VisionMode::Off.max_views(), 0);
+        assert_eq!(VisionMode::Once.max_views(), 1);
+        assert_eq!(VisionMode::Thorough.max_views(), 3);
+
+        assert!(is_text_only_request("Rút gọn chữ trên slide này", &[]));
+        assert!(is_text_only_request("Viết ghi chú người nói", &[]));
+        assert!(is_text_only_request("Dịch sang tiếng Anh", &["song-ngu".into()]));
+        assert!(!is_text_only_request("Làm đẹp lại bố cục và thêm hiệu ứng", &[]));
+        assert!(!is_text_only_request("Sửa tiêu đề cho hợp màu nền", &[]));
+        assert!(!is_text_only_request("Cải thiện slide này", &["lam-dep".into()]));
     }
 }

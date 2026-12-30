@@ -38,21 +38,40 @@ impl Screenshotter for Shots {
     fn shoot<'a>(&'a self, dv: &'a DeckView, files: &'a [String]) -> BoxFut<'a, Vec<Option<Vec<u8>>>> {
         Box::pin(async move {
             let none = vec![None; files.len()];
-            let Ok(d) = deck::load(&dv.root) else { return none };
+            let d = match deck::load(&dv.root) {
+                Ok(d) => d,
+                Err(e) => {
+                    crate::diag::log("AI", &format!("view_slides deck::load lỗi: {e}"));
+                    return none;
+                }
+            };
             let idx: Vec<usize> = files.iter().filter_map(|f| d.slides.iter().position(|s| &s.file == f)).collect();
-            let Ok(cap) = capture::Capturer::launch(capture::LaunchOpts::default()).await else { return none };
+            let cap = match capture::Capturer::launch(capture::LaunchOpts::default()).await {
+                Ok(c) => c,
+                Err(e) => {
+                    crate::diag::log("AI", &format!("view_slides Capturer::launch lỗi: {e}"));
+                    return none;
+                }
+            };
             let out: Arc<Mutex<Vec<Option<Vec<u8>>>>> = Arc::new(Mutex::new(none));
             let o2 = out.clone();
             let files2: Vec<String> = files.to_vec();
             let d2 = d.clone();
-            let _ = cap.capture_slides(&d, &idx, &capture::CaptureOpts::ai_still(), &capture::Cancel::new(), move |i, r| {
-                if let (Ok(b), Some(f)) = (r, d2.slides.get(i).map(|s| s.file.clone())) {
-                    if let Some(k) = files2.iter().position(|x| *x == f) { if let Ok(mut v) = o2.lock() { v[k] = Some(b) } }
+            if let Err(e) = cap.capture_slides(&d, &idx, &capture::CaptureOpts::ai_still(), &capture::Cancel::new(), move |i, r| {
+                let fname = d2.slides.get(i).map(|s| s.file.clone()).unwrap_or_default();
+                match r {
+                    Ok(b) => {
+                        if let Some(k) = files2.iter().position(|x| *x == fname) {
+                            if let Ok(mut v) = o2.lock() { v[k] = Some(b) }
+                        }
+                    }
+                    Err(e) => crate::diag::log("AI", &format!("view_slides chụp {fname} lỗi: {e}")),
                 }
-            }).await;
+            }).await {
+                crate::diag::log("AI", &format!("view_slides capture_slides lỗi: {e}"));
+            }
             cap.close().await;
-            let v = out.lock().map(|v| v.clone()).unwrap_or_default();
-            v
+            out.lock().map(|v| v.clone()).unwrap_or_default()
         })
     }
 }
