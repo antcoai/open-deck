@@ -71,6 +71,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(sk) = skills::layer(a) { st = st.push(sk); }
     if let Some(il) = i18n::layer(a) { st = st.push(il); }
     if let Some(vd) = video::layer(a) { st = st.push(vd); }
+    if let Some(ac) = ai::confirm_layer(a) { st = st.push(ac); }
     if let Some(g) = guide::layer(a) { st = st.push(g); }
     if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
     resize_edges(st.into())

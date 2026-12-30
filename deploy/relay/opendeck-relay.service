@@ -1,0 +1,24 @@
+[Unit]
+Description=OpenDeck Relay Room & Collab Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=opendeck
+Group=opendeck
+WorkingDirectory=/var/lib/opendeck-relay
+Environment=RELAY_ADDR=127.0.0.1:8787
+Environment=RELAY_DATA=/var/lib/opendeck-relay
+Environment=RELAY_PUBLIC=https://relay.example.com
+Environment=RELAY_REQUIRE_SKILL_APPROVAL=true
+EnvironmentFile=-/etc/opendeck-relay.env
+ExecStart=/usr/local/bin/opendeck-relay
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/opendeck-relay
+
+[Install]
+WantedBy=multi-user.target

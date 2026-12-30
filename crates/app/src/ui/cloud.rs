@@ -7,8 +7,6 @@ use crate::cloudctl::{ago, Cl};
 use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, text, text_input, Column, Space};
 use iced::{Alignment, Color, Element, Length};
 
-const RED_T: Color = rgb(0xb42318);
-const GREEN: Color = rgb(0x15803d);
 const AMBER: Color = rgb(0x92400e);
 const PALETTE: [u32; 8] = [0x4f46e5, 0x0891b2, 0x059669, 0xd97706, 0xdb2777, 0x7c3aed, 0x2563eb, 0xdc2626];
 
