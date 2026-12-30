@@ -61,11 +61,22 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     let undo = icon_btn(ic::BUNDO, "Hoàn tác (Ctrl/⌘Z)", a.ed.undo.then(|| Msg::EditCmd("undo", serde_json::Value::Null)));
     let redo = icon_btn(ic::BREDO, "Làm lại (Ctrl/⌘⇧Z)", a.ed.redo.then(|| Msg::EditCmd("redo", serde_json::Value::Null)));
     let lang_lbl = a.i18n.active_lang.as_deref().map(|c| c.to_ascii_uppercase()).unwrap_or_else(|| "Ngôn ngữ".into());
-    let right = row![undo, redo, Space::new().width(4),
+    let mut right = row![undo, redo, Space::new().width(4),
         button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
-        button(row![icon(ic::CLOUD, 15.0, p.ink), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
-        button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
-    ].spacing(4).align_y(Alignment::Center).push(web_toggle(a)).push(play_btn(a));
+    ].spacing(4).align_y(Alignment::Center);
+    if a.collab.connected {
+        right = right.push(
+            button(text("Ghim góp ý").size(12.5).font(MEDIUM).color(rgb(0xd97706)).wrapping(iced::widget::text::Wrapping::None))
+                .padding([4, 9])
+                .style(outline)
+                .on_press(Msg::Collab(crate::collabctl::CollabMsg::StartPinMode)),
+        );
+    }
+    let right = right
+        .push(button(row![icon(ic::CLOUD, 15.0, p.ink), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)))
+        .push(button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)))
+        .push(web_toggle(a))
+        .push(play_btn(a));
     column![
         drag_bar(container(stack![
             container(text(title).size(14).color(p.muted)).center_x(Length::Fill).center_y(HEADER - 1.0),

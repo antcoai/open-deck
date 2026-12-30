@@ -18,6 +18,7 @@ pub const RAIL_MIN: f32 = 56.0;
 pub const RAIL_MAX: f32 = 220.0;
 pub const RAIL_LABEL_THRESHOLD: f32 = 110.0;
 /// Khay ghi chú dưới slide (header.css: 150px)
+#[cfg(test)]
 pub const NOTES: f32 = 150.0;
 
 pub const MIN_DECK_LEFT_RATIO: f32 = 0.14;
@@ -37,6 +38,7 @@ pub const MAX_NOTES_RATIO: f32 = 0.42;
 pub const DEFAULT_NOTES_RATIO: f32 = 0.18;
 
 /// Cột ảnh thu nhỏ: clamp(230px, 17.7vw, 260px)
+#[cfg(test)]
 pub fn side(win_w: f32) -> f32 { (win_w * 0.177).clamp(230.0, 260.0) }
 
 pub fn side_w(win_w: f32, ratio: f32) -> f32 {
@@ -50,10 +52,12 @@ pub fn notes_h(win_h: f32, ratio: f32) -> f32 {
 }
 
 /// Vùng slide xem trước ở màn bộ slide (webview phủ cả vùng, sân khấu tự chừa lề 28px).
+#[cfg(test)]
 pub fn deck_preview(win_w: f32, win_h: f32, side_shown: bool) -> R {
     deck_preview_at(win_w, win_h, side_shown, RAIL, false)
 }
 
+#[cfg(test)]
 pub fn deck_preview_at(win_w: f32, win_h: f32, side_shown: bool, rail_w: f32, rail_right: bool) -> R {
     let side_w = if side_shown { side(win_w) } else { 0.0 };
     let x = if rail_right { side_w } else { rail_w + side_w };
@@ -70,32 +74,17 @@ pub fn deck_preview_custom(win_w: f32, win_h: f32, side_shown: bool, rail_w: f32
 }
 
 // ── màn sửa slide (editor.css) ──
-/// cột trái: clamp(180px, 16vw, 232px)
-pub fn edit_left(win_w: f32) -> f32 { (win_w * 0.16).clamp(180.0, 232.0) }
 pub fn edit_left_w(win_w: f32, ratio: f32) -> f32 {
     let r = ratio.clamp(MIN_EDIT_LEFT_RATIO, MAX_EDIT_LEFT_RATIO);
     (win_w * r).clamp(160.0, (win_w * 0.36).max(200.0))
 }
-/// cột phải: clamp(300px, 24vw, 340px)
-pub fn edit_right(win_w: f32) -> f32 { (win_w * 0.24).clamp(300.0, 340.0) }
 pub fn edit_right_w(win_w: f32, ratio: f32) -> f32 {
     let r = ratio.clamp(MIN_EDIT_RIGHT_RATIO, MAX_EDIT_RIGHT_RATIO);
     (win_w * r).clamp(260.0, (win_w * 0.48).max(320.0))
 }
 /// hàng thẻ "Thuộc tính | Trợ lý AI"
 pub const EDIT_TABS: f32 = 40.0;
-/// khung lời đọc (150px + lề dưới 14px)
-pub const EDIT_NOTES: f32 = 150.0;
 pub const EDIT_STATUS: f32 = 26.0;
-
-/// Webview màn sửa: khung slide (+ bảng thuộc tính khi `with_inspector`).
-pub fn edit_view(win_w: f32, win_h: f32, side: bool, with_inspector: bool) -> R {
-    let x = if side { edit_left(win_w) } else { 0.0 };
-    let right = if with_inspector { 0.0 } else { edit_right(win_w) };
-    // có bảng thuộc tính: trang sửa tự vẽ hàng thẻ "Thuộc tính | Trợ lý AI" → phủ cả hàng thẻ
-    let top = if with_inspector { HEADER } else { HEADER + EDIT_TABS };
-    R { x, y: top, w: (win_w - x - right).max(1.0), h: (win_h - top - EDIT_NOTES - EDIT_STATUS).max(1.0) }
-}
 
 pub fn edit_view_custom(win_w: f32, win_h: f32, side: bool, with_inspector: bool, left_ratio: f32, right_ratio: f32, notes_ratio: f32) -> R {
     let x = if side { edit_left_w(win_w, left_ratio) } else { 0.0 };

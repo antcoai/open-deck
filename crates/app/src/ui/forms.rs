@@ -30,7 +30,6 @@ fn icon_btn<'a>(label: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
 }
 
 fn chip<'a>(label: String, on: bool, m: Msg) -> Element<'a, Msg> {
-    let p = pal();
     button(text(label).size(12.5).font(if on { SEMI } else { UI })).padding([5, 11]).on_press(m)
         .style(move |_, s| {
             let p = pal();

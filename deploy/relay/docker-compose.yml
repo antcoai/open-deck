@@ -1,0 +1,34 @@
+services:
+  opendeck-relay:
+    build:
+      context: ../..
+      dockerfile: deploy/relay/Dockerfile
+    restart: unless-stopped
+    environment:
+      RELAY_ADDR: "0.0.0.0:8787"
+      RELAY_DATA: "/var/lib/opendeck-relay"
+      RELAY_PUBLIC: "${RELAY_PUBLIC:-https://relay.example.com}"
+      RELAY_ADMIN_TOKEN: "${RELAY_ADMIN_TOKEN:-}"
+      RELAY_REQUIRE_SKILL_APPROVAL: "${RELAY_REQUIRE_SKILL_APPROVAL:-true}"
+    volumes:
+      - relay_data:/var/lib/opendeck-relay
+    expose:
+      - "8787"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - opendeck-relay
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  relay_data:
+  caddy_data:
+  caddy_config:

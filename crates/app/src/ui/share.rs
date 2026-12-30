@@ -6,9 +6,6 @@ use crate::sharectl::{dur, Sh, Ttl};
 use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, svg, text, text_input, Column, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 
-const RED_T: Color = rgb(0xb42318);
-const GREEN: Color = rgb(0x15803d);
-
 pub(super) fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
     let w = button(text(t).size(13.5).font(SEMI)).padding([9, 14]).style(move |_, s| {
         let p = pal();
