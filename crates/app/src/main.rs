@@ -8,6 +8,7 @@ mod app;
 mod clonemode;
 mod diag;
 mod formsctl;
+mod i18nctl;
 mod jobs;
 mod layout;
 mod library;

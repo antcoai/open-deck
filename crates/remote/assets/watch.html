@@ -136,6 +136,7 @@
       <button id="bPrev">◀</button>
       <span id="pos">-/-</span>
       <button id="bNext">▶</button>
+      <select id="langSel" aria-label="Ngôn ngữ slide" style="display:none;background:#1c2128;color:#fff;border:1px solid var(--line);border-radius:7px;padding:4px 6px;font-size:12px;max-width:96px"></select>
       <a id="bDl" class="dl" href="#" download style="display:none" title="Tải bộ slide">⬇</a>
     </div>
   </header>
@@ -198,6 +199,7 @@
 
   const cid = Math.random().toString(36).slice(2, 10);
   let state = null, deck = null, reviewIdx = null, loadedKey = null, lastPt = null;
+  let viewerLang = storeGet('hp_lang') || '';
   let curRev = 0, curDrawSeq = 0, polling = false;
 
   function toast(msg) {
@@ -259,13 +261,34 @@
       lt.classList.remove('back');
     }
 
+    const allowedLangs = (state.i18nOpen && Array.isArray(state.i18nLangs)) ? state.i18nLangs : [];
+    const langSel = $('langSel');
+    if (allowedLangs.length > 0) {
+      langSel.style.display = 'inline-block';
+      const validCodes = allowedLangs.map(l => l.code);
+      if (viewerLang && !validCodes.includes(viewerLang)) viewerLang = '';
+      const optsSig = validCodes.join(',');
+      if (langSel.dataset.sig !== optsSig) {
+        langSel.dataset.sig = optsSig;
+        langSel.innerHTML = '<option value="">' + (en ? 'Original' : 'Gốc') + '</option>'
+          + allowedLangs.map(l => '<option value="' + esc(l.code) + '">' + esc(l.label) + '</option>').join('');
+      }
+      langSel.value = viewerLang;
+    } else {
+      langSel.style.display = 'none';
+      viewerLang = '';
+    }
+
     const sl = deck.slides[showIdx];
-    const nextKey = sl ? (deck.id + ':' + sl.file) : null;
+    const deckId = deck.id || 'deck';
+    const langPart = (allowedLangs.length > 0 && viewerLang) ? viewerLang : '';
+    const nextKey = sl ? (deckId + ':' + sl.file + ':' + langPart) : null;
     if (sl && nextKey !== loadedKey) {
       loadedKey = nextKey;
       $('ink').getContext('2d').clearRect(0, 0, $('ink').width, $('ink').height);
       $('laser').style.display = 'none';
-      $('frame').src = 'watch/' + encodeURIComponent(k) + '/deck/' + encodeURIComponent(deck.id) + '/' + encodeURI(sl.file);
+      const langQ = langPart ? ('?lang=' + encodeURIComponent(langPart)) : '';
+      $('frame').src = 'watch/' + encodeURIComponent(k) + '/deck/' + encodeURIComponent(deckId) + '/' + encodeURI(sl.file) + langQ;
     } else {
       syncFrameStep();
     }
@@ -297,6 +320,12 @@
   }
 
   $('liveTag').onclick = () => { if (reviewIdx != null) { reviewIdx = null; render(); } };
+  $('langSel').onchange = () => {
+    viewerLang = $('langSel').value || '';
+    storeSet('hp_lang', viewerLang);
+    loadedKey = null;
+    render();
+  };
   $('bPrev').onclick = () => {
     if (!state) return;
     const cur = reviewIdx != null ? reviewIdx : (state.index || 0);

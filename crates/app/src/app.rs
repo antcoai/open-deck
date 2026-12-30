@@ -30,7 +30,7 @@ pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format }
 
 /// Popup trên thanh của màn người trình bày.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PPop { Timer, Engage, Remote, Display }
+pub enum PPop { Timer, Engage, Remote, Display, I18n }
 
 /// Bảng nhỏ góc phải khi xuất file (export.js).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -170,6 +170,7 @@ pub struct App {
     pub mau: crate::mauctl::MauUi,
     pub kho: crate::khoctl::KhoUi,
     pub video: crate::videoctl::VideoState,
+    pub i18n: crate::i18nctl::I18nState,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -232,6 +233,8 @@ pub enum Msg {
     VideoSaveTo(PathBuf, Option<PathBuf>),
     VideoRemove(PathBuf),
     Video(crate::videoctl::VideoMsg),
+    I18n(crate::i18nctl::I18nMsg),
+    CreateFromTemplate(&'static str),
     /// trang web: xem thử trên điện thoại (true) / máy tính (false)
     WebPhone(bool),
     /// trang web: mở bản ghép đầy đủ trong trình duyệt
@@ -412,7 +415,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, i18n: crate::i18nctl::I18nState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -620,6 +623,7 @@ impl App {
                 self.ed.notes_file = None;
                 if let Some(srv) = &self.remote.server { srv.set_deck(Some(remotectl::remote_deck(&d))) }
                 if let Err(e) = deck::od::ensure_deck(&d) { eprintln!("od.js: {e}") }
+                self.i18n.refresh(&d.root, &d.slides);
                 self.deck = Some(d);
                 self.deck_path = Some(p);
                 self.idx = 0;
@@ -898,7 +902,13 @@ impl App {
     pub fn snapshot(&self) -> remote::Snapshot {
         let mut s = remote::Snapshot { total: self.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0), audience_qr: self.remote.qr_mode.clone(),
             qa_open: self.remote.qa_open, reactions_on: self.remote.reactions_on, index: self.idx,
-            share_all: self.remote.share_all, download: self.remote.allow_download, ..Default::default() };
+            share_all: self.remote.share_all, download: self.remote.allow_download,
+            i18n_open: self.i18n.audience_open,
+            i18n_langs: self.i18n.langs.iter().filter(|l| self.i18n.audience_allowed.contains(&l.lang))
+                .map(|l| remote::LangOption { code: l.lang.clone(), label: l.label.clone() }).collect(),
+            i18n_all_langs: self.i18n.langs.iter()
+                .map(|l| remote::LangOption { code: l.lang.clone(), label: l.label.clone() }).collect(),
+            ..Default::default() };
         if let Some(sh) = &self.showing {
             let v = &sh.show;
             s.index = v.index;
@@ -939,6 +949,13 @@ impl App {
             "audienceQrCycle" => self.remote.cycle_qr(),
             "qaToggle" => self.remote.qa_open = !self.remote.qa_open,
             "reactionsToggle" => self.remote.reactions_on = !self.remote.reactions_on,
+            "i18nToggle" => return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::ToggleAudienceOpen),
+            "i18nToggleLang" => {
+                if let Some(code) = arg.as_str() {
+                    return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::ToggleAudienceLang(code.to_string()));
+                }
+                return Task::none();
+            }
             n if n.starts_with("form") => return self.form_cmd(n, arg),
             n => { self.remote.apply(n, arg); }
         }
@@ -1338,6 +1355,19 @@ impl App {
                 })
             }
             Msg::Video(vm) => crate::videoctl::handle(self, vm),
+            Msg::I18n(im) => crate::i18nctl::handle(self, im),
+            Msg::CreateFromTemplate(tpl_id) => {
+                match deck::templates::create_deck_from_template(&self.dirs.decks, tpl_id, None, None) {
+                    Ok(dir) => {
+                        self.toast("Đã tạo bộ slide từ mẫu chuẩn (0 token)!");
+                        self.update(Msg::Open(dir))
+                    }
+                    Err(e) => {
+                        self.toast(format!("Không tạo được từ mẫu: {e}"));
+                        Task::none()
+                    }
+                }
+            }
             Msg::Select(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
                 self.idx = i.min(last);
@@ -1592,6 +1622,15 @@ impl App {
             Msg::RemoteStarted(Ok(Srv(srv))) => {
                 self.remote.starting = false;
                 if let Some(d) = &self.deck { srv.set_deck(Some(remotectl::remote_deck(d))) }
+                srv.set_translator(Some(std::sync::Arc::new(|root: &std::path::Path, rel: &str, code: &str, raw: &str| {
+                    if let Some(tr) = edit::i18n::load_lang(root, code) {
+                        if let Some(st) = tr.slides.get(rel) {
+                            let (patched, applied, _) = edit::i18n::apply_translation_to_html(raw, rel, None, st);
+                            if applied > 0 { return patched; }
+                        }
+                    }
+                    raw.to_string()
+                })));
                 self.remote.info = srv.info();
                 self.remote.server = Some(srv);
                 self.remote.last_sent = None;

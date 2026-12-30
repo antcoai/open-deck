@@ -57,9 +57,11 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     ].spacing(6).align_y(Alignment::Center);
     let undo = icon_btn(ic::BUNDO, "Hoàn tác (Ctrl/⌘Z)", a.ed.undo.then(|| Msg::EditCmd("undo", serde_json::Value::Null)));
     let redo = icon_btn(ic::BREDO, "Làm lại (Ctrl/⌘⇧Z)", a.ed.redo.then(|| Msg::EditCmd("redo", serde_json::Value::Null)));
-    let right = row![undo, redo, Space::new().width(6),
-        button(row![icon(ic::CLOUD, 15.0, INK), text(cloud_label(a)).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
-            button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
+    let lang_lbl = a.i18n.active_lang.as_deref().map(|c| c.to_ascii_uppercase()).unwrap_or_else(|| "Ngôn ngữ".into());
+    let right = row![undo, redo, Space::new().width(4),
+        button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
+        button(row![icon(ic::CLOUD, 15.0, INK), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
+        button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
     ].spacing(4).align_y(Alignment::Center).push(web_toggle(a)).push(play_btn(a));
     column![
         drag_bar(container(stack![
@@ -88,12 +90,14 @@ pub fn header(a: &App) -> Element<'_, Msg> {
         left = left.push(button(icon(ic::BADD, 18.0, ICO)).padding([5, 7]).style(if a.menu == Some(Menu::Add) { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::Add))));
     }
     let right: Element<Msg> = if in_deck {
+        let lang_lbl = a.i18n.active_lang.as_deref().map(|c| c.to_ascii_uppercase()).unwrap_or_else(|| "Ngôn ngữ".into());
         row![
-            button(row![icon(ic::CLOUD, 15.0, INK), text(cloud_label(a)).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
-            button(text("Chia sẻ").size(14)).padding([4, 12]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
+            button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
+            button(row![icon(ic::CLOUD, 15.0, INK), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
+            button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
             web_toggle(a),
             play_btn(a),
-        ].spacing(8).into()
+        ].spacing(6).into()
     } else { Space::new().into() };
     column![
         drag_bar(container(row![left, Space::new().width(Length::Fill), right, Space::new().width(10), win_controls(false)].align_y(Alignment::Center))
@@ -169,6 +173,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             sep(),
             item(None, "Mở thư mục gói", None, Msg::RevealDeck),
             item(None, "Tải lại gói", Some("Ctrl R"), Msg::ReloadDeck),
+            item(None, "Đa ngôn ngữ (i18n)…", None, Msg::I18n(crate::i18nctl::I18nMsg::Open)),
             sep(),
             item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
             item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::Open)),
@@ -203,6 +208,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
             item(None, "Đổi khổ…", Some("Trợ lý AI dàn lại từng trang"), Msg::Menu(Some(Menu::Format))),
+            item(None, "Đa ngôn ngữ (i18n)…", None, Msg::I18n(crate::i18nctl::I18nMsg::Open)),
             sep(),
             item(Some(ic::MHOME), "Về màn chính", None, Msg::Page(Page::Deck)),
         ]),

@@ -75,6 +75,7 @@ dependencies = [
  "capture",
  "chrono",
  "deck",
+ "edit",
  "futures-util",
  "html5ever 0.35.0",
  "http-body-util",

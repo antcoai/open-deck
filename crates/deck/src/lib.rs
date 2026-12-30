@@ -14,6 +14,7 @@ pub mod forms;
 pub mod fx;
 pub mod od;
 pub mod format;
+pub mod templates;
 pub mod web;
 pub use literal::parse_literal;
 pub use package::{extract_zip, is_package_file, open_package, MAX_BYTES, MAX_FILES};
