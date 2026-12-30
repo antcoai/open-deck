@@ -15,10 +15,22 @@ fn who(p: &str) -> (&'static str, &'static str) {
         "claude" => ("Claude", "Đăng nhập bằng tài khoản Claude (gói Pro hoặc Max)"),
         "codex" => ("ChatGPT", "Đăng nhập bằng tài khoản ChatGPT"),
         "gemini" => ("Gemini", "Dùng khoá Gemini API, lấy bằng tài khoản Google"),
+        "openai" => ("OpenAI / API tương thích", "Hỗ trợ OpenAI, DeepSeek, Groq, OpenRouter, Together…"),
+        "ollama" => ("Ollama / LM Studio", "Chạy AI cục bộ offline, miễn phí, không cần khoá API"),
+        "anthropic" => ("Claude API", "Dùng trực tiếp khoá Anthropic API (không cần CLI)"),
         _ => ("AI", ""),
     }
 }
-fn def_model(p: &str) -> &'static str { match p { "claude" => "theo Claude Code", "codex" => "theo ChatGPT", _ => "gemini-flash-latest" } }
+fn def_model(p: &str) -> &'static str {
+    match p {
+        "claude" => "theo Claude Code",
+        "codex" => "theo ChatGPT",
+        "openai" => ai::api::DEFAULT_OPENAI_MODEL,
+        "ollama" => ai::api::DEFAULT_OLLAMA_MODEL,
+        "anthropic" => ai::api::DEFAULT_ANTHROPIC_MODEL,
+        _ => "gemini-flash-latest",
+    }
+}
 
 fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
     let w = button(text(t).size(14).font(SEMI)).padding([10, 16]).style(move |_, s| {
@@ -91,14 +103,32 @@ fn item<'a>(a: &'a App, x: &'a Value) -> Element<'a, Msg> {
             } else { text("Đang mở trang đăng nhập…").size(14).color(MUTED).into() };
         col = col.push(container(step).padding(iced::Padding { left: 22.0, ..Default::default() }));
     }
-    // khoá Gemini
+    // REST API (Gemini / OpenAI tương thích / Ollama / Claude API)
     if key_only && c.key_open.contains(&id) && !on {
-        let url = x["keyUrl"].as_str().unwrap_or("https://aistudio.google.com/apikey").to_string();
-        col = col.push(container(column![
-            row![text("1. ").size(14), button(text("Mở Google AI Studio để lấy khoá").size(14).font(SEMI).color(LINK)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::OpenUrl(url))],
-            text("2. Dán khoá vào đây:").size(14),
-            row![field("", c.keys.get(&id).map(|s| s.as_str()).unwrap_or(""), true, { let id = id.clone(); move |v| Msg::Ac(Ac::KeyInput(id.clone(), v)) }, Msg::Ac(Ac::KeySubmit(id.clone()))), b("Kết nối", true, Some(Msg::Ac(Ac::KeySubmit(id.clone()))))].spacing(8).align_y(Alignment::Center),
-        ].spacing(8)).padding(iced::Padding { left: 22.0, ..Default::default() }));
+        let needs_key = x["needsKey"].as_bool().unwrap_or(true);
+        let def_base = x["defaultBaseUrl"].as_str().unwrap_or("");
+        let cur_base = c.base_urls.get(&id).map(|s| s.as_str()).or_else(|| x["baseUrl"].as_str().filter(|s| !s.is_empty())).unwrap_or(def_base);
+        let mut box_c = column![].spacing(8);
+        if let Some(url) = x["keyUrl"].as_str().filter(|s| !s.is_empty()) {
+            let link_lbl = match p.as_str() {
+                "gemini" => "Mở Google AI Studio để lấy khoá",
+                "ollama" => "Tải Ollama miễn phí",
+                "anthropic" => "Mở Anthropic Console để lấy khoá",
+                _ => "Mở trang lấy khoá API",
+            };
+            box_c = box_c.push(button(text(link_lbl).size(14).font(SEMI).color(LINK)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::OpenUrl(url.to_string())));
+        }
+        if !def_base.is_empty() {
+            box_c = box_c.push(text("Địa chỉ Base URL:").size(13).color(MUTED));
+            box_c = box_c.push(field(def_base, cur_base, false, { let id = id.clone(); move |v| Msg::Ac(Ac::BaseUrlInput(id.clone(), v)) }, Msg::Ac(Ac::KeySubmit(id.clone()))));
+        }
+        if needs_key {
+            box_c = box_c.push(text("Khoá API:").size(13).color(MUTED));
+            box_c = box_c.push(row![field("Dán khoá API…", c.keys.get(&id).map(|s| s.as_str()).unwrap_or(""), true, { let id = id.clone(); move |v| Msg::Ac(Ac::KeyInput(id.clone(), v)) }, Msg::Ac(Ac::KeySubmit(id.clone()))), b("Kết nối", true, Some(Msg::Ac(Ac::KeySubmit(id.clone()))))].spacing(8).align_y(Alignment::Center));
+        } else {
+            box_c = box_c.push(row![text("Không bắt buộc khoá API khi chạy cục bộ.").size(12.5).color(MUTED).width(Length::Fill), b("Lưu & Bật", true, Some(Msg::Ac(Ac::BaseUrlSubmit(id.clone()))))].spacing(8).align_y(Alignment::Center));
+        }
+        col = col.push(container(box_c).padding(iced::Padding { left: 22.0, ..Default::default() }));
     }
     // thiếu CLI
     if missing && !inst.is_some_and(|i| i["running"].as_bool().unwrap_or(false)) {
@@ -195,6 +225,23 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let mut list = Column::new().spacing(10);
     if c.loaded || !a.ai.accounts.is_empty() { for x in &a.ai.accounts { list = list.push(item(a, x)) } }
     else { list = list.push(text("Đang kiểm tra các tài khoản trên máy…").size(14).color(MUTED)) }
+    let strong_opts: Vec<Opt> = std::iter::once(Opt { id: String::new(), label: "Tự chọn".into() })
+        .chain(a.ai.accounts.iter().filter(|x| x["status"]["loggedIn"].as_bool().unwrap_or(false)).map(|x| Opt { id: x["id"].as_str().unwrap_or("").into(), label: x["label"].as_str().unwrap_or("").into() }))
+        .collect();
+    let cur_strong = a.prefs.ai_slot_strong().unwrap_or_default();
+    let cur_fast = a.prefs.ai_slot_fast().unwrap_or_default();
+    let router_box = container(column![
+        text("Định tuyến AI thông minh (Strong / Fast)").size(14.5).font(SEMI).color(INK),
+        text("Tự động chọn model mạnh cho thiết kế / dàn ý, model nhanh & rẻ cho chính tả / dịch / Co-pilot Q&A.").size(12.5).color(MUTED),
+        row![
+            text("Mạnh:").size(13).color(MUTED),
+            pick_list(strong_opts.clone(), strong_opts.iter().find(|o| o.id == cur_strong).cloned(), |o: Opt| Msg::Ac(Ac::RouterStrong((!o.id.is_empty()).then_some(o.id)))).text_size(12.5).padding([5, 9]).menu_style(menu_style),
+            text("Nhanh:").size(13).color(MUTED),
+            pick_list(strong_opts.clone(), strong_opts.iter().find(|o| o.id == cur_fast).cloned(), |o: Opt| Msg::Ac(Ac::RouterFast((!o.id.is_empty()).then_some(o.id)))).text_size(12.5).padding([5, 9]).menu_style(menu_style),
+            iced::widget::checkbox(a.prefs.ai_auto_route()).label("Tự động").on_toggle(|on| Msg::Ac(Ac::RouterAuto(on))).size(15).text_size(12.5),
+        ].spacing(8).align_y(Alignment::Center).wrap(),
+    ].spacing(8)).padding([12, 14]).width(Length::Fill).style(panel(Color::WHITE, 14.0, Some(LINE)));
+    list = list.push(router_box);
     list = list.push(gamma_box(a));
     let foot = container(if ok { b("Xong", true, Some(Msg::Ac(Ac::Close))) } else { link("Để sau", false, Msg::Ac(Ac::Close)) }).width(Length::Fill).align_x(Alignment::End);
     let body = column![top, list, foot].spacing(18);

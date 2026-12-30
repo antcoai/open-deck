@@ -96,9 +96,15 @@ pub struct SendArgs {
     /// mã khối đang chọn
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub selection: Option<String>,
+    /// Ghi đè model cho riêng lượt này (Hybrid Smart Routing — không sửa accounts.json).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// các trang đính kèm (chỉ số từ 0)
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub pages: Vec<i64>,
+    /// mã các kỹ năng người dùng chọn đính kèm (tối đa 6)
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skills: Vec<String>,
 }
 
 struct Queued {
@@ -139,6 +145,7 @@ struct Inner {
     accounts: Arc<Accounts>,
     attach: Attachments,
     tools: Tools,
+    library: Arc<crate::library::Library>,
     st: Mutex<State>,
     events: broadcast::Sender<AiEvent>,
     mcp: tokio::sync::Mutex<Option<Arc<McpServer>>>,
@@ -166,6 +173,18 @@ async fn models(a: &Account, base: Option<&str>) -> Vec<ModelInfo> {
         "claude" => vec![m("opus", "Opus · mạnh nhất"), m("sonnet", "Sonnet · nhanh, cân bằng"), m("haiku", "Haiku · nhanh nhất")],
         "gemini" => match &a.api_key {
             Some(k) => list_models(k, base).await,
+            None => vec![],
+        },
+        "openai" => {
+            let b = a.base_url.as_deref().unwrap_or(crate::api::DEFAULT_OPENAI_BASE);
+            crate::api::list_openai_models(b, a.api_key.as_deref()).await
+        }
+        "ollama" => {
+            let b = a.base_url.as_deref().unwrap_or(crate::api::DEFAULT_OLLAMA_BASE);
+            crate::api::list_openai_models(b, a.api_key.as_deref()).await
+        }
+        "anthropic" => match &a.api_key {
+            Some(k) => crate::api::list_anthropic_models(a.base_url.as_deref().unwrap_or(crate::api::DEFAULT_ANTHROPIC_BASE), k).await,
             None => vec![],
         },
         _ => vec![],
@@ -464,12 +483,14 @@ impl AiService {
         let (tx, _) = broadcast::channel(4096);
         let inner = Arc::new_cyclic(|w: &Weak<Inner>| {
             let attach = Attachments::new(&cfg.data_dir);
+            let library = Arc::new(crate::library::Library::new(&cfg.data_dir, cfg.home_dir.clone()));
             Inner {
                 accounts: Arc::new(match &cfg.home_dir {
                     Some(h) => Accounts::with_home(&cfg.data_dir, h.clone()),
                     None => Accounts::new(&cfg.data_dir),
                 }),
-                tools: Tools { ops: ops.clone(), shots, attach: attach.clone(), env: Arc::new(Env(w.clone())) },
+                tools: Tools { ops: ops.clone(), shots, attach: attach.clone(), library: library.clone(), env: Arc::new(Env(w.clone())) },
+                library,
                 attach,
                 cfg,
                 ops,
@@ -670,8 +691,17 @@ impl AiService {
     pub async fn update_account(&self, id: &str, p: &Map<String, Value>) -> R<()> {
         let a = &self.inner.accounts;
         let k = p.get("apiKey").map(|v| crate::util::js_or_empty(Some(v)).trim().to_string()).unwrap_or_default();
-        if !k.is_empty() && a.need(id)?.provider == "gemini" {
-            check_key(&k, self.inner.cfg.gemini_base.as_deref()).await?;
+        let cur = a.need(id)?;
+        let eff_base = p.get("baseUrl").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).or(cur.base_url.as_deref());
+        match cur.provider.as_str() {
+            "gemini" if !k.is_empty() => check_key(&k, self.inner.cfg.gemini_base.as_deref()).await?,
+            "openai" if !k.is_empty() && !eff_base.is_some_and(crate::api::is_local_url) => {
+                crate::api::check_openai(eff_base.unwrap_or(crate::api::DEFAULT_OPENAI_BASE), Some(&k), &cur.label).await?;
+            }
+            "anthropic" if !k.is_empty() => {
+                crate::api::check_anthropic(eff_base.unwrap_or(crate::api::DEFAULT_ANTHROPIC_BASE), &k).await?;
+            }
+            _ => {}
         }
         a.update(id, p)
     }
@@ -866,6 +896,197 @@ impl AiService {
         self.inner.create_deck(title, format).await
     }
 
+    /// Rà soát chính tả Tầng 0 offline (0 token).
+    pub fn review_offline(&self) -> R<(Vec<edit::spell::SlideText>, Vec<edit::spell::TextIssue>)> {
+        crate::spell::review_offline(self.inner.ops.as_ref())
+    }
+
+    pub fn current_deck_slides(&self) -> R<(String, Vec<edit::spell::SlideText>)> {
+        let d = self.inner.ops.deck().ok_or("Chưa mở bộ slide nào.")?;
+        let slides = crate::spell::extract_deck_texts(self.inner.ops.as_ref(), None)?;
+        Ok((d.key(), slides))
+    }
+
+    pub fn load_spell_cache(&self) -> Option<crate::spell::SpellCache> {
+        let d = self.inner.ops.deck()?;
+        crate::spell::load_spell_cache(&self.inner.cfg.data_dir, &d.key())
+    }
+
+    pub fn save_spell_cache(&self, cache: &crate::spell::SpellCache) {
+        let _ = crate::spell::save_spell_cache(&self.inner.cfg.data_dir, cache);
+    }
+
+    pub fn library(&self) -> &Arc<crate::library::Library> {
+        &self.inner.library
+    }
+
+    pub fn skills_list(&self) -> Vec<crate::library::SkillInfo> {
+        self.inner.library.list()
+    }
+
+    pub fn skill_toggle(&self, id: &str, on: bool) -> R<Vec<crate::library::SkillInfo>> {
+        self.inner.library.toggle(id, on)?;
+        Ok(self.inner.library.list())
+    }
+
+    pub fn skill_read(&self, id: &str) -> R<Value> {
+        self.inner.library.read_user(id)
+    }
+
+    pub fn skill_save(&self, id: Option<&str>, name: &str, desc: &str, group: &str, guide: &str) -> R<(String, Vec<crate::library::SkillInfo>)> {
+        let saved_id = self.inner.library.save_user(id, name, desc, group, guide)?;
+        Ok((saved_id, self.inner.library.list()))
+    }
+
+    pub fn skill_remove(&self, id: &str) -> R<Vec<crate::library::SkillInfo>> {
+        self.inner.library.remove_user(id)?;
+        Ok(self.inner.library.list())
+    }
+
+    pub fn skill_import(&self, filename: &str, bytes: &[u8]) -> R<(Vec<String>, Vec<crate::library::SkillInfo>)> {
+        let names = self.inner.library.import_bytes(filename, bytes)?;
+        Ok((names, self.inner.library.list()))
+    }
+
+    async fn pick_ai_account(&self, account_id: Option<&str>) -> R<(Account, String)> {
+        let all = self.inner.accounts.list();
+        let chosen = if let Some(id) = account_id.filter(|s| !s.is_empty()) {
+            let acc = all.iter().find(|x| x.id == id).cloned().ok_or("Không tìm thấy tài khoản AI đã chọn.")?;
+            let st = self.inner.accounts.status(&acc).await;
+            if !st.logged_in {
+                return Err(format!("Tài khoản {} chưa sẵn sàng ({}).", acc.label, st.detail));
+            }
+            acc
+        } else {
+            let mut order = all.clone();
+            order.sort_by_key(|a| match a.provider.as_str() {
+                "gemini" => 0, "openai" => 1, "anthropic" => 2, "claude" | "codex" => 3, "ollama" => 4, _ => 5,
+            });
+            let mut picked = None;
+            for acc in order {
+                if acc.provider == "ollama" && acc.base_url.is_none() { continue; }
+                if self.inner.accounts.status(&acc).await.logged_in { picked = Some(acc); break; }
+            }
+            picked.ok_or("Chưa có tài khoản AI nào sẵn sàng.")?
+        };
+        let used_label = match chosen.model.as_deref().map(str::trim).filter(|m| !m.is_empty()) {
+            Some(m) => format!("{} ({m})", chosen.label.trim()),
+            None => chosen.label.trim().to_string(),
+        };
+        Ok((chosen, used_label))
+    }
+
+    pub fn read_slide_html(&self, slide_num: usize) -> R<(String, String)> {
+        let d = self.inner.ops.deck().ok_or("Chưa mở bộ slide nào.")?;
+        let idx = slide_num.checked_sub(1).ok_or("Số slide không hợp lệ.")?;
+        let s = d.slides.get(idx).ok_or_else(|| format!("Không có slide {slide_num}."))?;
+        let abs = self.inner.ops.abs(&s.file)?;
+        let html = std::fs::read_to_string(&abs).map_err(|e| format!("Slide {slide_num}: {e}"))?;
+        Ok((s.file.clone(), html))
+    }
+
+    pub async fn sandbox_eval(&self, req: crate::sandbox::SandboxRequest, cancel: CancellationToken) -> R<crate::sandbox::SandboxResult> {
+        let d = self.inner.ops.deck().ok_or("Chưa mở bộ slide nào để làm mẫu thử.")?;
+        let (slide_file, orig_html) = self.read_slide_html(req.slide_num)?;
+        let mut req = req;
+        req.slide_file = slide_file;
+        let (chosen, used_label) = self.pick_ai_account(req.account_id.as_deref()).await?;
+        let mcp = self.inner.asker_mcp().await?;
+        let bin = self.inner.accounts.bin(&chosen.provider);
+        let env = self.inner.accounts.env(&chosen);
+        crate::sandbox::run_sandbox_in_memory(
+            &chosen, &used_label, bin, env, &self.inner.cfg.data_dir, self.inner.cfg.gemini_base.as_deref(),
+            &mcp.url, &mcp.token, &d.root, &orig_html, &req, cancel,
+        ).await
+    }
+
+    pub fn sandbox_apply(&self, res: &crate::sandbox::SandboxResult) -> R<String> {
+        if let Some(e) = &res.guard_error {
+            return Err(format!("Bản thử chưa qua kiểm tra an toàn: {e}"));
+        }
+        let i = &self.inner;
+        let deck = i.ops.deck().ok_or("Chưa mở bộ slide nào.")?;
+        crate::guard::check_slide(&res.after_html, &res.before_html, &deck.root, &res.slide_file)?;
+        let abs = i.ops.abs(&res.slide_file)?;
+        let turn_id = format!("sandbox-{}", rid());
+        let turn = Arc::new(Mutex::new(Turn::new(&deck.root)));
+        let touched = {
+            let mut touch = |p: &Path| { turn.lock().unwrap().touch(p); };
+            let wr = i.ops.write_source(&res.slide_file, &res.after_html, &res.base_hash, &mut touch);
+            let list = turn.lock().unwrap().seal();
+            wr?;
+            list
+        };
+        let mut changed = touched;
+        if !changed.contains(&abs) { changed.push(abs); }
+        let mut st = i.st.lock().unwrap();
+        st.turns.insert(turn_id.clone(), turn);
+        drop(st);
+        i.emit_changed(changed);
+        Ok(turn_id)
+    }
+
+    pub async fn review_ai(&self, account_id: Option<&str>, slides: Vec<edit::spell::SlideText>, depth: crate::spell::ReviewDepth, cancel: CancellationToken) -> R<(Vec<edit::spell::TextIssue>, String)> {
+        let (chosen, used_label) = self.pick_ai_account(account_id).await?;
+        let mcp = self.inner.asker_mcp().await?;
+        let bin = self.inner.accounts.bin(&chosen.provider);
+        let env = self.inner.accounts.env(&chosen);
+        let issues = crate::spell::review_slides_ai(
+            &chosen, bin, env, &self.inner.cfg.data_dir, self.inner.cfg.gemini_base.as_deref(),
+            &mcp.url, &mcp.token, &slides, depth, cancel,
+        ).await?;
+        Ok((issues, used_label))
+    }
+
+    pub fn apply_review_patches(&self, patches: &[(usize, edit::spell::TextPatch)], expected_hashes: &HashMap<usize, String>) -> R<(crate::spell::ApplyReport, String)> {
+        let i = &self.inner;
+        let deck = i.ops.deck().ok_or("Chưa mở bộ slide nào.")?;
+        let turn_id = format!("spell-{}", rid());
+        let turn = Arc::new(Mutex::new(Turn::new(&deck.root)));
+        let mut touched_files = Vec::new();
+        let rep = {
+            let mut touch = |p: &Path| { turn.lock().unwrap().touch(p); };
+            let r = crate::spell::apply_deck_patches(i.ops.as_ref(), patches, Some(expected_hashes), &mut touch);
+            touched_files.extend(turn.lock().unwrap().seal());
+            r?
+        };
+        if !touched_files.is_empty() {
+            let mut st = i.st.lock().unwrap();
+            st.turns.insert(turn_id.clone(), turn);
+            drop(st);
+            i.emit_changed(touched_files);
+        }
+        Ok((rep, turn_id))
+    }
+
+    pub fn undo_review_turn(&self, turn_id: &str) -> R<()> {
+        let i = &self.inner;
+        let t = {
+            let mut st = i.st.lock().unwrap();
+            st.turns.remove(turn_id).ok_or("Không tìm thấy lượt sửa để hoàn tác.")?
+        };
+        let deck = i.ops.deck();
+        if deck.is_none_or(|d| d.root != t.lock().unwrap().root) {
+            return Err("Lượt sửa này thuộc bộ slide khác.".into());
+        }
+        let files = t.lock().unwrap().undo()?;
+        i.ops.reload();
+        i.emit_changed(files);
+        Ok(())
+    }
+
+    pub fn set_brief_from_shared(&self, upd: &Value, emit: bool) -> C::Brief {
+        let i = &self.inner;
+        let mut st = i.st.lock().unwrap();
+        let (key, _) = i.now(&mut st);
+        let b = i.book(&mut st, &key);
+        b.brief = C::fix_brief(Some(upd));
+        let out = b.brief.clone();
+        i.store(&mut st, &key);
+        if emit { i.emit(UiEvent::Brief { key }); }
+        out
+    }
+
     /// Tắt: dừng lượt, huỷ đăng nhập/cài, tắt máy chủ MCP.
     pub fn dispose(&self) {
         self.stop();
@@ -935,7 +1156,9 @@ fn send(inner: &Arc<Inner>, a: SendArgs, fresh: bool) -> BoxFut<'_, R<Value>> {
             turn.lock().unwrap().seen.insert(s.file.clone(), hash(&html));
             page_text.push(format!("{head_}\n<trang-{0}>\n{html}\n</trang-{0}>", k + 1));
         }
-        let mut files: Vec<FileRef> = pg.iter().map(|&k| FileRef { id: None, name: format!("Slide {} · {}", k + 1, deck.slides[k].title), kind: "page".into() }).collect();
+        let (skill_block, skill_infos) = i.library.build_picked_block(&a.skills);
+        let mut files: Vec<FileRef> = skill_infos.iter().map(|s| FileRef { id: None, name: format!("Kỹ năng: {}", s.name), kind: "page".into() }).collect();
+        files.extend(pg.iter().map(|&k| FileRef { id: None, name: format!("Slide {} · {}", k + 1, deck.slides[k].title), kind: "page".into() }));
         files.extend(att.iter().cloned());
         let now = now_ms() as i64;
         let user = Message { id: rid(), role: "user".into(), text: Some(text.clone()), files: Some(files), at: Some(now), ..Default::default() };
@@ -962,6 +1185,7 @@ fn send(inner: &Arc<Inner>, a: SendArgs, fresh: bool) -> BoxFut<'_, R<Value>> {
         };
         let ask_text = [
             if fresh { "(Bộ slide này vừa tạo từ khuôn: 5 slide hiện có chỉ là mẫu, thay hết bằng nội dung thật và đặt lại tên bài.)".to_string() } else { where_ },
+            skill_block,
             if att.is_empty() {
                 String::new()
             } else {
@@ -1042,6 +1266,7 @@ fn drain(i: &Arc<Inner>, st: &mut State, stopped: bool) {
     }
     let merged = SendArgs {
         text: q.iter().map(|x| x.args.text.clone()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join("\n\n"),
+        skills: last.skills.clone(),
         files: q.iter().flat_map(|x| x.args.files.clone()).collect(),
         pages,
         ..last
@@ -1167,7 +1392,7 @@ async fn turn_task(i: &Arc<Inner>, account: Account, prior: usize, ask_text: Str
                     account: &acc,
                     cwd: &cwd,
                     message: &text,
-                    system: SYSTEM,
+                    system: &format!("{SYSTEM}{}", i.library.prompt()),
                     mcp_url: &srv.url,
                     token: &srv.token,
                     tools: &tools_list,

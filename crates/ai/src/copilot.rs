@@ -7,7 +7,7 @@
 //! - Không chạm file bộ slide; hoàn toàn chỉ đọc.
 
 use crate::accounts::Account;
-fn estimate_text_tokens(s: &str) -> usize { (s.chars().count() / 4).max(1) }
+use crate::router::estimate_text_tokens;
 use crate::spell::complete_text;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -417,18 +417,19 @@ mod tests {
         })
         .to_string();
         let payload = serde_json::json!({
-            "candidates": [{
-                "content": { "parts": [{ "text": ai_json }] }
+            "choices": [{
+                "message": { "role": "assistant", "content": ai_json }
             }]
         })
         .to_string();
         let base_url = mock_openai_once(payload).await;
         let acc = Account {
-            id: "gemini".into(),
-            provider: "gemini".into(),
+            id: "openai".into(),
+            provider: "openai".into(),
             label: "Mock".into(),
+            base_url: Some(base_url),
             api_key: Some("test-key".into()),
-            model: Some("gemini-2.5-flash".into()),
+            model: Some("gpt-4.1-mini".into()),
             ..Default::default()
         };
         let qa = vec![
@@ -436,7 +437,7 @@ mod tests {
             QaInput { id: "q2".into(), author: "Minh".into(), text: "Privacy & local storage?".into(), slide: Some(2) },
         ];
         let notes = vec![SlideNote { slide: 2, title: "Bảo mật".into(), notes: "Chạy hoàn toàn cục bộ, offline.".into() }];
-        let res = run_copilot(&acc, "Mock (gemini-2.5-flash)", "Flash", None, Default::default(), dir.path(), Some(&base_url), "http://127.0.0.1:1/mcp", "tok", &qa, &notes, true, CancellationToken::new())
+        let res = run_copilot(&acc, "Mock (gpt-4.1-mini)", "Mini", None, Default::default(), dir.path(), None, "http://127.0.0.1:1/mcp", "tok", &qa, &notes, true, CancellationToken::new())
             .await
             .unwrap();
         assert_eq!(res.clusters.len(), 1);

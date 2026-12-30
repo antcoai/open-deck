@@ -164,6 +164,7 @@ pub struct Tools {
     pub ops: Arc<dyn DeckOps>,
     pub shots: Arc<dyn Screenshotter>,
     pub attach: Attachments,
+    pub library: Arc<crate::library::Library>,
     pub env: Arc<dyn ToolEnv>,
 }
 
@@ -454,6 +455,15 @@ impl Tools {
                     msg.push_str(&format!(" Bỏ qua: {}", rep.skipped.join(" · ")));
                 }
                 Ok(text(msg))
+            }
+            "use_skill" => {
+                let id = js(g("id"));
+                Ok(text(self.library.guide(&id)?))
+            }
+            "read_skill_file" => {
+                let id = js(g("id"));
+                let file = js(g("file"));
+                Ok(text(self.library.file(&id, &file)?))
             }
             _ => match self.clone_call(name, &a).await {
                 Some(r) => r,
