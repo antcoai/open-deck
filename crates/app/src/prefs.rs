@@ -123,6 +123,34 @@ impl Prefs {
     }
     pub fn rail_right(&self) -> bool { self.raw.get("railRight").and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_rail_right(&mut self, right: bool) { self.raw.insert("railRight".into(), json!(right)); }
+    pub fn deck_left_ratio(&self) -> f32 {
+        self.raw.get("deckLeftRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_DECK_LEFT_RATIO as f64)
+            .clamp(crate::layout::MIN_DECK_LEFT_RATIO as f64, crate::layout::MAX_DECK_LEFT_RATIO as f64) as f32
+    }
+    pub fn set_deck_left_ratio(&mut self, r: f32) {
+        self.raw.insert("deckLeftRatio".into(), json!(r.clamp(crate::layout::MIN_DECK_LEFT_RATIO, crate::layout::MAX_DECK_LEFT_RATIO)));
+    }
+    pub fn edit_left_ratio(&self) -> f32 {
+        self.raw.get("editLeftRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_EDIT_LEFT_RATIO as f64)
+            .clamp(crate::layout::MIN_EDIT_LEFT_RATIO as f64, crate::layout::MAX_EDIT_LEFT_RATIO as f64) as f32
+    }
+    pub fn set_edit_left_ratio(&mut self, r: f32) {
+        self.raw.insert("editLeftRatio".into(), json!(r.clamp(crate::layout::MIN_EDIT_LEFT_RATIO, crate::layout::MAX_EDIT_LEFT_RATIO)));
+    }
+    pub fn edit_right_ratio(&self) -> f32 {
+        self.raw.get("editRightRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_EDIT_RIGHT_RATIO as f64)
+            .clamp(crate::layout::MIN_EDIT_RIGHT_RATIO as f64, crate::layout::MAX_EDIT_RIGHT_RATIO as f64) as f32
+    }
+    pub fn set_edit_right_ratio(&mut self, r: f32) {
+        self.raw.insert("editRightRatio".into(), json!(r.clamp(crate::layout::MIN_EDIT_RIGHT_RATIO, crate::layout::MAX_EDIT_RIGHT_RATIO)));
+    }
+    pub fn notes_ratio(&self) -> f32 {
+        self.raw.get("notesRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_NOTES_RATIO as f64)
+            .clamp(crate::layout::MIN_NOTES_RATIO as f64, crate::layout::MAX_NOTES_RATIO as f64) as f32
+    }
+    pub fn set_notes_ratio(&mut self, r: f32) {
+        self.raw.insert("notesRatio".into(), json!(r.clamp(crate::layout::MIN_NOTES_RATIO, crate::layout::MAX_NOTES_RATIO)));
+    }
     pub fn ai_slot_strong(&self) -> Option<String> { self.raw.get("aiSlotStrong").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty()).map(str::to_string) }
     pub fn set_ai_slot_strong(&mut self, v: Option<&str>) {
         match v.map(str::trim).filter(|s| !s.is_empty()) {

@@ -260,7 +260,7 @@ pub fn element_panel(e: &ElInfo) -> String {
         };
     }
     h += &shared_panel(e);
-    h += &format!("<div class=\"sec\"><h4>Vị trí &amp; kích thước <button data-act=\"resetpos\">Đặt lại</button></h4>{}<div class=\"grid2\">{}{}{}{}</div></div>",
+    h += &format!("<div class=\"sec\"><h4>Vị trí &amp; kích thước <button data-act=\"resetpos\">Đặt lại</button></h4>{}<div class=\"btns\" style=\"margin-bottom:8px\"><button class=\"btn\" data-act=\"zfront\" title=\"Đưa khối lên lớp trên cùng\">⬆ Lên trên cùng</button><button class=\"btn\" data-act=\"zback\" title=\"Đưa khối ra lớp phía sau\">⬇ Ra phía sau</button></div><div class=\"grid2\">{}{}{}{}</div></div>",
         align_row(false),
         fld("Dịch ngang X", &num("tx", &fmt_num(js_round(e.tx)), "0", ""), ""),
         fld("Dịch dọc Y", &num("ty", &fmt_num(js_round(e.ty)), "0", ""), ""),
