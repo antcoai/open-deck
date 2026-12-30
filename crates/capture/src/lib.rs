@@ -21,15 +21,20 @@ use chromiumoxide::cdp::browser_protocol::fetch::{self, ContinueRequestParams, E
 use chromiumoxide::cdp::browser_protocol::network::ErrorReason;
 use chromiumoxide::cdp::browser_protocol::page::{CaptureScreenshotFormat, CaptureScreenshotParams, EventLoadEventFired, NavigateParams, Viewport};
 use chromiumoxide::cdp::js_protocol::runtime::EvaluateParams;
-use chromiumoxide::{Browser, BrowserConfig, Page};
+use chromiumoxide::handler::HandlerConfig;
+use chromiumoxide::{Browser, Page};
 use deck::Deck;
 use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::{Child, Command};
 use tokio::task::JoinHandle;
 
 static VERIFIED_BROWSERS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
@@ -217,11 +222,140 @@ pub struct SlideShot {
     pub text: SlideText,
 }
 
+#[cfg(windows)]
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+/// Đọc URL WebSocket DevTools từ `<user-data-dir>/DevToolsActivePort`.
+/// Trên Windows, bootstrapper của Microsoft Edge (`msedge.exe`) có thể khởi chạy tiến trình con
+/// rồi thoát ngay với `ExitStatus(0)` và `stderr` rỗng; khi đó URL chỉ nằm ở file này.
+pub(crate) fn parse_devtools_active_port(dir: &Path) -> Option<String> {
+    let raw = std::fs::read_to_string(dir.join("DevToolsActivePort")).ok()?;
+    let mut lines = raw.lines().map(|l| l.trim_end_matches('\r').trim());
+    let port: u16 = lines.next()?.parse().ok()?;
+    if port == 0 {
+        return None;
+    }
+    let path = lines.next()?;
+    if !path.starts_with('/') {
+        return None;
+    }
+    Some(format!("ws://127.0.0.1:{port}{path}"))
+}
+
+fn parse_ws_from_stderr_line(line: &str) -> Option<String> {
+    let low = line.to_ascii_lowercase();
+    if !low.contains("devtools") {
+        return None;
+    }
+    let idx = line.find("ws://").or_else(|| line.find("wss://"))?;
+    let rest = &line[idx..];
+    let url = rest.split_whitespace().next()?;
+    if url.len() > 8 { Some(url.to_string()) } else { None }
+}
+
+fn spawn_chromium(exe: &Path, dir: &Path, no_sandbox: bool) -> Result<Child> {
+    let mut cmd = Command::new(exe);
+    #[cfg(windows)]
+    {
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut user_data_arg = OsString::from("--user-data-dir=");
+    user_data_arg.push(dir.as_os_str());
+    cmd.args([
+        "--headless=new",
+        "--hide-scrollbars",
+        "--mute-audio",
+        "--remote-debugging-port=0",
+    ])
+    .arg(user_data_arg)
+    .args([
+        "--autoplay-policy=no-user-gesture-required",
+        "--disable-gpu-sandbox",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--disable-extensions",
+        "--disable-background-networking",
+        "--disable-background-timer-throttling",
+        "--disable-backgrounding-occluded-windows",
+        "--disable-renderer-backgrounding",
+        "--disable-sync",
+        "--disable-default-apps",
+        "--disable-popup-blocking",
+        "--disable-prompt-on-repost",
+        "--metrics-recording-only",
+        "--force-color-profile=srgb",
+        "--enable-automation",
+        "--disable-dev-shm-usage",
+        "--disable-breakpad",
+    ]);
+    if no_sandbox {
+        cmd.args(["--no-sandbox", "--disable-setuid-sandbox"]);
+    }
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+    cmd.spawn().map_err(|e| CaptureError::Launch(format!("Không chạy được {:?}: {e}", exe)))
+}
+
+async fn remove_dir_retry(dir: &Path) {
+    if std::fs::remove_dir_all(dir).is_err() {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
 pub struct Capturer {
     browser: Browser,
     handler: JoinHandle<()>,
+    child: Option<Child>,
     temp_dir: Option<PathBuf>,
     pid: Option<u32>,
+}
+
+/// Tìm trình duyệt nhân Chromium chụp được slide thật (tự thử và fallback nếu Chrome lỗi CDP).
+/// Lưu bộ nhớ đệm trong tiến trình để các lần gọi sau trả về ngay.
+pub async fn pick_working_chrome() -> Result<PathBuf> {
+    let cands = find_chromes();
+    if cands.is_empty() {
+        return Err(CaptureError::NoChrome);
+    }
+    if cands.len() == 1 {
+        return Ok(cands[0].clone());
+    }
+    let (verified, broken) = {
+        let v = verified_set().lock().unwrap().clone();
+        let b = broken_set().lock().unwrap().clone();
+        (v, b)
+    };
+    if let Some(hit) = cands.iter().find(|e| verified.contains(*e)) {
+        return Ok(hit.clone());
+    }
+    let mut ordered = Vec::with_capacity(cands.len());
+    ordered.extend(cands.iter().filter(|e| !broken.contains(*e)).cloned());
+    ordered.extend(cands.iter().filter(|e| broken.contains(*e)).cloned());
+    let mut last_err = None;
+    for exe in ordered {
+        let cap = match Capturer::launch_exe(exe.clone(), None, false).await {
+            Ok(c) => c,
+            Err(e) => {
+                broken_set().lock().unwrap().insert(exe);
+                last_err = Some(e);
+                continue;
+            }
+        };
+        let probe = cap.probe_screenshot().await;
+        cap.close().await;
+        match probe {
+            Ok(()) => {
+                verified_set().lock().unwrap().insert(exe.clone());
+                return Ok(exe);
+            }
+            Err(e) => {
+                eprintln!("[capture] {:?} lỗi chụp ({e}), chuyển sang trình duyệt dự phòng...", exe);
+                broken_set().lock().unwrap().insert(exe);
+                last_err = Some(e);
+            }
+        }
+    }
+    Err(last_err.unwrap_or(CaptureError::NoChrome))
 }
 
 impl Capturer {
@@ -234,31 +368,149 @@ impl Capturer {
             }
         };
         std::fs::create_dir_all(&dir)?;
-        let mut b = BrowserConfig::builder()
-            .chrome_executable(&exe)
-            .new_headless_mode()
-            .user_data_dir(&dir)
-            .viewport(None)
-            .launch_timeout(Duration::from_secs(30))
-            .request_timeout(Duration::from_secs(30))
-            .arg(("autoplay-policy", "no-user-gesture-required"))
-            .arg("disable-gpu-sandbox")
-            .arg("no-default-browser-check");
-        if no_sandbox {
-            b = b.no_sandbox();
-        }
-        let cfg = b.build().map_err(CaptureError::Launch)?;
-        let (mut browser, mut handler) = Browser::launch(cfg).await.map_err(|e| CaptureError::Launch(e.to_string()))?;
-        let pid = browser.get_mut_child().and_then(|c| c.inner.id());
-        // Chrome ghi log ra stderr: đọc bỏ để ống không bị đầy làm Chrome đứng
-        if let Some(err) = browser.get_mut_child().and_then(|c| c.stderr.take()) {
-            let mut e = err.into_inner();
+        // Xoá file cổng cũ để không kết nối nhầm phiên trước (khi dùng lại user_data_dir)
+        let _ = std::fs::remove_file(dir.join("DevToolsActivePort"));
+
+        let mut child = match spawn_chromium(&exe, &dir, no_sandbox) {
+            Ok(c) => c,
+            Err(e) => {
+                if let Some(d) = temp_dir {
+                    let _ = std::fs::remove_dir_all(d);
+                }
+                return Err(e);
+            }
+        };
+        let pid = child.id();
+        let ws_from_stderr: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+        let stderr_tail: Arc<Mutex<String>> = Arc::new(Mutex::new(String::new()));
+        // Đọc liên tục stderr (kể cả byte không phải UTF-8) để ống không đầy và bắt URL DevTools nếu có
+        if let Some(err) = child.stderr.take() {
+            let ws_slot = ws_from_stderr.clone();
+            let tail_slot = stderr_tail.clone();
             tokio::spawn(async move {
-                let _ = tokio::io::copy(&mut e, &mut tokio::io::sink()).await;
+                let mut reader = BufReader::new(err);
+                let mut buf = Vec::new();
+                loop {
+                    buf.clear();
+                    match reader.read_until(b'\n', &mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(_) => {
+                            let line = String::from_utf8_lossy(&buf);
+                            if ws_slot.lock().unwrap().is_none() {
+                                if let Some(url) = parse_ws_from_stderr_line(&line) {
+                                    *ws_slot.lock().unwrap() = Some(url);
+                                }
+                            }
+                            let mut t = tail_slot.lock().unwrap();
+                            t.push_str(&line);
+                            if t.len() > 1024 {
+                                let mut cut = t.len() - 1024;
+                                while cut < t.len() && !t.is_char_boundary(cut) {
+                                    cut += 1;
+                                }
+                                t.drain(..cut);
+                            }
+                        }
+                    }
+                }
             });
         }
+
+        let start = Instant::now();
+        let max_deadline = start + Duration::from_secs(25);
+        let mut exit_status: Option<std::process::ExitStatus> = None;
+        let mut post_exit_deadline: Option<Instant> = None;
+        let mut ws_url: Option<String> = None;
+
+        while Instant::now() < max_deadline {
+            if let Some(u) = parse_devtools_active_port(&dir) {
+                ws_url = Some(u);
+                break;
+            }
+            if let Some(u) = ws_from_stderr.lock().unwrap().clone() {
+                ws_url = Some(u);
+                break;
+            }
+            if exit_status.is_none() {
+                if let Ok(Some(st)) = child.try_wait() {
+                    exit_status = Some(st);
+                    if st.success() {
+                        // Bootstrapper Edge thoát mã 0 trong khi tiến trình headless thật vẫn đang ghi DevToolsActivePort
+                        post_exit_deadline = Some((Instant::now() + Duration::from_secs(10)).min(max_deadline));
+                    } else {
+                        // Chờ thêm 250ms phòng trường hợp file cổng vừa được flush ngay lúc thoát
+                        tokio::time::sleep(Duration::from_millis(250)).await;
+                        if let Some(u) = parse_devtools_active_port(&dir) {
+                            ws_url = Some(u);
+                        } else if let Some(u) = ws_from_stderr.lock().unwrap().clone() {
+                            ws_url = Some(u);
+                        }
+                        break;
+                    }
+                }
+            }
+            if let Some(dl) = post_exit_deadline {
+                if Instant::now() >= dl {
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+
+        let Some(ws_url) = ws_url else {
+            let tail = stderr_tail.lock().unwrap().trim().to_string();
+            if exit_status.is_none() {
+                let _ = child.start_kill();
+                let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+            }
+            if let Some(d) = temp_dir {
+                remove_dir_retry(&d).await;
+            }
+            let detail = match exit_status {
+                Some(st) => format!("Tiến trình trình duyệt thoát ({st}) trước khi sẵn sàng DevTools. stderr: {tail}"),
+                None => format!("Quá thời gian chờ cổng DevTools từ {:?}. stderr: {tail}", exe),
+            };
+            return Err(CaptureError::Launch(detail));
+        };
+
+        let mut last_conn_err = None;
+        let mut connected = None;
+        for attempt in 0..3 {
+            let cfg = HandlerConfig {
+                viewport: None,
+                request_timeout: Duration::from_secs(30),
+                ..Default::default()
+            };
+            match Browser::connect_with_config(ws_url.clone(), cfg).await {
+                Ok(pair) => {
+                    connected = Some(pair);
+                    break;
+                }
+                Err(e) => {
+                    last_conn_err = Some(e);
+                    if attempt < 2 {
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                    }
+                }
+            }
+        }
+        let Some((browser, mut handler)) = connected else {
+            if exit_status.is_none() {
+                let _ = child.start_kill();
+                let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
+            }
+            if let Some(d) = temp_dir {
+                remove_dir_retry(&d).await;
+            }
+            return Err(CaptureError::Launch(format!(
+                "Không kết nối được DevTools ({ws_url}): {}",
+                last_conn_err.map(|e| e.to_string()).unwrap_or_default()
+            )));
+        };
+
         let handler = tokio::spawn(async move { while handler.next().await.is_some() {} });
-        Ok(Self { browser, handler, temp_dir, pid })
+        let child = if exit_status.is_none() { Some(child) } else { None };
+        Ok(Self { browser, handler, child, temp_dir, pid })
     }
 
     async fn probe_screenshot(&self) -> Result<()> {
@@ -339,20 +591,29 @@ impl Capturer {
         Err(last_err.unwrap_or(CaptureError::NoChrome))
     }
 
+    /// Truy cập đối tượng `Browser` bên trong (dùng cho crate `video` tái sử dụng launcher).
+    pub fn browser(&self) -> &Browser {
+        &self.browser
+    }
+
     /// PID tiến trình Chrome chính (để theo dõi/dọn).
     pub fn pid(&self) -> Option<u32> {
         self.pid
     }
 
-    /// Đóng Chrome, đợi nó thoát hẳn, xoá hồ sơ tạm.
+    /// Đóng Chrome qua CDP `Browser.close`, đợi/dừng tiến trình con, xoá hồ sơ tạm.
     pub async fn close(mut self) {
         let _ = tokio::time::timeout(Duration::from_secs(5), self.browser.close()).await;
-        if tokio::time::timeout(Duration::from_secs(5), self.browser.wait()).await.is_err() {
-            let _ = self.browser.kill().await;
+        if let Some(mut c) = self.child.take() {
+            if tokio::time::timeout(Duration::from_secs(5), c.wait()).await.is_err() {
+                let _ = c.kill().await;
+                let _ = tokio::time::timeout(Duration::from_secs(2), c.wait()).await;
+            }
         }
         self.handler.abort();
         if let Some(d) = self.temp_dir.take() {
-            let _ = std::fs::remove_dir_all(d);
+            tokio::time::sleep(Duration::from_millis(120)).await;
+            remove_dir_retry(&d).await;
         }
     }
 
@@ -529,8 +790,8 @@ impl Capturer {
 impl Drop for Capturer {
     fn drop(&mut self) {
         // quên gọi close(): vẫn không để Chrome chạy mồ côi
-        if let Some(c) = self.browser.get_mut_child() {
-            let _ = c.inner.start_kill();
+        if let Some(mut c) = self.child.take() {
+            let _ = c.start_kill();
         }
         self.handler.abort();
         if let Some(d) = self.temp_dir.take() {
@@ -676,4 +937,39 @@ pub fn jpeg_size(b: &[u8]) -> Option<(u32, u32)> {
         i += 2 + n;
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn devtools_active_port_parses_lf_and_crlf() {
+        let dir = std::env::temp_dir().join(format!("opendeck-dtap-test-{:08x}", rand::random::<u32>()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("DevToolsActivePort");
+
+        std::fs::write(&f, "50461\n/devtools/browser/f8095bdc-1234\n").unwrap();
+        assert_eq!(parse_devtools_active_port(&dir).as_deref(), Some("ws://127.0.0.1:50461/devtools/browser/f8095bdc-1234"));
+
+        std::fs::write(&f, "57048\r\n/devtools/browser/abc-def\r\n").unwrap();
+        assert_eq!(parse_devtools_active_port(&dir).as_deref(), Some("ws://127.0.0.1:57048/devtools/browser/abc-def"));
+
+        std::fs::write(&f, "0\n/devtools/browser/bad\n").unwrap();
+        assert_eq!(parse_devtools_active_port(&dir), None);
+
+        std::fs::write(&f, "57048\nno-leading-slash\n").unwrap();
+        assert_eq!(parse_devtools_active_port(&dir), None);
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stderr_ws_parser_extracts_devtools_url() {
+        assert_eq!(
+            parse_ws_from_stderr_line("DevTools listening on ws://127.0.0.1:9222/devtools/browser/1234\r\n").as_deref(),
+            Some("ws://127.0.0.1:9222/devtools/browser/1234")
+        );
+        assert_eq!(parse_ws_from_stderr_line("unrelated log ws://example.com/foo"), None);
+    }
 }

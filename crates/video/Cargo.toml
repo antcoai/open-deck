@@ -6,6 +6,7 @@ description = "Tạo video MP4 1080p từ bộ slide HTML: lời đọc Blaze TT
 
 [dependencies]
 deck = { path = "../deck" }
+edit = { path = "../edit" }
 capture = { path = "../capture" }
 serde.workspace = true
 serde_json.workspace = true

@@ -6828,6 +6828,7 @@ dependencies = [
  "capture",
  "chromiumoxide",
  "deck",
+ "edit",
  "futures",
  "hex",
  "rand 0.9.5",

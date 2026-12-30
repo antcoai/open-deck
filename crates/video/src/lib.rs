@@ -6,9 +6,9 @@ pub mod render;
 pub mod service;
 
 pub use blaze::{BlazeClient, VoiceInfo, DEFAULT_VOICE};
-pub use plan::{build_plan, format_vtt, sub_lines, PlanInput, SlidePlan, FPS};
+pub use plan::{build_plan, build_plan_with_subs, format_extra_vtt, format_vtt, sub_lines, PlanInput, SlidePlan, FPS};
 pub use render::{find_ffmpeg, render_video, RenderOpts, RenderSlide};
-pub use service::{CreateVideoReq, SlideScript, VideoEvent, VideoMeta, VideoService};
+pub use service::{CreateVideoReq, ExtraSubtitle, SlideScript, VideoEvent, VideoMeta, VideoService};
 
 #[cfg(test)]
 mod tests {
