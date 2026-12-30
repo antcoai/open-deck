@@ -66,6 +66,14 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     let mut right = row![undo, redo, theme_btn, Space::new().width(4),
         button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
     ].spacing(4).align_y(Alignment::Center);
+    if a.collab.connected {
+        right = right.push(
+            button(text("Ghim góp ý").size(12.5).font(MEDIUM).color(p.warn).wrapping(iced::widget::text::Wrapping::None))
+                .padding([4, 9])
+                .style(outline)
+                .on_press(Msg::Collab(crate::collabctl::CollabMsg::StartPinMode)),
+        );
+    }
     if a.import_meta.is_some() {
         right = right.push(
             button(text("Lưu bộ này").size(12.5).font(SEMI).wrapping(iced::widget::text::Wrapping::None))

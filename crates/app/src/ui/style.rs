@@ -106,6 +106,7 @@ pub struct Palette {
     pub surface2: Color,
     pub stage: Color,
     pub tray: Color,
+    #[allow(dead_code)]
     pub tray_line: Color,
     pub hair: Color,
     pub line: Color,
@@ -830,23 +831,6 @@ pub fn icon<'a>(src: &'static str, size: f32, c: Color) -> iced::widget::Svg<'a>
     svg(svg::Handle::from_memory(src.as_bytes())).width(size).height(size).style(move |_, _| svg::Style { color: Some(c) })
 }
 
-
-// ── tương thích ngược hằng tĩnh & nút chip/format_tile của upstream ──
-pub const INK: Color = rgb(0x1a1c1f);
-pub const ICO: Color = rgb(0x6e6f71);
-pub const BG: Color = rgb(0xfbfbfb);
-pub const HOV: Color = rgb(0xf2f3f3);
-pub const HAIR: Color = rgb(0xededed);
-pub const MUTED: Color = rgb(0x5a5e66);
-pub const MUTED2: Color = rgb(0x6f737b);
-pub const LINE: Color = rgb(0xe6e7e9);
-pub const LINE2: Color = rgb(0xd3d5d9);
-pub const BLUE_SOFT: Color = rgb(0xeef3fe);
-pub const STAGE: Color = rgb(0xeceef1);
-pub const TRAY: Color = rgb(0xe3e6ea);
-pub const TRAY_LINE: Color = rgb(0xd7dbe0);
-pub const SEL: Color = Color { r: 31.0 / 255.0, g: 30.0 / 255.0, b: 29.0 / 255.0, a: 0.09 };
-pub const RED: Color = rgb(0xb42318);
 
 pub fn chip(_t: &Theme, s: button::Status) -> button::Style {
     let p = pal();

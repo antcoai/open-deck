@@ -297,7 +297,6 @@ pub enum Msg {
     ChangeFormat(&'static str),
     AiGo,
     VideoOpen(PathBuf),
-    VideoReveal(PathBuf),
     VideoSave(PathBuf, String),
     VideoSaveTo(PathBuf, Option<PathBuf>),
     VideoRemove(PathBuf),
@@ -344,7 +343,8 @@ pub enum Msg {
     AiInput(text_editor::Action),
     AiSlashSpell,
     AiSend,
-    AiStop,
+    AiConfirmSend,
+    AiCancelSend,
     AiQuick(String),
     AiFiles,
     AiFilesPicked(Vec<PathBuf>),
@@ -373,7 +373,6 @@ pub enum Msg {
     EditCmd(&'static str, serde_json::Value),
     SlideAct(&'static str, usize),
     NotesEdit(text_editor::Action),
-    InsertComp(String),
     DeleteComp(String),
     AddImage,
     ImagePicked(String, Option<PathBuf>),
@@ -582,7 +581,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -929,13 +928,29 @@ impl App {
                 if name == "edit:slides" { if let Some(i) = r["select"].as_u64() { self.idx = i as usize } }
                 self.edit_js(web::call("rpc_reply", &[id.into(), r.to_string().into()]))
             }
-            "edit-loaded" => { Task::none() }
+            "edit-loaded" => crate::collabctl::sync_pins_to_editor(self),
+            "collab-pin-add" => {
+                let x = v["x"].as_f64().unwrap_or(960.0) as f32;
+                let y = v["y"].as_f64().unwrap_or(240.0) as f32;
+                let body = v["body"].as_str().unwrap_or("").to_string();
+                crate::collabctl::handle(self, crate::collabctl::CollabMsg::PinCommentAt { x, y, body })
+            }
+            "collab-pin-resolve" => {
+                let comment_id = v["commentId"].as_str().unwrap_or("").to_string();
+                let resolved = v["resolved"].as_bool().unwrap_or(true);
+                crate::collabctl::handle(self, crate::collabctl::CollabMsg::ResolvePin { comment_id, resolved })
+            }
             "edit-sel" => { self.ed.sel_label = v["label"].as_str().unwrap_or("").to_string(); Task::none() }
             "status" => { self.ed.sel_label = v["text"].as_str().unwrap_or("").to_string(); Task::none() }
             "component-saved" => {
                 self.ed.comps = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.components())).unwrap_or_default();
                 self.toast("Đã lưu thành component (tab Thành phần)");
                 Task::none()
+            }
+            "vault-sel" => {
+                let id = v["id"].as_u64().or_else(|| v["id"].as_str().and_then(|s| s.parse().ok())).unwrap_or(0) as usize;
+                let tag = v["tag"].as_str().unwrap_or("");
+                crate::ui::vault::on_editor_selection(self, id, tag)
             }
             "tab" if v["tab"] == "ai" => self.update(Msg::EditRight(RightTab::Ai)),
             "edit-saved" => { self.ed.saved = Some((format!("✓ Đã lưu vào {}", v["file"].as_str().unwrap_or("")), Instant::now())); Task::none() }
@@ -984,6 +999,7 @@ impl App {
     }
 
     /// Gửi yêu cầu cho trợ lý (ask() của ai.js). `fresh` = tạo bộ slide mới (trang chủ).
+    /// Tích hợp Hybrid Smart Routing & xác nhận khi vượt ngưỡng `aiConfirmThreshold`.
     fn ai_send(&mut self, text: String, fresh: bool) -> Task<Msg> {
         if text.trim().is_empty() && self.ai.files.is_empty() { return Task::none() }
         if self.ai.uploading > 0 { self.toast("Đang tải file lên, chờ một chút"); return Task::none() }
@@ -991,7 +1007,34 @@ impl App {
         let any = self.ai.accounts.iter().any(|a| self.ai.conn.usable(a));
         let pending = self.ai.accounts.iter().any(|a| a["status"]["pending"].as_bool().unwrap_or(false));
         if !any && !pending && !self.ai.accounts.is_empty() { return self.update(Msg::Ac(Ac::Open)) }
-        let mut args = serde_json::json!({"text": text.trim(), "accountId": self.ai.account, "files": self.ai.files});
+        let (route, est) = crate::ui::ai::preview_route(self, &text, fresh);
+        let (acc_id, model_override, route_badge, route_reason) = match route {
+            Some(r) => {
+                let badge = r.badge(est.total);
+                (r.account_id, r.model_override, badge, r.reason)
+            }
+            None => (self.ai.account.clone(), None, format!("~{} token", ai::router::format_count(est.total)), "Tài khoản mặc định".into()),
+        };
+        if est.exceeds_threshold {
+            self.ai.pending_send = Some(crate::aictl::PendingSend {
+                text,
+                fresh,
+                account_id: acc_id,
+                model_override,
+                route_badge,
+                route_reason,
+                estimate: est,
+            });
+            return self.sync();
+        }
+        self.ai_send_now(text, fresh, acc_id, model_override)
+    }
+
+    fn ai_send_now(&mut self, text: String, fresh: bool, account_id: String, model_override: Option<String>) -> Task<Msg> {
+        let mut args = serde_json::json!({"text": text.trim(), "accountId": account_id, "files": self.ai.files});
+        if let Some(m) = model_override.filter(|s| !s.is_empty()) {
+            args["model"] = serde_json::json!(m);
+        }
         if fresh { args["format"] = serde_json::json!(self.format.id) }
         if !fresh && self.page == Page::Edit {
             if !self.multi_slides.is_empty() {
@@ -1015,8 +1058,32 @@ impl App {
 
     fn ai_event(&mut self, e: ai::AiEvent) -> Task<Msg> {
         match e {
-            ai::AiEvent::Ui(u) => { if let Some(t) = self.ai.on_ui(&u) { self.toast(t) } Task::none() }
-            ai::AiEvent::Changed(_files) => {
+            ai::AiEvent::Ui(u) => {
+                let mut follow = Vec::new();
+                match &u {
+                    ai::UiEvent::Running { on: true } => {
+                        crate::ui::vault::reset_ai_turn(self);
+                        self.collab.pending_ai_files.clear();
+                    }
+                    ai::UiEvent::Running { on: false } => {
+                        crate::ui::vault::refresh_ai_suggestions(self);
+                    }
+                    _ => {}
+                }
+                if let Some(t) = self.ai.on_ui(&u) { self.toast(t) }
+                match &u {
+                    ai::UiEvent::Running { on: false } => follow.push(crate::collabctl::on_ai_turn_finished(self)),
+                    ai::UiEvent::Brief { .. } => follow.push(crate::collabctl::on_local_brief_changed(self)),
+                    _ => {}
+                }
+                Task::batch(follow)
+            }
+            ai::AiEvent::Changed(files) => {
+                // Nếu đang chạy lượt AI (gồm cả tạo bộ mới bằng create_deck), ghi nhận file để gợi ý HTML/SVG đẹp (0 token) & đồng bộ cộng tác
+                if self.ai.running {
+                    crate::ui::vault::scan_ai_changed(self, &files);
+                    crate::collabctl::record_ai_files(self, &files);
+                }
                 // trợ lý đã sửa file: đọc lại bộ slide, ảnh nhỏ, khung sửa
                 let Some(d) = self.deck.clone() else { return Task::none() };
                 if let Ok(mut g) = web::EDITOR.lock() { if let Some(e) = g.as_mut() { let _ = e.reload(); } }
@@ -1331,7 +1398,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_some() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1363,6 +1430,7 @@ impl App {
         if name == "Escape" && self.skills.open { return crate::ui::skills::update(self, crate::ui::skills::SkillMsg::Close) }
         if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
         if name == "Escape" && self.video.open { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
+        if name == "Escape" && self.ai.pending_send.is_some() { return self.update(Msg::AiCancelSend) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
         if name == "Escape" && self.mau.open { return self.update(Msg::Mau(crate::mauctl::Mau::Close)) }
         if name == "Escape" && self.kho.open { return self.update(Msg::Kho(crate::khoctl::Kho::Close)) }
@@ -1446,8 +1514,8 @@ impl App {
 
     pub fn update(&mut self, m: Msg) -> Task<Msg> {
         match m {
-            Msg::MainOpened(_) => {
-                crate::diag::log("WIN", &format!("MainOpened id={:?} size=({:.0},{:.0}) scale={:?}", self.main, self.size.width, self.size.height, self.scales.get(&self.main)));
+            Msg::MainOpened(sz) => {
+                crate::diag::log("WIN", &format!("MainOpened id={:?} init=({:.0},{:.0}) size=({:.0},{:.0}) scale={:?}", self.main, sz.width, sz.height, self.size.width, self.size.height, self.scales.get(&self.main)));
                 self.main_ready = true;
                 self.sync()
             }
@@ -1497,7 +1565,8 @@ impl App {
             }
             Msg::CloseRequested(id) => if self.showing.as_ref().is_some_and(|s| s.audience == id) { self.end_show() } else { window::close(id) },
             Msg::CloseAudience(id) => window::close(id),
-            Msg::Closed(_) | Msg::Ignore => Task::none(),
+            Msg::Closed(id) => { crate::diag::log("WIN", &format!("Closed id={id:?}")); Task::none() }
+            Msg::Ignore => Task::none(),
             Msg::Tick => self.tick(),
             Msg::Key(k, mods) => match key_name(&k) {
                 Some(n) => {
@@ -1696,7 +1765,7 @@ impl App {
                 }
                 Task::none()
             }
-            Msg::VideoOpen(p) | Msg::VideoReveal(p) => { if let Err(e) = open::that_detached(&p) { self.toast(format!("Không mở được: {e}")) } Task::none() }
+            Msg::VideoOpen(p) => { if let Err(e) = open::that_detached(&p) { self.toast(format!("Không mở được: {e}")) } Task::none() }
             Msg::DrawColor(c) => { if let Some(s) = self.showing.as_mut() { s.show.draw_color = c } self.sync() }
             Msg::Toast(t) => { self.toast(t); Task::none() }
             Msg::WebPhone(on) => { if on == self.web_phone { return Task::none() } self.web_phone = on; self.rebuild_views() }
@@ -1987,7 +2056,14 @@ impl App {
                 if self.ai.running && t.trim().is_empty() && self.ai.files.is_empty() { self.ai.svc.stop(); return Task::none() }
                 self.ai_send(t, false)
             }
-            Msg::AiStop => { self.ai.svc.stop(); Task::none() }
+            Msg::AiConfirmSend => {
+                let Some(p) = self.ai.pending_send.take() else { return Task::none() };
+                Task::batch([self.sync(), self.ai_send_now(p.text, p.fresh, p.account_id, p.model_override)])
+            }
+            Msg::AiCancelSend => {
+                self.ai.pending_send = None;
+                self.sync()
+            }
             Msg::AiQuick(q) => { self.ai.auto = true; self.ai_send(q, false) }
             Msg::AiFiles => Task::perform(async {
                 rfd::AsyncFileDialog::new().set_title("Đính kèm").add_filter("Tài liệu, ảnh", &["pdf", "docx", "pptx", "xlsx", "txt", "md", "csv", "png", "jpg", "jpeg", "webp", "gif"])
@@ -2120,7 +2196,6 @@ impl App {
                 if edit { self.ed.notes_at = Some(Instant::now()); self.ed.notes_state.clear(); }
                 Task::none()
             }
-            Msg::InsertComp(id) => self.edit_js(web::call("edit_cmd", &["insertComponent".into(), serde_json::json!({"id": id}).to_string().into()])),
             Msg::PlaceComp(id, name) => {
                 let is_dbl = self.last_comp_click.as_ref().is_some_and(|(lid, at)| lid == &id && at.elapsed() < Duration::from_millis(380));
                 if is_dbl {

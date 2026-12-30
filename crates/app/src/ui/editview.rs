@@ -94,6 +94,23 @@ fn comp_list(a: &App) -> Element<'_, Msg> {
         .width(Length::Fill).height(38).padding(0).style(small).on_press(m);
     let mut c = Column::new().spacing(8).padding([12, 10]);
     c = c.push(row![add(ic::BTEXT, "Chữ", Msg::PlaceComp("para".into(), "Khối chữ".into())), add(ic::BIMAGE, "Ảnh", Msg::AddImage)].spacing(8));
+    c = c.push(row![
+        button(container(text("Kho").size(12).font(SEMI).color(p.acc).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill))
+            .width(Length::FillPortion(2))
+            .padding([6, 4])
+            .style(outline)
+            .on_press(Msg::Vault(super::vault::VaultMsg::Open)),
+        button(container(text("Gợi ý").size(12).font(SEMI).color(p.blue).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill))
+            .width(Length::FillPortion(2))
+            .padding([6, 4])
+            .style(outline)
+            .on_press(Msg::Vault(super::vault::VaultMsg::OpenSuggest(super::vault::SuggestSource::CurrentSlide))),
+        button(container(text("Lưu khối").size(12).font(SEMI).color(p.ink).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill))
+            .width(Length::FillPortion(3))
+            .padding([6, 4])
+            .style(small)
+            .on_press(Msg::Vault(super::vault::VaultMsg::CaptureSelected)),
+    ].spacing(5));
     c = c.push(text("Bấm 1 lần chọn vị trí · Bấm đúp thả giữa").size(11).color(p.muted2));
     let mut group = String::new();
     for comp in &a.ed.comps {
@@ -162,11 +179,58 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         ].into()
     };
     let saved = a.ed.saved.as_ref().map(|(t, _)| t.clone()).unwrap_or_default();
-    let status = container(row![
-        text(a.ed.sel_label.clone()).size(11.5).color(p.muted2),
-        Space::new().width(Length::Fill),
-        text(saved).size(11.5).color(p.ok),
-    ]).padding([0, 12]).height(EDIT_STATUS).width(Length::Fill).align_y(Alignment::Center).style(fill(p.bg));
+    let other_lock = if a.collab.connected { a.collab.is_locked_by_other(a.idx) } else { None };
+    let status: Element<'_, Msg> = if let Some(lock) = other_lock {
+        let unlock_btn = button(text("Xin mở khoá").size(11.0).font(SEMI).color(Color::WHITE).wrapping(iced::widget::text::Wrapping::None))
+            .padding([2, 8])
+            .style(|_, s| iced::widget::button::Style {
+                background: Some(if matches!(s, iced::widget::button::Status::Hovered) {
+                    rgba(0xffffff, 0.28)
+                } else {
+                    rgba(0xffffff, 0.18)
+                }.into()),
+                text_color: Color::WHITE,
+                border: iced::Border {
+                    color: rgba(0xffffff, 0.35),
+                    width: 1.0,
+                    radius: 5.0.into(),
+                },
+                ..Default::default()
+            })
+            .on_press(Msg::Collab(crate::collabctl::CollabMsg::RequestUnlock(a.idx)));
+        let mut r = row![
+            text(format!("⚠ {} đang giữ khoá Slide {} — tránh sửa trùng", lock.holder_name, a.idx + 1))
+                .size(11.5)
+                .font(SEMI)
+                .color(Color::WHITE),
+            unlock_btn,
+            Space::new().width(Length::Fill),
+        ]
+        .spacing(8)
+        .align_y(Alignment::Center);
+        if !saved.is_empty() {
+            r = r.push(text(saved).size(11.0).color(rgba(0xffffff, 0.9)));
+        }
+        container(r)
+            .padding([0, 12])
+            .height(EDIT_STATUS)
+            .width(Length::Fill)
+            .align_y(Alignment::Center)
+            .style(fill(rgb(0xd97706)))
+            .into()
+    } else {
+        container(row![
+            text(a.ed.sel_label.clone()).size(11.5).color(p.muted2),
+            Space::new().width(Length::Fill),
+            text(saved).size(11.5).color(p.ok),
+        ])
+        .padding([0, 12])
+        .height(EDIT_STATUS)
+        .width(Length::Fill)
+        .align_y(Alignment::Center)
+        .style(fill(p.bg))
+        .into()
+    };
     column![body.push(container(center).width(Length::Fill).height(Length::Fill)).height(Length::Fill), status].into()
 }
 

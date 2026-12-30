@@ -26,6 +26,8 @@ pub enum Ac {
     RouterStrong(Option<String>),
     RouterFast(Option<String>),
     RouterAuto(bool),
+    LowSpec(bool),
+    ConfirmThreshold(String),
     VisionMode(String),
     CodeInput(String, String),
     CodeSubmit(String),
@@ -207,6 +209,18 @@ impl App {
             Ac::RouterStrong(v) => { self.prefs.set_ai_slot_strong(v.as_deref()); self.save_prefs(); Task::none() }
             Ac::RouterFast(v) => { self.prefs.set_ai_slot_fast(v.as_deref()); self.save_prefs(); Task::none() }
             Ac::RouterAuto(on) => { self.prefs.set_ai_auto_route(on); self.save_prefs(); Task::none() }
+            Ac::LowSpec(on) => { self.prefs.set_low_spec_mode(on); self.save_prefs(); Task::none() }
+            Ac::ConfirmThreshold(raw) => {
+                let digits: String = raw.chars().filter(|ch| ch.is_ascii_digit()).take(6).collect();
+                self.ai.threshold_in = digits.clone();
+                if let Ok(v) = digits.parse::<usize>() {
+                    if v >= ai::router::MIN_CONFIRM_THRESHOLD {
+                        self.prefs.set_ai_confirm_threshold(v);
+                        self.save_prefs();
+                    }
+                }
+                Task::none()
+            }
             Ac::VisionMode(v) => { self.prefs.set_ai_vision_mode(&v); self.save_prefs(); Task::none() }
             Ac::CodeInput(id, v) => { c.codes.insert(id, v); Task::none() }
             Ac::CodeSubmit(id) => {

@@ -99,21 +99,6 @@ impl Default for I18nState {
 }
 
 impl I18nState {
-    pub fn all_lang_options(&self) -> Vec<remote::LangOption> {
-        self.langs
-            .iter()
-            .map(|l| remote::LangOption { code: l.lang.clone(), label: l.label.clone() })
-            .collect()
-    }
-
-    pub fn allowed_lang_options(&self) -> Vec<remote::LangOption> {
-        self.langs
-            .iter()
-            .filter(|l| self.audience_allowed.contains(&l.lang))
-            .map(|l| remote::LangOption { code: l.lang.clone(), label: l.label.clone() })
-            .collect()
-    }
-
     pub fn toggle_audience_lang(&mut self, code: &str) {
         if let Some(norm) = sanitize_lang_code(code) {
             self.audience_configured = true;
@@ -154,7 +139,6 @@ impl I18nState {
             }
         }
     }
-
     pub fn reset_for_deck(&mut self) {
         self.active_lang = None;
         self.audience_open = true;
@@ -523,19 +507,4 @@ fn refresh_stage_iframes(a: &mut App) -> Task<Msg> {
         }));
     }
     Task::batch(ts)
-}
-
-/// Callback dịch HTML slide gắn vào `RemoteServer` (giữ crate `remote` 0 dep nội bộ).
-pub fn make_translator() -> remote::SlideTranslator {
-    std::sync::Arc::new(|root: &std::path::Path, rel: &str, lang: &str, html: &str| {
-        if let Some(tr) = load_lang(root, lang) {
-            if let Some(slide_tr) = tr.slides.get(rel) {
-                let (out, applied, _) = edit::i18n::apply_translation_to_html(html, rel, None, slide_tr);
-                if applied > 0 {
-                    return out;
-                }
-            }
-        }
-        html.to_string()
-    })
 }
