@@ -205,6 +205,8 @@ pub struct App {
     pub rail_w: f32,
     pub rail_right: bool,
     pub settings_open: bool,
+    pub cleanup_busy: bool,
+    pub cleanup_note: String,
     pub selected_brand_kit: Option<String>,
     pub vault: crate::ui::vault::VaultState,
     pub collab: crate::collabctl::CollabState,
@@ -295,6 +297,8 @@ pub enum Msg {
     SetRailSide(bool),
     SetRailWidth(f32),
     OpenLog,
+    CleanupProcesses,
+    CleanupDone { manual: bool, report: capture::CleanupReport },
     PickTemplateBrand(Option<String>),
     CreateFromTemplate(&'static str),
     /// trang web: xem thử trên điện thoại (true) / máy tính (false)
@@ -490,7 +494,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false,
             deck: None, deck_path: None, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -514,6 +518,12 @@ impl App {
         app.vault.items = deck::vault::Vault::new(&app.dirs.data).list();
         app.vault.installed_kits = ai::brandkit::list_installed_kits(&app.dirs.data);
         if app.selftest.is_none() && !app.prefs.guide_done() { app.guide = Some(0); app.guide_first = true; }
+        if app.selftest.is_none() {
+            t.push(Task::perform(
+                async { tokio::task::spawn_blocking(|| capture::cleanup_orphaned_browsers(false)).await.unwrap_or_default() },
+                |report| Msg::CleanupDone { manual: false, report },
+            ));
+        }
         if let Some(p) = arg { t.push(Task::done(Msg::Open(p))) }
         (app, Task::batch(t))
     }
@@ -1401,7 +1411,16 @@ impl App {
                 // đang trình chiếu: nút đóng kết thúc buổi chiếu; còn lại: thoát app
                 WinAct::Close => if self.showing.is_some() { self.end_show() } else { self.update(Msg::CloseRequested(self.main)) },
             },
-            Msg::CloseRequested(id) if id == self.main => { self.forms_flush(); self.save_runs(true); web::drop_all(); iced::exit() }
+            Msg::CloseRequested(id) if id == self.main => {
+                if let Some(c) = self.export_cancel.take() { c.cancel(); }
+                if let Some(c) = self.thumb_cancel.take() { c.cancel(); }
+                self.video.svc.cancel_all();
+                let rep = capture::kill_active_browsers();
+                if rep.killed_pids > 0 || rep.removed_dirs > 0 {
+                    crate::diag::log("CAP", &format!("exit cleanup killed={} dirs={}", rep.killed_pids, rep.removed_dirs));
+                }
+                self.forms_flush(); self.save_runs(true); web::drop_all(); iced::exit()
+            }
             Msg::CloseRequested(id) => if self.showing.as_ref().is_some_and(|s| s.audience == id) { self.end_show() } else { window::close(id) },
             Msg::CloseAudience(id) => window::close(id),
             Msg::Closed(_) | Msg::Ignore => Task::none(),
@@ -1552,6 +1571,31 @@ impl App {
             }
             Msg::OpenLog => {
                 if let Some(p) = crate::diag::log_path() { let _ = open::that(p); }
+                Task::none()
+            }
+            Msg::CleanupProcesses => {
+                if self.cleanup_busy { return Task::none(); }
+                self.cleanup_busy = true;
+                self.cleanup_note = "Đang kiểm tra và dọn tiến trình nền…".into();
+                Task::perform(
+                    async { tokio::task::spawn_blocking(|| capture::cleanup_orphaned_browsers(true)).await.unwrap_or_default() },
+                    |report| Msg::CleanupDone { manual: true, report },
+                )
+            }
+            Msg::CleanupDone { manual, report } => {
+                if manual || report.killed_pids > 0 || report.removed_dirs > 0 {
+                    crate::diag::log("CAP", &format!("cleanup manual={manual} killed={} dirs={}", report.killed_pids, report.removed_dirs));
+                }
+                if manual {
+                    self.cleanup_busy = false;
+                    let note = if report.killed_pids > 0 || report.removed_dirs > 0 {
+                        format!("Đã tắt {} tiến trình nền và xoá {} thư mục tạm.", report.killed_pids, report.removed_dirs)
+                    } else {
+                        "Không có tiến trình lỗi nào đang chạy ngầm.".into()
+                    };
+                    self.cleanup_note = note.clone();
+                    self.toast(note);
+                }
                 Task::none()
             }
             Msg::PickTemplateBrand(id) => { self.selected_brand_kit = id; Task::none() }

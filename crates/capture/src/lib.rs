@@ -39,12 +39,412 @@ use tokio::task::JoinHandle;
 
 static VERIFIED_BROWSERS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 static BROKEN_BROWSERS: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+static ACTIVE_PROFILES: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
 
 fn verified_set() -> &'static Mutex<HashSet<PathBuf>> {
     VERIFIED_BROWSERS.get_or_init(|| Mutex::new(HashSet::new()))
 }
 fn broken_set() -> &'static Mutex<HashSet<PathBuf>> {
     BROKEN_BROWSERS.get_or_init(|| Mutex::new(HashSet::new()))
+}
+fn active_profiles() -> &'static Mutex<HashSet<PathBuf>> {
+    ACTIVE_PROFILES.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+fn register_active_profile(dir: &Path) {
+    active_profiles().lock().unwrap().insert(dir.to_path_buf());
+}
+
+fn unregister_active_profile(dir: &Path) {
+    active_profiles().lock().unwrap().remove(dir);
+}
+
+fn profile_key(name: &str) -> String {
+    if cfg!(windows) { name.to_ascii_lowercase() } else { name.to_string() }
+}
+
+/// Kết quả dọn các tiến trình Chrome/Edge ẩn và thư mục hồ sơ tạm mồ côi do OpenDeck tạo ra.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CleanupReport {
+    pub killed_pids: usize,
+    pub removed_dirs: usize,
+}
+
+pub(crate) fn is_opendeck_profile_name(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    low.starts_with("opendeck-chrome-") || low.starts_with("opendeck-vid-chrome-")
+}
+
+pub(crate) fn extract_owner_pid(name: &str) -> Option<u32> {
+    let low = name.to_ascii_lowercase();
+    let rest = low
+        .strip_prefix("opendeck-vid-chrome-")
+        .or_else(|| low.strip_prefix("opendeck-chrome-"))?;
+    let pid_str = rest.split('-').next()?;
+    let pid: u32 = pid_str.parse().ok()?;
+    if pid > 0 { Some(pid) } else { None }
+}
+
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn extract_opendeck_profile_from_cmdline(cmdline: &str) -> Option<String> {
+    let low = cmdline.to_ascii_lowercase();
+    let mut search_from = 0;
+    while let Some(rel) = low[search_from..].find("--user-data-dir=") {
+        let start = search_from + rel + "--user-data-dir=".len();
+        let rest = &cmdline[start..];
+        let value = if let Some(after_q) = rest.strip_prefix('"') {
+            after_q.split('"').next().unwrap_or("")
+        } else {
+            rest.split_whitespace().next().unwrap_or("")
+        };
+        for seg in value.split(['/', '\\']) {
+            let seg = seg.trim_matches('"');
+            if is_opendeck_profile_name(seg) {
+                return Some(seg.to_string());
+            }
+        }
+        search_from = start;
+    }
+    None
+}
+
+#[cfg_attr(not(unix), allow(dead_code))]
+pub(crate) fn is_chromium_process_name(name: &str) -> bool {
+    let low = name.to_ascii_lowercase();
+    let base = low.rsplit(['/', '\\']).next().unwrap_or(&low);
+    matches!(
+        base,
+        "chrome"
+            | "chrome.exe"
+            | "chromium"
+            | "chromium.exe"
+            | "chromium-browser"
+            | "google-chrome"
+            | "google-chrome-stable"
+            | "msedge"
+            | "msedge.exe"
+            | "microsoft-edge"
+            | "microsoft-edge-stable"
+            | "microsoft edge"
+            | "google chrome"
+    )
+}
+
+#[cfg(windows)]
+fn kill_matching_profiles(
+    target_folder: Option<&str>,
+    active_folders: &HashSet<String>,
+    force_all_inactive: bool,
+) -> (usize, Option<HashSet<u32>>) {
+    use std::os::windows::process::CommandExt;
+    const PS_CLEANUP: &str = r#"$procs = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue
+$live = @{}
+foreach ($p in $procs) { $live[[int]$p.ProcessId] = $true }
+$active = @{}
+if ($env:OD_ACTIVE) {
+    foreach ($a in ($env:OD_ACTIVE -split '\|')) {
+        if ($a) { $active[$a.ToLowerInvariant()] = $true }
+    }
+}
+$target = if ($env:OD_TARGET) { $env:OD_TARGET.ToLowerInvariant() } else { '' }
+$force = ($env:OD_FORCE -eq '1')
+$killed = 0
+foreach ($p in $procs) {
+    $name = if ($p.Name) { $p.Name.ToLowerInvariant() } else { '' }
+    if ($name -notin @('chrome.exe','msedge.exe','chromium.exe')) { continue }
+    $cl = $p.CommandLine
+    if (-not $cl) { continue }
+    if ($cl -notmatch '(?i)--user-data-dir=(?:"[^"]*|[^\s]*?)[\\/](opendeck-(?:vid-)?chrome-[0-9a-zA-Z_-]+)') { continue }
+    $tag = $Matches[1].ToLowerInvariant()
+    if ($target -and $tag -ne $target) { continue }
+    if ($active.ContainsKey($tag)) { continue }
+    if (-not $force -and $tag -match '^opendeck-(?:vid-)?chrome-(\d+)-') {
+        $owner = [int]$Matches[1]
+        if ($live.ContainsKey($owner)) { continue }
+    }
+    Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
+    $killed++
+}
+Write-Output ("KILLED=" + $killed)
+Write-Output ("LIVE=" + (($live.Keys) -join ','))"#;
+
+    let active_joined = active_folders.iter().cloned().collect::<Vec<_>>().join("|");
+    let mut cmd = std::process::Command::new("powershell.exe");
+    cmd.creation_flags(CREATE_NO_WINDOW)
+        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", PS_CLEANUP])
+        .env("OD_TARGET", target_folder.unwrap_or(""))
+        .env("OD_ACTIVE", active_joined)
+        .env("OD_FORCE", if force_all_inactive { "1" } else { "0" })
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let Ok(out) = cmd.output() else {
+        return (0, None);
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut killed = 0usize;
+    let mut live = HashSet::new();
+    let mut got_live = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(v) = line.strip_prefix("KILLED=") {
+            killed = v.parse().unwrap_or(0);
+        } else if let Some(v) = line.strip_prefix("LIVE=") {
+            got_live = true;
+            for part in v.split(',') {
+                if let Ok(pid) = part.trim().parse::<u32>() {
+                    live.insert(pid);
+                }
+            }
+        }
+    }
+    (killed, if got_live { Some(live) } else { None })
+}
+
+#[cfg(unix)]
+fn send_kill_pids(pids: &[u32]) {
+    if pids.is_empty() {
+        return;
+    }
+    for pid in pids {
+        let _ = std::process::Command::new("kill")
+            .args(["-TERM", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    std::thread::sleep(Duration::from_millis(150));
+    for pid in pids {
+        let _ = std::process::Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn kill_matching_profiles(
+    target_folder: Option<&str>,
+    active_folders: &HashSet<String>,
+    force_all_inactive: bool,
+) -> (usize, Option<HashSet<u32>>) {
+    let mut live = HashSet::new();
+    let mut candidates: Vec<(u32, String)> = Vec::new();
+    let Ok(rd) = std::fs::read_dir("/proc") else {
+        return (0, None);
+    };
+    for entry in rd.flatten() {
+        let Ok(pid) = entry.file_name().to_string_lossy().parse::<u32>() else {
+            continue;
+        };
+        live.insert(pid);
+        let Ok(raw) = std::fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
+        if raw.is_empty() {
+            continue;
+        }
+        let parts: Vec<String> = raw
+            .split(|&b| b == 0)
+            .filter(|s| !s.is_empty())
+            .map(|s| String::from_utf8_lossy(s).into_owned())
+            .collect();
+        let Some(arg0) = parts.first() else {
+            continue;
+        };
+        if !is_chromium_process_name(arg0) {
+            continue;
+        }
+        let cmdline = parts.join(" ");
+        if let Some(tag) = extract_opendeck_profile_from_cmdline(&cmdline) {
+            candidates.push((pid, tag));
+        }
+    }
+    let mut to_kill = Vec::new();
+    for (pid, tag) in candidates {
+        let key = profile_key(&tag);
+        if let Some(t) = target_folder {
+            if key != profile_key(t) {
+                continue;
+            }
+        }
+        if active_folders.contains(&key) {
+            continue;
+        }
+        if !force_all_inactive {
+            if let Some(owner) = extract_owner_pid(&tag) {
+                if live.contains(&owner) {
+                    continue;
+                }
+            }
+        }
+        to_kill.push(pid);
+    }
+    send_kill_pids(&to_kill);
+    (to_kill.len(), Some(live))
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn kill_matching_profiles(
+    target_folder: Option<&str>,
+    active_folders: &HashSet<String>,
+    force_all_inactive: bool,
+) -> (usize, Option<HashSet<u32>>) {
+    let Ok(out) = std::process::Command::new("ps")
+        .args(["-axo", "pid=,command="])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+    else {
+        return (0, None);
+    };
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut live = HashSet::new();
+    let mut candidates: Vec<(u32, String)> = Vec::new();
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let Some((pid_s, cmdline)) = trimmed.split_once(char::is_whitespace) else {
+            continue;
+        };
+        let Ok(pid) = pid_s.trim().parse::<u32>() else {
+            continue;
+        };
+        live.insert(pid);
+        let cmdline = cmdline.trim();
+        let low = cmdline.to_ascii_lowercase();
+        let is_browser = low.contains("/contents/macos/google chrome")
+            || low.contains("/contents/macos/microsoft edge")
+            || low.contains("/contents/macos/chromium")
+            || cmdline.split_whitespace().next().is_some_and(is_chromium_process_name);
+        if !is_browser {
+            continue;
+        }
+        if let Some(tag) = extract_opendeck_profile_from_cmdline(cmdline) {
+            candidates.push((pid, tag));
+        }
+    }
+    let mut to_kill = Vec::new();
+    for (pid, tag) in candidates {
+        let key = profile_key(&tag);
+        if let Some(t) = target_folder {
+            if key != profile_key(t) {
+                continue;
+            }
+        }
+        if active_folders.contains(&key) {
+            continue;
+        }
+        if !force_all_inactive {
+            if let Some(owner) = extract_owner_pid(&tag) {
+                if live.contains(&owner) {
+                    continue;
+                }
+            }
+        }
+        to_kill.push(pid);
+    }
+    send_kill_pids(&to_kill);
+    (to_kill.len(), Some(live))
+}
+
+#[cfg(not(any(windows, unix)))]
+fn kill_matching_profiles(
+    _target_folder: Option<&str>,
+    _active_folders: &HashSet<String>,
+    _force_all_inactive: bool,
+) -> (usize, Option<HashSet<u32>>) {
+    (0, None)
+}
+
+fn kill_by_profile_dir(dir: &Path) -> usize {
+    let Some(name) = dir.file_name().and_then(|s| s.to_str()) else {
+        return 0;
+    };
+    if !is_opendeck_profile_name(name) {
+        return 0;
+    }
+    kill_matching_profiles(Some(name), &HashSet::new(), true).0
+}
+
+fn cleanup_stale_temp_dirs_in(
+    root: &Path,
+    active_folders: &HashSet<String>,
+    live_pids: Option<&HashSet<u32>>,
+    force_all_inactive: bool,
+) -> usize {
+    let Ok(rd) = std::fs::read_dir(root) else {
+        return 0;
+    };
+    let mut removed = 0usize;
+    for entry in rd.flatten() {
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if !is_opendeck_profile_name(&name) {
+            continue;
+        }
+        let key = profile_key(&name);
+        if active_folders.contains(&key) {
+            continue;
+        }
+        if !force_all_inactive {
+            if let (Some(live), Some(owner)) = (live_pids, extract_owner_pid(&name)) {
+                if live.contains(&owner) {
+                    continue;
+                }
+            }
+        }
+        if std::fs::remove_dir_all(&path).is_ok() {
+            removed += 1;
+        } else {
+            std::thread::sleep(Duration::from_millis(150));
+            if std::fs::remove_dir_all(&path).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
+fn active_folder_keys() -> HashSet<String> {
+    active_profiles()
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|p| p.file_name().and_then(|s| s.to_str()).map(profile_key))
+        .collect()
+}
+
+/// Dọn an toàn các tiến trình Chrome/Edge ẩn và thư mục tạm mồ côi do OpenDeck tạo ra.
+/// Không bao giờ chạm tới cửa sổ Chrome/Edge thường của người dùng.
+/// Khi `force_all_inactive = false` (tự chạy lúc mở app), giữ lại hồ sơ thuộc phiên OpenDeck khác đang sống.
+pub fn cleanup_orphaned_browsers(force_all_inactive: bool) -> CleanupReport {
+    let active_names = active_folder_keys();
+    let (killed_pids, live_pids) = kill_matching_profiles(None, &active_names, force_all_inactive);
+    if killed_pids > 0 {
+        std::thread::sleep(Duration::from_millis(250));
+    }
+    let removed_dirs = cleanup_stale_temp_dirs_in(&std::env::temp_dir(), &active_names, live_pids.as_ref(), force_all_inactive);
+    CleanupReport { killed_pids, removed_dirs }
+}
+
+/// Tắt toàn bộ tiến trình Chrome/Edge ẩn đang thuộc phiên OpenDeck hiện tại (khi đóng app).
+pub fn kill_active_browsers() -> CleanupReport {
+    let dirs: Vec<PathBuf> = active_profiles().lock().unwrap().drain().collect();
+    let mut killed_pids = 0usize;
+    let mut removed_dirs = 0usize;
+    for d in dirs {
+        killed_pids += kill_by_profile_dir(&d);
+        if std::fs::remove_dir_all(&d).is_ok() {
+            removed_dirs += 1;
+        }
+    }
+    CleanupReport { killed_pids, removed_dirs }
 }
 
 /// Mã chạy trong slide: `hpSettle()` đợi slide yên, `hpText(W,H,giấu)` đọc chữ.
@@ -370,11 +770,15 @@ impl Capturer {
         std::fs::create_dir_all(&dir)?;
         // Xoá file cổng cũ để không kết nối nhầm phiên trước (khi dùng lại user_data_dir)
         let _ = std::fs::remove_file(dir.join("DevToolsActivePort"));
+        if temp_dir.is_some() {
+            register_active_profile(&dir);
+        }
 
         let mut child = match spawn_chromium(&exe, &dir, no_sandbox) {
             Ok(c) => c,
             Err(e) => {
                 if let Some(d) = temp_dir {
+                    unregister_active_profile(&d);
                     let _ = std::fs::remove_dir_all(d);
                 }
                 return Err(e);
@@ -464,6 +868,9 @@ impl Capturer {
                 let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
             }
             if let Some(d) = temp_dir {
+                let d_kill = d.clone();
+                let _ = tokio::task::spawn_blocking(move || kill_by_profile_dir(&d_kill)).await;
+                unregister_active_profile(&d);
                 remove_dir_retry(&d).await;
             }
             let detail = match exit_status {
@@ -500,6 +907,9 @@ impl Capturer {
                 let _ = tokio::time::timeout(Duration::from_secs(2), child.wait()).await;
             }
             if let Some(d) = temp_dir {
+                let d_kill = d.clone();
+                let _ = tokio::task::spawn_blocking(move || kill_by_profile_dir(&d_kill)).await;
+                unregister_active_profile(&d);
                 remove_dir_retry(&d).await;
             }
             return Err(CaptureError::Launch(format!(
@@ -603,7 +1013,7 @@ impl Capturer {
 
     /// Đóng Chrome qua CDP `Browser.close`, đợi/dừng tiến trình con, xoá hồ sơ tạm.
     pub async fn close(mut self) {
-        let _ = tokio::time::timeout(Duration::from_secs(5), self.browser.close()).await;
+        let cdp_ok = tokio::time::timeout(Duration::from_secs(5), self.browser.close()).await.is_ok();
         if let Some(mut c) = self.child.take() {
             if tokio::time::timeout(Duration::from_secs(5), c.wait()).await.is_err() {
                 let _ = c.kill().await;
@@ -613,7 +1023,13 @@ impl Capturer {
         self.handler.abort();
         if let Some(d) = self.temp_dir.take() {
             tokio::time::sleep(Duration::from_millis(120)).await;
-            remove_dir_retry(&d).await;
+            if !cdp_ok || std::fs::remove_dir_all(&d).is_err() {
+                let d_kill = d.clone();
+                let _ = tokio::task::spawn_blocking(move || kill_by_profile_dir(&d_kill)).await;
+                tokio::time::sleep(Duration::from_millis(150)).await;
+                remove_dir_retry(&d).await;
+            }
+            unregister_active_profile(&d);
         }
     }
 
@@ -795,7 +1211,9 @@ impl Drop for Capturer {
         }
         self.handler.abort();
         if let Some(d) = self.temp_dir.take() {
-            let _ = std::fs::remove_dir_all(d);
+            let _ = kill_by_profile_dir(&d);
+            let _ = std::fs::remove_dir_all(&d);
+            unregister_active_profile(&d);
         }
     }
 }
@@ -971,5 +1389,73 @@ mod tests {
             Some("ws://127.0.0.1:9222/devtools/browser/1234")
         );
         assert_eq!(parse_ws_from_stderr_line("unrelated log ws://example.com/foo"), None);
+    }
+
+    #[test]
+    fn owner_pid_and_profile_name_parsing() {
+        assert!(is_opendeck_profile_name("opendeck-chrome-9536-31ba850d"));
+        assert!(is_opendeck_profile_name("opendeck-vid-chrome-42-abcd1234"));
+        assert!(!is_opendeck_profile_name("Default"));
+        assert!(!is_opendeck_profile_name("User Data"));
+        assert_eq!(extract_owner_pid("opendeck-chrome-9536-31ba850d"), Some(9536));
+        assert_eq!(extract_owner_pid("opendeck-vid-chrome-42-abcd1234"), Some(42));
+        assert_eq!(extract_owner_pid("opendeck-chrome-0-abcd"), None);
+        assert_eq!(extract_owner_pid("opendeck-chrome-bad-abcd"), None);
+    }
+
+    #[test]
+    fn cmdline_matcher_isolates_opendeck_profiles_only() {
+        // Hồ sơ thường của người dùng: tuyệt đối không khớp
+        assert_eq!(
+            extract_opendeck_profile_from_cmdline(r#""C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" --user-data-dir="C:\Users\Me\AppData\Local\Microsoft\Edge\User Data""#),
+            None
+        );
+        assert_eq!(
+            extract_opendeck_profile_from_cmdline("/usr/bin/google-chrome --user-data-dir=/home/me/.config/google-chrome"),
+            None
+        );
+        // Hồ sơ OpenDeck (Windows có khoảng trắng + dấu ngoặc kép, Unix, video)
+        assert_eq!(
+            extract_opendeck_profile_from_cmdline(r#"msedge.exe --headless=new --user-data-dir="C:\Users\A B\AppData\Local\Temp\opendeck-chrome-9536-31ba850d" --remote-debugging-port=0"#).as_deref(),
+            Some("opendeck-chrome-9536-31ba850d")
+        );
+        assert_eq!(
+            extract_opendeck_profile_from_cmdline("chrome --user-data-dir=/tmp/opendeck-vid-chrome-123-ff00aa11").as_deref(),
+            Some("opendeck-vid-chrome-123-ff00aa11")
+        );
+        assert!(is_chromium_process_name("/usr/bin/microsoft-edge-stable"));
+        assert!(is_chromium_process_name(r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"));
+        assert!(!is_chromium_process_name("firefox.exe"));
+    }
+
+    #[test]
+    fn cleanup_stale_temp_dirs_preserves_active_and_live_owners() {
+        let root = std::env::temp_dir().join(format!("opendeck-cleanup-test-{:08x}", rand::random::<u32>()));
+        let active_dir = root.join("opendeck-chrome-100-active");
+        let live_other = root.join("opendeck-chrome-200-live");
+        let stale_dead = root.join("opendeck-chrome-300-dead");
+        let unrelated = root.join("keep-me-dir");
+        for d in [&active_dir, &live_other, &stale_dead, &unrelated] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        let mut active = HashSet::new();
+        active.insert(profile_key("opendeck-chrome-100-active"));
+        let mut live = HashSet::new();
+        live.insert(200u32);
+
+        let removed = cleanup_stale_temp_dirs_in(&root, &active, Some(&live), false);
+        assert_eq!(removed, 1);
+        assert!(active_dir.exists());
+        assert!(live_other.exists());
+        assert!(!stale_dead.exists());
+        assert!(unrelated.exists());
+
+        let removed2 = cleanup_stale_temp_dirs_in(&root, &active, Some(&live), true);
+        assert_eq!(removed2, 1);
+        assert!(active_dir.exists());
+        assert!(!live_other.exists());
+        assert!(unrelated.exists());
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

@@ -24,7 +24,7 @@ pub fn find_chromes() -> Vec<PathBuf> {
     let names: &[&str] = if cfg!(windows) {
         &["chrome.exe", "msedge.exe"]
     } else {
-        &["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "microsoft-edge"]
+        &["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "chrome", "microsoft-edge", "microsoft-edge-stable"]
     };
     if let Some(path) = std::env::var_os("PATH") {
         for dir in std::env::split_paths(&path) {
@@ -54,7 +54,16 @@ pub fn find_chromes() -> Vec<PathBuf> {
             }
         }
     } else {
-        for p in ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/snap/bin/chromium", "/opt/google/chrome/chrome"] {
+        for p in [
+            "/usr/bin/google-chrome",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+            "/snap/bin/chromium",
+            "/opt/google/chrome/chrome",
+            "/usr/bin/microsoft-edge",
+            "/usr/bin/microsoft-edge-stable",
+            "/opt/microsoft/msedge/msedge",
+        ] {
             push(PathBuf::from(p));
         }
     }

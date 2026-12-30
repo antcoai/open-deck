@@ -1562,6 +1562,7 @@ fn find_soffice() -> Option<PathBuf> {
         "libreoffice",
         r"C:\Program Files\LibreOffice\program\soffice.exe",
         r"C:\Program Files (x86)\LibreOffice\program\soffice.exe",
+        "/Applications/LibreOffice.app/Contents/MacOS/soffice",
     ];
     for c in candidates {
         let p = PathBuf::from(c);
