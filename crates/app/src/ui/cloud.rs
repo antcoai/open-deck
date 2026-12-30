@@ -7,7 +7,6 @@ use crate::cloudctl::{ago, Cl};
 use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, text, text_input, Column, Space};
 use iced::{Alignment, Color, Element, Length};
 
-const AMBER: Color = rgb(0x92400e);
 const PALETTE: [u32; 8] = [0x4f46e5, 0x0891b2, 0x059669, 0xd97706, 0xdb2777, 0x7c3aed, 0x2563eb, 0xdc2626];
 
 fn hue(s: &str) -> Color { rgb(PALETTE[s.bytes().fold(0u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32)) as usize % PALETTE.len()]) }
@@ -67,10 +66,12 @@ fn field<'a>(ph: &'a str, v: &'a str, f: fn(String) -> Cl, bad: bool) -> iced::w
 
 /// Nút chính rộng hết thẻ.
 fn wide<'a>(t: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
-    let w = button(container(text(t).size(14.5).font(SEMI).color(Color::WHITE)).center_x(Length::Fill)).padding([12, 16]).width(Length::Fill).style(|_, s| {
+    let p = pal();
+    let w = button(container(text(t).size(14.5).font(SEMI).color(p.on_acc)).center_x(Length::Fill)).padding([12, 16]).width(Length::Fill).style(|_, s| {
         let p = pal();
+        let dis = matches!(s, button::Status::Disabled);
         let bg = match s { button::Status::Hovered => p.acc2, button::Status::Disabled => p.line2, _ => p.acc };
-        button::Style { background: Some(bg.into()), text_color: Color::WHITE, border: iced::Border { radius: 11.0.into(), ..Default::default() }, ..Default::default() }
+        button::Style { background: Some(bg.into()), text_color: if dis { p.muted2 } else { p.on_acc }, border: iced::Border { radius: 11.0.into(), ..Default::default() }, ..Default::default() }
     });
     match m { Some(m) => w.on_press(m).into(), None => w.into() }
 }
@@ -109,7 +110,7 @@ pub fn login_layer(a: &App) -> Option<Element<'_, Msg>> {
     let w = (a.size.width * 0.94).min(380.0);
     let card = container(scrollable(container(body).padding([24, 26])).height(Length::Shrink)).width(w).max_height(a.size.height * 0.94).style(pop(p.surface, p.line));
     Some(iced::widget::stack![
-        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(Color::from_rgba8(15, 23, 42, 0.5)))).on_press(Msg::Ignore),
+        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),
     ].into())
 }
@@ -118,7 +119,7 @@ pub fn login_layer(a: &App) -> Option<Element<'_, Msg>> {
 fn hero(_a: &App) -> Element<'_, Msg> {
     let p = pal();
     container(column![
-        container(icon(super::icons::CLOUD, 30.0, Color::WHITE)).center(60).style(panel(p.acc, 16.0, None)),
+        container(icon(super::icons::CLOUD, 30.0, p.on_acc)).center(60).style(panel(p.acc, 16.0, None)),
         text("Đám mây").size(24).font(BOLD).color(p.ink),
         text("Lưu và mở bộ slide của nhóm ở mọi máy.").size(14).color(p.muted),
         b("Đăng nhập", true, Some(Msg::Cloud(Cl::LoginOpen(crate::cloudctl::After::Page)))),
@@ -132,7 +133,7 @@ fn deck_row<'a>(a: &'a App, d: &'a remote::cloud::CloudDeck) -> Element<'a, Msg>
     let mut meta = row![role_badge(&d.role), text(format!("v{}", d.version)).size(12.5).color(pl.muted)].spacing(8).align_y(Alignment::Center);
     if d.slides > 0 { meta = meta.push(text(format!("{} slide", d.slides)).size(12.5).color(pl.muted)) }
     if let Some(f) = d.folder.as_deref().and_then(|f| a.cloud.folder_name(f)) { meta = meta.push(text(format!("📁 {f}")).size(12.5).color(pl.muted)) }
-    if d.open_comments > 0 { meta = meta.push(text(format!("💬 {}", d.open_comments)).size(12.5).color(AMBER)) }
+    if d.open_comments > 0 { meta = meta.push(text(format!("💬 {}", d.open_comments)).size(12.5).color(pl.warn)) }
     let who = d.updated_by.as_ref().map(|p| p.name.clone()).unwrap_or_default();
     let mut people = row![].spacing(-6.0);
     for p in d.presence.iter().take(3) { people = people.push(avatar(&p.name, &p.email, 22.0)) }
@@ -165,7 +166,7 @@ pub fn page(a: &App) -> Element<'_, Msg> {
         let opts = folder_opts(a, true, false);
         let sel = opts.iter().find(|o| o.id == c.filter).cloned();
         let tools = row![
-            pick_list(opts, sel, |o: FolderPick| Msg::Cloud(Cl::Filter(o.id))).text_size(13.5).padding([8, 12]).menu_style(menu_style),
+            pick_list(opts, sel, |o: FolderPick| Msg::Cloud(Cl::Filter(o.id))).text_size(13.5).padding([8, 12]).menu_style(menu_style).style(pick_style),
             text_input("Tìm bộ slide…", &c.search).on_input(|s| Msg::Cloud(Cl::Search(s))).padding([9, 12]).size(13.5).style(input).width(Length::Fill),
         ].spacing(10).align_y(Alignment::Center);
         let mut col = column![head, tools].spacing(16);
@@ -251,7 +252,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             let mut ppl = row![].spacing(-6.0);
             for pl in c.others.iter().take(5) { ppl = ppl.push(avatar(&pl.name, &pl.email, 24.0)) }
             let names = c.others.iter().map(|pl| format!("{} {}", pl.name, if pl.editing { format!("đang sửa (slide {})", pl.slide + 1) } else { "đang xem".into() })).collect::<Vec<_>>().join(", ");
-            body = body.push(container(row![ppl, text(names).size(13).color(rgb(0xd97706))].spacing(10).align_y(Alignment::Center)).padding([9, 12]).width(Length::Fill).style(panel(p.surface2, 9.0, Some(rgb(0xd97706)))));
+            body = body.push(container(row![ppl, text(names).size(13).color(p.warn)].spacing(10).align_y(Alignment::Center)).padding([9, 12]).width(Length::Fill).style(panel(p.warn_bg, 9.0, Some(p.warn_line))));
         }
         if let Some((v, by)) = &c.conflict {
             body = body.push(sbox(column![
@@ -262,7 +263,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 text("“Tải bản mới nhất” cất bản ở máy vào thư mục đệm trước khi thay, không mất dữ liệu.").size(12).color(p.muted2),
             ].spacing(8)));
         } else if c.remote_version > r.version {
-            body = body.push(note(format!("Trên đám mây đã có phiên bản {} (máy này đang ở {}). Mở lại để lấy bản mới.", c.remote_version, r.version), rgb(0xd97706), p.surface2));
+            body = body.push(note(format!("Trên đám mây đã có phiên bản {} (máy này đang ở {}). Mở lại để lấy bản mới.", c.remote_version, r.version), p.warn, p.warn_bg));
         }
         let info = c.info.as_ref().filter(|i| i.id == r.id);
         let can_edit = info.map(|i| i.can_edit()).unwrap_or(true);
@@ -300,7 +301,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         body = body.push(sbox(column![
             text("Đưa bộ slide này lên đám mây").size(15).font(SEMI).color(p.ink),
             text(format!("Lưu {n} slide (kèm ghi chú diễn giả) lên máy chủ của nhóm. Sau đó bạn và người được chia sẻ mở được ở máy khác, xem lịch sử phiên bản và bình luận theo slide.")).size(13).color(p.muted),
-            row![text("Thư mục").size(13.5).color(p.ink).width(80), pick_list(opts, sel, |o: FolderPick| Msg::Cloud(Cl::UploadFolder(o.id.filter(|s| !s.is_empty())))).text_size(13.5).padding([6, 10]).menu_style(menu_style)].spacing(8).align_y(Alignment::Center),
+            row![text("Thư mục").size(13.5).color(p.ink).width(80), pick_list(opts, sel, |o: FolderPick| Msg::Cloud(Cl::UploadFolder(o.id.filter(|s| !s.is_empty())))).text_size(13.5).padding([6, 10]).menu_style(menu_style).style(pick_style)].spacing(8).align_y(Alignment::Center),
             checkbox(true).label("Tạo bản xem trên web (không kèm ghi chú)").size(16).text_size(13.5),
             container(b("Đưa lên đám mây", true, (!busy).then(|| Msg::Cloud(Cl::Upload(c.upload_folder.clone()))))).width(Length::Fill).align_x(Alignment::End),
         ].spacing(10)));
@@ -308,7 +309,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let w = (a.size.width * 0.94).min(680.0);
     let card = container(scrollable(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(p.surface, p.line));
     Some(iced::widget::stack![
-        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(Color::from_rgba8(15, 23, 42, 0.45)))).on_press(Msg::Ignore),
+        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),
     ].into())
 }

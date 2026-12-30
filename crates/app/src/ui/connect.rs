@@ -3,7 +3,7 @@
 use super::style::*;
 use crate::app::{Ac, App, Msg};
 use iced::widget::{button, column, container, mouse_area, pick_list, row, scrollable, text, text_input, Column, Row, Space};
-use iced::{Alignment, Border, Color, Element, Length};
+use iced::{Alignment, Border, Element, Length};
 use serde_json::Value;
 
 fn who(p: &str) -> (&'static str, &'static str) {
@@ -33,7 +33,7 @@ fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
         let p = pal();
         let hov = matches!(s, button::Status::Hovered);
         let dis = matches!(s, button::Status::Disabled);
-        let (bg, fg, line) = if pri { (if hov { p.acc2 } else { p.acc }, Color::WHITE, p.acc) } else { (if hov { p.hov } else { p.surface }, p.ink, p.line2) };
+        let (bg, fg, line) = if pri { (if hov { p.acc2 } else { p.acc }, p.on_acc, p.acc) } else { (if hov { p.hov } else { p.surface }, p.ink, p.line2) };
         button::Style { background: Some(bg.into()), text_color: if dis { p.muted2 } else { fg }, border: Border { color: line, width: 1.0, radius: 10.0.into() }, ..Default::default() }
     });
     match m { Some(m) => w.on_press(m).into(), None => w.into() }
@@ -77,7 +77,7 @@ fn item<'a>(a: &'a App, x: &'a Value) -> Element<'a, Msg> {
         _ if on || pending => detail.to_string(),
         _ => desc.to_string(),
     };
-    let dot = container(Space::new()).width(10).height(10).style(panel(if bad { rgb(0xd97706) } else if on { pl.ok } else { pl.line2 }, 5.0, None));
+    let dot = container(Space::new()).width(10).height(10).style(panel(if bad { pl.warn } else if on { pl.ok } else { pl.line2 }, 5.0, None));
     let mut head = row![dot, column![text(x["label"].as_str().unwrap_or("").to_string()).size(15.5).font(SEMI).color(pl.ink), text(st).size(13.5).color(pl.muted)].width(Length::Fill)].spacing(12).align_y(Alignment::Center);
     if on && !busy && !chk.is_some_and(|k| k.running) { head = head.push(link(if bad { "Thử lại" } else { "Kiểm tra" }, false, Msg::Ac(Ac::Check(id.clone())))) }
     let act: Option<Element<Msg>> = if busy { None }
@@ -148,7 +148,7 @@ fn item<'a>(a: &'a App, x: &'a Value) -> Element<'a, Msg> {
         opts.push(Opt { id: "__custom".into(), label: "Tự nhập tên mô hình…".into() });
         let sel = if c.custom.contains(&id) { opts.last().cloned() } else { opts.iter().find(|o| o.id == model).cloned() };
         let idc = id.clone();
-        let mut r = row![text("Mô hình mặc định").size(13.5).color(pl.muted), pick_list(opts, sel, move |o: Opt| Msg::Ac(Ac::Model(idc.clone(), o.id))).text_size(13.5).padding([6, 10]).menu_style(menu_style).style(|t, st| { let p = pal(); let mut x = pick_list::default(t, st); x.background = p.surface2.into(); x.border = Border { color: p.line2, width: 1.0, radius: 8.0.into() }; x.text_color = p.ink; x })].spacing(8).align_y(Alignment::Center);
+        let mut r = row![text("Mô hình mặc định").size(13.5).color(pl.muted), pick_list(opts, sel, move |o: Opt| Msg::Ac(Ac::Model(idc.clone(), o.id))).text_size(13.5).padding([6, 10]).menu_style(menu_style).style(pick_style)].spacing(8).align_y(Alignment::Center);
         if c.custom.contains(&id) {
             r = r.push(field("vd: claude-opus-5-5", c.model_in.get(&id).map(|s| s.as_str()).unwrap_or(""), false, { let id = id.clone(); move |v| Msg::Ac(Ac::ModelInput(id.clone(), v)) }, Msg::Ac(Ac::ModelSubmit(id.clone()))));
             r = r.push(b("Lưu", false, Some(Msg::Ac(Ac::ModelSubmit(id.clone())))));
@@ -197,7 +197,7 @@ fn gamma_box(a: &App) -> Element<'_, Msg> {
             let s = o.iter().find(|x| x.id == cur).cloned();
             row![text(label).size(13.5).color(pl.muted), pick_list(o, s, move |x: Opt| Msg::Gm(Gm::Pref(k, if k == "numCards" { serde_json::json!(x.id.parse::<u32>().unwrap_or(8)) } else { serde_json::json!(x.id) }))).text_size(13.5).padding([6, 10])
                 .menu_style(menu_style)
-                .style(|t, st| { let p = pal(); let mut x = pick_list::default(t, st); x.background = p.surface2.into(); x.border = Border { color: p.line2, width: 1.0, radius: 8.0.into() }; x.text_color = p.ink; x })].spacing(8).align_y(Alignment::Center).into()
+                .style(pick_style)].spacing(8).align_y(Alignment::Center).into()
         };
         let mut grid = Row::new().spacing(14).align_y(Alignment::Center);
         grid = grid.push(text("Mặc định mỗi lần tạo:").size(13.5).color(pl.muted));
@@ -275,15 +275,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             .text_size(12.5)
             .padding([5, 9])
             .menu_style(menu_style)
-            .style(|t, st| {
-                let p = pal();
-                let mut x = pick_list::default(t, st);
-                x.background = p.surface.into();
-                x.border = Border { color: p.line2, width: 1.0, radius: 8.0.into() };
-                x.text_color = p.ink;
-                x.handle_color = p.muted;
-                x
-            })
+            .style(pick_style)
     };
     let router_box = container(column![
         text("Định tuyến thông minh & Đồng hồ token").size(14.5).font(SEMI).color(pl.ink),
@@ -326,7 +318,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let w = (a.size.width * 0.94).min(600.0);
     let card = container(scrollable(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(pl.surface, pl.line));
     Some(iced::widget::stack![
-        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(Color::from_rgba8(15, 23, 42, 0.45)))).on_press(Msg::Ignore),
+        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(pl.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),
     ].into())
 }

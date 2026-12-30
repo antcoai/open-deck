@@ -47,6 +47,11 @@ jobs:
       - name: Build app
         run: cargo build --release --locked -p opendeck --target ${{ matrix.target }}
       - name: Đóng gói
+        env:
+          APPLE_SIGN_IDENTITY: ${{ secrets.APPLE_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: bash scripts/goi/dong-goi.sh ${{ matrix.name }} ${{ matrix.target }} "${GITHUB_REF_NAME}"
       - name: Chạy thử (mở trang chủ, mở gói mẫu)
         # máy Intel không chạy được trên runner chip M; chỉ thử bản cùng kiến trúc
@@ -85,7 +90,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
-          cat > ghi-chu.md <<N
+          cat > ghi-chu.md <<'N'
           | Máy của bạn | Tải file |
           |---|---|
           | Windows 10/11 | OpenDeck-win-x64.zip (giải nén, mở OpenDeck.exe) |
@@ -94,8 +99,13 @@ jobs:
           | Linux (Ubuntu, Debian) | opendeck_*.deb |
           | Linux khác | OpenDeck-linux-x64.tar.gz |
 
-          App chưa có chữ ký số nên lần đầu mở máy sẽ cảnh báo.
-          - Mac: chuột phải vào OpenDeck → Mở → Mở. Nếu báo "bị hỏng", chạy trong Terminal: \`xattr -cr /Applications/OpenDeck.app\`
-          - Windows: bấm "Thông tin bổ sung" (More info) → "Vẫn chạy" (Run anyway).
+          App chưa có chữ ký số nên lần đầu mở máy có thể cảnh báo.
+          - **Mac (khuyên dùng — 1 lệnh Terminal, không bị chặn Gatekeeper):**
+            ```bash
+            curl -fsSL https://raw.githubusercontent.com/antcoai/open-deck/main/scripts/install-mac.sh | bash
+            ```
+          - **Mac (nếu tải file `.dmg` bằng trình duyệt):**
+            Kéo `OpenDeck.app` vào `Applications`. Nếu báo "bị hỏng" hoặc bị chặn trên macOS Sequoia 15+, chạy trong Terminal: `xattr -cr /Applications/OpenDeck.app` (hoặc vào *System Settings → Privacy & Security → Open Anyway*).
+          - **Windows:** bấm "Thông tin bổ sung" (More info) → "Vẫn chạy" (Run anyway).
           N
           gh release create "$TAG" tai-ve/* -R "$GITHUB_REPOSITORY" --title "OpenDeck ${TAG#v}" --notes-file ghi-chu.md

@@ -1,7 +1,7 @@
 //! Thư viện của người dùng (port `src/lib/library.js` và phần liệt kê video của `video/service.js`).
 
 use crate::prefs::RecentItem;
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -22,6 +22,35 @@ pub struct DeckItem {
     pub format: Option<&'static str>,
 }
 
+impl DeckItem {
+    /// Nhãn định dạng ngắn gọn trên trang chủ/thư viện (`PPTX`, `ZIP`, `HTML`).
+    pub fn badge_label(&self) -> &'static str {
+        let ext = self.path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase();
+        match ext.as_str() {
+            "pptx" | "ppt" | "odp" => "PPTX",
+            "zip" | "hpdeck" => "ZIP",
+            "html" | "htm" => "HTML",
+            _ if self.zip => "ZIP",
+            _ => "HTML",
+        }
+    }
+}
+
+/// Chuẩn hoá khoá đường dẫn để tránh lặp đôi bộ slide trên Windows (`\\?\C:\...` vs `C:\...`).
+fn norm_path_key(p: &Path) -> String {
+    let canon = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let raw = canon.to_string_lossy();
+    let stripped = raw
+        .strip_prefix(r"\\?\UNC\")
+        .map(|s| format!(r"\\{s}"))
+        .or_else(|| raw.strip_prefix(r"\\?\").map(str::to_string))
+        .unwrap_or_else(|| raw.into_owned());
+    #[cfg(windows)]
+    { stripped.replace('/', "\\").to_ascii_lowercase() }
+    #[cfg(not(windows))]
+    { stripped }
+}
+
 pub fn is_deck(d: &Path) -> bool { d.join("deck.json").is_file() || d.join("assets/config.js").is_file() }
 
 fn mtime_ms(p: &Path) -> u64 {
@@ -36,21 +65,25 @@ fn info(p: &Path) -> Option<DeckItem> {
     Some(DeckItem { path: p.to_path_buf(), title: d.title, count: d.slides.len(), at, own: false, missing: false, zip: false, format })
 }
 
-/// Gói trong thư mục riêng + các gói mở gần đây, mới sửa trước.
+/// Gói trong thư mục riêng + các gói mở gần đây, mới sửa trước (chống lặp đôi đường dẫn Windows `\\?\`).
 pub fn library(recent: &[RecentItem], dir: &Path) -> Vec<DeckItem> {
     let mut out: Vec<DeckItem> = Vec::new();
-    let mut seen: HashMap<PathBuf, ()> = HashMap::new();
+    let mut seen: HashSet<String> = HashSet::new();
     if let Ok(rd) = std::fs::read_dir(dir) {
         for e in rd.flatten() {
             let p = e.path();
             let name = e.file_name().to_string_lossy().into_owned();
             if !p.is_dir() || name.starts_with('.') || !is_deck(&p) { continue }
-            if let Some(mut i) = info(&p) { i.own = true; seen.insert(p.clone(), ()); out.push(i) }
+            if let Some(mut i) = info(&p) {
+                i.own = true;
+                seen.insert(norm_path_key(&p));
+                out.push(i);
+            }
         }
     }
     for r in recent {
-        if seen.contains_key(&r.path) { continue }
-        seen.insert(r.path.clone(), ());
+        let key = norm_path_key(&r.path);
+        if !seen.insert(key) { continue }
         let zip = deck::is_package_file(&r.path);
         if !r.path.exists() {
             out.push(DeckItem { path: r.path.clone(), title: r.title.clone(), count: r.count, at: 0, own: false, missing: true, zip, format: None });
@@ -180,6 +213,27 @@ mod tests {
         assert!(trash(&root.join("decks"), &own).unwrap());
         assert!(!own.exists());
         assert_eq!(std::fs::read_dir(root.join("decks").join(TRASH)).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn dedups_windows_extended_prefix_and_badge_labels() {
+        let root = std::env::temp_dir().join(format!("od-lib-dedup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let own = root.join("decks/b");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join("deck.json"), r#"{"title":"Bộ B","slides":["1.html"]}"#).unwrap();
+        std::fs::write(own.join("1.html"), "<h1>1</h1>").unwrap();
+        let canon = std::fs::canonicalize(&own).unwrap();
+        let rec = vec![RecentItem { path: canon, title: "Bộ B".into(), count: 1 }];
+        let l = library(&rec, &root.join("decks"));
+        assert_eq!(l.len(), 1, "không được lặp đôi bản canonical và bản thường");
+        assert!(l[0].own);
+        let mk = |p: &str, zip: bool| DeckItem { path: PathBuf::from(p), title: "x".into(), count: 1, at: 0, own: false, missing: false, zip, format: None };
+        assert_eq!(mk("a.pptx", true).badge_label(), "PPTX");
+        assert_eq!(mk("a.zip", true).badge_label(), "ZIP");
+        assert_eq!(mk("a.html", true).badge_label(), "HTML");
+        assert_eq!(mk("deck-dir", false).badge_label(), "HTML");
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -12,6 +12,7 @@ pub use text::{extract_notes, extract_title, html_to_text};
 pub mod recent;
 pub mod forms;
 pub mod fx;
+pub mod import_html;
 pub mod od;
 pub mod format;
 pub mod templates;
@@ -139,7 +140,7 @@ pub fn read_config(src: &str) -> Result<Config, DeckError> {
 }
 
 /// Thư mục gốc thật của gói (zip thường bọc thêm một thư mục).
-fn find_root(dir: &Path) -> Option<PathBuf> {
+pub(crate) fn find_root(dir: &Path) -> Option<PathBuf> {
     let has = |d: &Path| d.join("deck.json").is_file() || d.join("assets/config.js").is_file();
     if has(dir) {
         return Some(dir.to_path_buf());

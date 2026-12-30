@@ -14,15 +14,6 @@ impl std::fmt::Display for Opt {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result { f.write_str(&self.label) }
 }
 
-fn pick_style(t: &iced::Theme, st: pick_list::Status) -> pick_list::Style {
-    let p = pal();
-    let mut x = pick_list::default(t, st);
-    x.background = p.surface2.into();
-    x.border = Border { color: p.line2, width: 1.0, radius: 8.0.into() };
-    x.text_color = p.ink;
-    x
-}
-
 fn icon_btn<'a>(label: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
     let p = pal();
     let b = button(container(text(label).size(13).color(p.muted)).center(26)).padding(0).width(28).height(28).style(flat_muted);
@@ -65,7 +56,7 @@ pub fn list(a: &App) -> Element<'_, Msg> {
         let meta = format!("{} {} · {}{} · {} câu", f.kind.icon(), f.kind.label(), if f.slide > 0 { format!("Slide {}", f.slide) } else { "Không gắn slide".into() }, if f.auto_open { " · ⚡" } else { "" }, f.questions.len());
         let warn = f.problem().is_some();
         let mut body = column![
-            row![text(f.display_title()).size(13.5).font(SEMI).color(p.ink).width(Length::Fill), if warn { text("●").size(10).color(rgb(0xd97706)) } else { text("") }].align_y(Alignment::Center),
+            row![text(f.display_title()).size(13.5).font(SEMI).color(p.ink).width(Length::Fill), if warn { text("●").size(10).color(p.warn) } else { text("") }].align_y(Alignment::Center),
             text(meta).size(11.5).color(p.muted2),
         ].spacing(3);
         if on {
@@ -114,7 +105,7 @@ fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize, kind: FormKind) -> Ele
     let kinds = type_opts(kind);
     let cur = kinds.iter().find(|o| QType::ALL[o.id] == q.kind).cloned();
     let head = row![
-        container(text(format!("{}", qi + 1)).size(12).font(BOLD).color(Color::WHITE)).center(24).style(panel(p.acc, 12.0, None)),
+        container(text(format!("{}", qi + 1)).size(12).font(BOLD).color(p.on_acc)).center(24).style(panel(p.acc, 12.0, None)),
         pick_list(kinds, cur, move |o: Opt| Msg::Forms(FEd::QKind(qi, QType::ALL[o.id]))).text_size(13).padding([5, 10]).menu_style(menu_style).style(pick_style),
         Space::new().width(Length::Fill),
         icon_btn("↑", (qi > 0).then_some(Msg::Forms(FEd::QMove(qi, -1)))),
@@ -137,8 +128,8 @@ fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize, kind: FormKind) -> Ele
                         .on_press(Msg::Forms(FEd::QCorrect(qi, j)))
                         .style(move |_, _| {
                             let p = pal();
-                            button::Style { background: Some(if ok { rgb(0x16a34a) } else { p.surface2 }.into()),
-                                border: Border { color: if ok { rgb(0x16a34a) } else { p.line2 }, width: 1.5, radius: radius.into() }, ..Default::default() }
+                            button::Style { background: Some(if ok { p.ok } else { p.surface2 }.into()),
+                                border: Border { color: if ok { p.ok } else { p.line2 }, width: 1.5, radius: radius.into() }, ..Default::default() }
                         }).into()
                 } else {
                     container(Space::new()).width(14).height(14).style(panel(p.surface2, radius - 2.0, Some(p.line2))).into()
@@ -200,7 +191,7 @@ fn question<'a>(qi: usize, q: &'a FormQuestion, n: usize, kind: FormKind) -> Ele
         c = c.push(checkbox(q.required).label("Bắt buộc").on_toggle(move |b| Msg::Forms(FEd::QRequired(qi, b))).size(15).text_size(12.5));
     }
     let bad = q.problem_in(kind).is_some() && !q.text.trim().is_empty();
-    container(c).padding([14, 16]).width(Length::Fill).style(panel(p.surface, 12.0, Some(if bad { rgb(0xf3b27a) } else { p.line }))).into()
+    container(c).padding([14, 16]).width(Length::Fill).style(panel(p.surface, 12.0, Some(if bad { p.warn_line } else { p.line }))).into()
 }
 
 fn editor<'a>(a: &'a App, f: &'a Form) -> Element<'a, Msg> {
@@ -219,7 +210,7 @@ fn editor<'a>(a: &'a App, f: &'a Form) -> Element<'a, Msg> {
         ].spacing(10).align_y(Alignment::Center),
     ].spacing(10);
     if let Some(prob) = f.problem() {
-        c = c.push(container(text(format!("Chưa mở được khi chiếu — {prob}")).size(12.5).color(rgb(0xd97706))).padding([7, 11]).width(Length::Fill).style(panel(p.surface2, 8.0, Some(rgb(0xd97706)))));
+        c = c.push(container(text(format!("Chưa mở được khi chiếu — {prob}")).size(12.5).color(p.warn)).padding([7, 11]).width(Length::Fill).style(panel(p.warn_bg, 8.0, Some(p.warn_line))));
     }
     if f.kind == FormKind::Collect {
         c = c.push(column![

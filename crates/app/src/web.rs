@@ -133,8 +133,16 @@ fn serve(current: &Current, path: &str, query: Option<&str>, range: Option<&str>
     match path {
         "/__od/bridge.js" => return respond(200, "text/javascript", Cow::Borrowed(BRIDGE_JS)),
         "/__od/bridge_bg.wasm" => return respond(200, "application/wasm", Cow::Borrowed(BRIDGE_WASM)),
-        "/__od/stage.html" => return respond(200, "text/html; charset=utf-8", Cow::Borrowed(STAGE_HTML.as_bytes())),
-        "/__od/edit.html" => return respond(200, "text/html; charset=utf-8", Cow::Borrowed(EDIT_HTML.as_bytes())),
+        "/__od/stage.html" => {
+            let css = crate::ui::style::webview_theme_css(crate::ui::style::pal());
+            let html = STAGE_HTML.replace("/*__OD_THEME__*/", &css);
+            return respond(200, "text/html; charset=utf-8", Cow::Owned(html.into_bytes()));
+        }
+        "/__od/edit.html" => {
+            let css = crate::ui::style::webview_theme_css(crate::ui::style::pal());
+            let html = EDIT_HTML.replace("/*__OD_THEME__*/", &css);
+            return respond(200, "text/html; charset=utf-8", Cow::Owned(html.into_bytes()));
+        }
         _ => {}
     }
     let deck = current.read().ok().and_then(|d| d.clone());
@@ -161,7 +169,7 @@ fn serve(current: &Current, path: &str, query: Option<&str>, range: Option<&str>
                         if let Ok(html_src) = String::from_utf8(body.clone()) {
                             let (patched, applied, _) = edit::i18n::apply_translation_to_html(&html_src, &rel, None, slide_tr);
                             if applied > 0 {
-                                body = patched.into_bytes();
+                                body = edit::i18n::inject_overflow_guard(&patched, &tr.lang).into_bytes();
                             }
                         }
                     }
@@ -229,7 +237,8 @@ pub fn create<M: Send + 'static>(id: window::Id, slot: Slot, current: Current, t
     );
     crate::diag::log("WEB", &format!("create start slot={slot:?} win={id:?} rect=({:.0},{:.0},{:.0},{:.0}) vis={visible} url={url}", r.x, r.y, r.w, r.h));
     window::run(id, move |w| {
-        let bg = match slot { Slot::Preview => (0xec, 0xee, 0xf1, 255), Slot::Audience => (0, 0, 0, 255), Slot::Edit => (0xec, 0xee, 0xf1, 255), _ => (0x1b, 0x1b, 0x1b, 255) };
+        let stg = crate::ui::style::color_rgba8(crate::ui::style::pal().stage);
+        let bg = match slot { Slot::Preview | Slot::Edit => (stg.0, stg.1, stg.2, 255), Slot::Audience => (0, 0, 0, 255), _ => (0x1b, 0x1b, 0x1b, 255) };
         let build = |b: WebViewBuilder<'_>| {
             b.with_custom_protocol("deck".into(), move |_id, req| {
                 let range = req.headers().get("range").and_then(|v| v.to_str().ok());
@@ -284,6 +293,24 @@ pub fn focus_host<M: Send + 'static>(id: window::Id, done: M) -> Task<M> {
             let map = m.borrow();
             if let Some(v) = [Slot::Edit, Slot::Preview, Slot::Cur, Slot::Next].iter().find_map(|s| map.get(s)) {
                 let _ = v.focus_parent();
+            }
+        });
+        done
+    })
+}
+
+/// Đồng bộ biến màu CSS từ `Palette` (+ bề rộng cột thuộc tính `--right`) sang các WebView2 đang mở (`Preview`, `Edit`).
+pub fn sync_theme<M: Send + 'static>(id: window::Id, p: crate::ui::style::Palette, edit_right_px: Option<f32>, done: M) -> Task<M> {
+    let preview_js = crate::ui::style::webview_theme_script(p, None);
+    let edit_js = crate::ui::style::webview_theme_script(p, edit_right_px);
+    window::run(id, move |_| {
+        VIEWS.with(|m| {
+            let map = m.borrow();
+            if let Some(v) = map.get(&Slot::Preview) {
+                let _ = v.evaluate_script(&preview_js);
+            }
+            if let Some(v) = map.get(&Slot::Edit) {
+                let _ = v.evaluate_script(&edit_js);
             }
         });
         done

@@ -11,7 +11,7 @@ pub(super) fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
         let p = pal();
         let hov = matches!(s, button::Status::Hovered);
         let dis = matches!(s, button::Status::Disabled);
-        let (bg, fg, line) = if pri { (if hov { p.acc2 } else { p.acc }, Color::WHITE, p.acc) } else { (if hov { p.hov } else { p.surface }, p.ink, p.line2) };
+        let (bg, fg, line) = if pri { (if hov { p.acc2 } else { p.acc }, p.on_acc, p.acc) } else { (if hov { p.hov } else { p.surface }, p.ink, p.line2) };
         button::Style { background: Some(bg.into()), text_color: if dis { p.muted2 } else { fg }, border: Border { color: line, width: 1.0, radius: 9.0.into() }, ..Default::default() }
     });
     match m { Some(m) => w.on_press(m).into(), None => w.into() }
@@ -113,7 +113,7 @@ fn linked<'a>(a: &'a App, i: &'a remote::relay::ShareInfo) -> Element<'a, Msg> {
     let perms = column![
         label("QUYỀN XEM"),
         checkbox(i.download).label(if i.kind == "web" { "Cho người xem tải trang web (một file HTML)" } else { "Cho người xem tải bộ slide (file HTML, không kèm ghi chú)" }).on_toggle_maybe((!busy).then_some(|v| Msg::Share(Sh::Download(v)))).size(16).text_size(13.5),
-        row![text("Hạn dùng").size(13.5).color(p.ink).width(90), pick_list(Ttl::ALL, Some(ttl_now), |t| Msg::Share(Sh::Ttl(t))).text_size(13.5).padding([6, 10]).menu_style(menu_style),
+        row![text("Hạn dùng").size(13.5).color(p.ink).width(90), pick_list(Ttl::ALL, Some(ttl_now), |t| Msg::Share(Sh::Ttl(t))).text_size(13.5).padding([6, 10]).menu_style(menu_style).style(pick_style),
             text(i.expires_ms.map(|e| format!("hết hạn {}", fmt_time(e))).unwrap_or_default()).size(12.5).color(p.muted)].spacing(8).align_y(Alignment::Center),
         row![text("Mật khẩu").size(13.5).color(p.ink).width(90),
             text_input(if i.has_password { "Đã đặt — nhập để đổi" } else { "Không có" }, &s.pass).secure(true).on_input(|v| Msg::Share(Sh::Pass(v))).on_submit(Msg::Share(Sh::SetPass)).padding([7, 10]).size(13.5).width(Length::Fill).style(input),
@@ -169,7 +169,7 @@ fn fresh(a: &App) -> Element<'_, Msg> {
         text(head).size(15).font(SEMI).color(p.ink),
         text(desc).size(13).color(p.muted),
         checkbox(s.download).label(dl).on_toggle(|v| Msg::Share(Sh::Download(v))).size(16).text_size(13.5),
-        row![text("Hạn dùng").size(13.5).color(p.ink).width(90), pick_list(Ttl::ALL, Some(s.ttl()), |t| Msg::Share(Sh::Ttl(t))).text_size(13.5).padding([6, 10]).menu_style(menu_style)].spacing(8).align_y(Alignment::Center),
+        row![text("Hạn dùng").size(13.5).color(p.ink).width(90), pick_list(Ttl::ALL, Some(s.ttl()), |t| Msg::Share(Sh::Ttl(t))).text_size(13.5).padding([6, 10]).menu_style(menu_style).style(pick_style)].spacing(8).align_y(Alignment::Center),
         row![text("Mật khẩu").size(13.5).color(p.ink).width(90),
             text_input("Không bắt buộc", &s.pass).secure(true).on_input(|v| Msg::Share(Sh::Pass(v))).padding([7, 10]).size(13.5).width(Length::Fill).style(input)].spacing(8).align_y(Alignment::Center),
         container(b("Tạo link", true, (!busy).then_some(Msg::Share(Sh::Create)))).width(Length::Fill).align_x(Alignment::End),
@@ -214,7 +214,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let w = (a.size.width * 0.94).min(720.0);
     let card = container(scrollable(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(p.surface, p.line));
     Some(iced::widget::stack![
-        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(Color::from_rgba8(15, 23, 42, 0.45)))).on_press(Msg::Ignore),
+        mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),
     ].into())
 }

@@ -34,7 +34,7 @@ fn theme(_: &App, _: iced::window::Id) -> iced::Theme {
         text: p.ink,
         primary: p.acc,
         success: p.ok,
-        warning: ui::style::rgb(0xf5a623),
+        warning: p.warn,
         danger: p.danger,
     })
 }

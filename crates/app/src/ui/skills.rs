@@ -694,7 +694,8 @@ fn sandbox_view(a: &App) -> Element<'_, Msg> {
                     .text_size(12.5)
                     .padding([6, 9])
                     .width(Length::Fill)
-                    .menu_style(menu_style),
+                    .menu_style(menu_style)
+                    .style(pick_style),
             ]
             .spacing(3)
             .width(Length::FillPortion(2)),
@@ -705,7 +706,8 @@ fn sandbox_view(a: &App) -> Element<'_, Msg> {
                     .text_size(12.5)
                     .padding([6, 9])
                     .width(Length::Fill)
-                    .menu_style(menu_style),
+                    .menu_style(menu_style)
+                    .style(pick_style),
             ]
             .spacing(3)
             .width(Length::FillPortion(2)),
@@ -716,7 +718,8 @@ fn sandbox_view(a: &App) -> Element<'_, Msg> {
                     .text_size(12.5)
                     .padding([6, 9])
                     .width(Length::Fill)
-                    .menu_style(menu_style),
+                    .menu_style(menu_style)
+                    .style(pick_style),
             ]
             .spacing(3)
             .width(Length::FillPortion(2)),
@@ -1016,11 +1019,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         container(Space::new())
             .width(Length::Fill)
             .height(Length::Fill)
-            .style(|_| container::Style {
-                background: Some(Color::from_rgba8(0, 0, 0, 0.35).into()),
-                border: Border::default(),
-                ..Default::default()
-            }),
+            .style(fill(p.scrim)),
     )
     .on_press(Msg::Skill(SkillMsg::Close));
 

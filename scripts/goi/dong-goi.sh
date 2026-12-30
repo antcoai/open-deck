@@ -30,10 +30,51 @@ mac-*)
   done
   iconutil -c icns "$ICS" -o "$APP/Contents/Resources/opendeck.icns"
   sed "s/@VER@/$VER/g" scripts/goi/Info.plist > "$APP/Contents/Info.plist"
-  # chữ ký tạm (ad-hoc): máy Mac chip M bắt buộc phải có mới chạy được
-  codesign --force --deep --sign - "$APP"
-  hdiutil create -volname OpenDeck -srcfolder "$APP" -ov -format UDZO "$OUT/OpenDeck-$NAME.dmg"
-  rm -rf "$APP"
+  if [[ -n "${APPLE_SIGN_IDENTITY:-}" ]]; then
+    echo "Ký số bằng Developer ID..."
+    codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$APP/Contents/MacOS/ffmpeg"
+    codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$APP/Contents/MacOS/opendeck"
+    codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$APP"
+  else
+    # chữ ký tạm (ad-hoc): máy Mac chip M bắt buộc phải có mới chạy được
+    codesign --force --deep --sign - "$APP"
+  fi
+  DMG_DIR="$(mktemp -d)"
+  cp -R "$APP" "$DMG_DIR/OpenDeck.app"
+  ln -s /Applications "$DMG_DIR/Applications"
+  cat > "$DMG_DIR/HUONG-DAN-MAC.txt" <<'TXT'
+HUONG DAN CAI DAT OPENDECK TREN MACOS
+=====================================
+
+1. Keo "OpenDeck.app" tha vao thu muc "Applications" ngay ben canh.
+
+2. Neu ban tai file .dmg bang trinh duyet (chua co chu ky Apple Developer ID),
+   macOS se gan co bao ve (quarantine) va co the canh bao khong mo duoc
+   hoac bao nham "OpenDeck bi hong (damaged)".
+
+   Cach xu ly nhanh (mo Terminal va dan 1 lenh sau):
+     xattr -cr /Applications/OpenDeck.app
+
+   Hoac tren macOS Sequoia 15+:
+     Thu mo OpenDeck 1 lan -> vao System Settings (Cai dat he thong)
+     -> Privacy & Security (Quyen rieng tu & Bao mat)
+     -> keo xuong muc Security -> bam "Open Anyway" (Van mo).
+
+3. Hoac cai nhanh 1 lenh (khong bi trinh duyet gan quarantine):
+     curl -fsSL https://raw.githubusercontent.com/antcoai/open-deck/main/scripts/install-mac.sh | bash
+TXT
+  DMG="$OUT/OpenDeck-$NAME.dmg"
+  hdiutil create -volname OpenDeck -srcfolder "$DMG_DIR" -ov -format UDZO "$DMG"
+  rm -rf "$DMG_DIR" "$APP"
+  if [[ -n "${APPLE_SIGN_IDENTITY:-}" && -n "${APPLE_ID:-}" && -n "${APPLE_APP_PASSWORD:-}" && -n "${APPLE_TEAM_ID:-}" ]]; then
+    echo "Gửi $DMG lên Apple notarytool..."
+    xcrun notarytool submit "$DMG" \
+      --apple-id "$APPLE_ID" \
+      --password "$APPLE_APP_PASSWORD" \
+      --team-id "$APPLE_TEAM_ID" \
+      --wait
+    xcrun stapler staple "$DMG"
+  fi
   ;;
 win-*)
   D="$OUT/OpenDeck"; mkdir -p "$D"

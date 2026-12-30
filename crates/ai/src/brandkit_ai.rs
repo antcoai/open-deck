@@ -12,7 +12,7 @@ use crate::brandkit::{export_odkit_bytes, slugify, BrandKitExportInput, BrandKit
 use crate::guard::check_vault_fragment;
 use crate::library::{SkillEntry, SkillInfo, SkillSrc};
 use crate::router::estimate_text_tokens;
-use crate::spell::complete_text;
+use crate::spell::{complete_text_with_timeout, DEEP_REQUEST_TIMEOUT_SECS};
 use deck::vault::{Vault, VaultKind};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -281,7 +281,7 @@ pub async fn run_brandkit_ai(
     }
     let (system, user, est_tokens) = build_brandkit_prompt(brief, hint_name, hint_colors);
     let started = Instant::now();
-    let raw = complete_text(account, bin, env, data_dir, gemini_base, mcp_url, mcp_token, &system, &user, false, cancel).await?;
+    let raw = complete_text_with_timeout(account, bin, env, data_dir, gemini_base, mcp_url, mcp_token, &system, &user, false, DEEP_REQUEST_TIMEOUT_SECS, cancel).await?;
     parse_brandkit_draft(&raw, author, account_label, model_short, est_tokens, started.elapsed().as_millis() as u64)
 }
 

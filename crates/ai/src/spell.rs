@@ -5,7 +5,7 @@ use crate::accounts::Account;
 use crate::deckops::{read_window_vars, DeckOps, DeckSource, DeckView, Touch};
 use crate::run::{run_agent, AgentEvent, AgentRun};
 use crate::util::{hash, mkdir_private, write_private};
-use edit::spell::{apply_text_patches, check_offline, compact_lines, extract_slide_text, SlideText, TextIssue, TextPatch, TextScope};
+use edit::spell::{apply_text_patches_with, check_offline, compact_lines, extract_slide_text_with, ExtractOpts, SlideText, TextIssue, TextPatch, TextScope};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
@@ -14,7 +14,8 @@ use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
 const BATCH_SLIDES: usize = 8;
-pub const REQUEST_TIMEOUT_SECS: u64 = 60;
+pub const REQUEST_TIMEOUT_SECS: u64 = 180;
+pub const DEEP_REQUEST_TIMEOUT_SECS: u64 = 300;
 
 /// Cấp độ rà soát bằng AI:
 /// - `Spell`: nhanh (`thinkingBudget: 0`), tập trung chính tả/dấu câu/tên riêng.
@@ -27,12 +28,12 @@ pub enum ReviewDepth {
     DeepLogic,
 }
 
-const SPELL_SYSTEM: &str = r#"Biên tập viên chính tả tiếng Việt/Anh. Đầu vào dạng dòng `# S<số_slide>` rồi `<blockId>|<nội_dung>` (tiền tố t=tiêu đề, b=nội dung, n=ghi chú).
+const SPELL_SYSTEM: &str = r#"Biên tập viên chính tả tiếng Việt/Anh. Đầu vào dạng dòng `# S<số_slide>` rồi `<blockId>|<nội_dung>` (tiền tố t=tiêu đề, b=nội dung, s=nhãn chữ trong sơ đồ SVG, n=ghi chú).
 CHỈ trả về mảng JSON (không giải thích ngoài JSON):
 [{"slide":1,"blockId":"b1","scope":"body","kind":"spell","find":"đoạn cũ","replace":"đoạn mới","reason":"lý do ngắn"}]
-Quy tắc: `scope` là "title" (t*), "body" (b*), hoặc "notes" (n*). `find` phải xuất hiện đúng 1 lần trong khối (cảnh báo không tự sửa thì `replace: null`). KHÔNG coi từ láy/từ ghép lặp âm tiếng Việt ("song song", "từ từ", "đều đều", "luôn luôn"…) là lỗi. KHÔNG bịa lỗi hay đổi số liệu. Không có lỗi trả `[]`."#;
+Quy tắc: `scope` là "title" (t*), "body" (b* hoặc s*), hoặc "notes" (n*). `find` phải xuất hiện đúng 1 lần trong khối (cảnh báo không tự sửa thì `replace: null`). KHÔNG coi từ láy/từ ghép lặp âm tiếng Việt ("song song", "từ từ", "đều đều", "luôn luôn"…) là lỗi. Ký hiệu `\n` hoặc hai khối `b*` kế tiếp (do `<br>`/xuống hàng) là XUỐNG DÒNG hợp lệ của slide — TUYỆT ĐỐI KHÔNG báo lỗi "2 từ sát nhau / thiếu dấu cách" qua ranh giới xuống dòng, và KHÔNG báo lỗi khoảng trắng thụt lề sau `\n`. KHÔNG bịa lỗi hay đổi số liệu. Không có lỗi trả `[]`."#;
 
-const DEEP_LOGIC_SYSTEM: &str = r#"Cố vấn biên tập & logic trình bày tiếng Việt/Anh. Đầu vào dạng `# S<số_slide>` rồi `<blockId>|<nội_dung>` (t=tiêu đề, b=nội dung, n=ghi chú).
+const DEEP_LOGIC_SYSTEM: &str = r#"Cố vấn biên tập & logic trình bày tiếng Việt/Anh. Đầu vào dạng `# S<số_slide>` rồi `<blockId>|<nội_dung>` (t=tiêu đề, b=nội dung, s=sơ đồ SVG, n=ghi chú).
 Kiểm tra TOÀN DIỆN cả 2 nhóm:
 1. Chính tả, dấu câu, tên riêng/thuật ngữ không thống nhất (`kind: "spell"` hoặc `"consistency"`).
 2. Logic trình bày (`kind: "logic"`): mạch câu chuyện giữa các tiêu đề, slide trùng ý, ghi chú lệch thông điệp slide, thiếu số liệu/nguồn dẫn chứng, câu tiêu đề mơ hồ chưa nêu kết luận, mâu thuẫn số liệu/thứ tự bước.
@@ -42,7 +43,7 @@ CHỈ trả về mảng JSON (không giải thích ngoài JSON):
 Quy tắc:
 - Với `kind: "logic"` hoặc thay đổi quan điểm/số liệu: LUÔN đặt `"replace": null` (chỉ đề xuất để người dùng tự quyết).
 - Chỉ dùng `"replace": "..."` cho lỗi chính tả/dấu câu/tên gọi sai rõ ràng.
-- `find` phải xuất hiện đúng 1 lần trong `blockId` tương ứng. Không coi từ láy tiếng Việt (`song song`, `từ từ`, `đều đều`…) là lỗi. Không có phát hiện trả `[]`."#;
+- `find` phải xuất hiện đúng 1 lần trong `blockId` tương ứng. Không coi từ láy tiếng Việt (`song song`, `từ từ`, `đều đều`…) là lỗi. Ký hiệu `\n` hoặc hai khối `b*` kế tiếp (do `<br>`/xuống hàng) là XUỐNG DÒNG hợp lệ — TUYỆT ĐỐI KHÔNG báo lỗi "2 từ sát nhau / thiếu dấu cách" qua ranh giới xuống dòng hay khoảng trắng thụt lề sau `\n`. Không có phát hiện trả `[]`."#;
 
 /// Đọc dải slide kiểu `"1-5, 8, 12-14"` → tập số slide hợp lệ trong `1..=total`.
 pub fn parse_slide_selection(input: &str, total: usize) -> Vec<usize> {
@@ -143,8 +144,8 @@ pub fn raw_slide_meta(d: &DeckView) -> Vec<(Option<String>, Option<String>)> {
         .collect()
 }
 
-/// Trích xuất `Vec<SlideText>` cho toàn bộ bộ slide (hoặc tập slide 1-indexed được lọc).
-pub fn extract_deck_texts(ops: &dyn DeckOps, filter: Option<&[usize]>) -> Result<Vec<SlideText>, String> {
+/// Trích xuất `Vec<SlideText>` cho toàn bộ bộ slide (hoặc tập slide 1-indexed được lọc) với `ExtractOpts`.
+pub fn extract_deck_texts_with(ops: &dyn DeckOps, filter: Option<&[usize]>, opts: ExtractOpts) -> Result<Vec<SlideText>, String> {
     let d = ops.deck().ok_or("Chưa mở bộ slide nào.")?;
     let meta = raw_slide_meta(&d);
     let mut out = Vec::new();
@@ -158,16 +159,26 @@ pub fn extract_deck_texts(ops: &dyn DeckOps, filter: Option<&[usize]>) -> Result
         let abs = ops.abs(&s.file)?;
         let html = std::fs::read_to_string(&abs).map_err(|e| format!("Slide {num}: {e}"))?;
         let (mt, mn) = meta.get(i).cloned().unwrap_or((None, None));
-        out.push(extract_slide_text(num, &s.file, &html, mt.as_deref(), mn.as_deref()));
+        out.push(extract_slide_text_with(num, &s.file, &html, mt.as_deref(), mn.as_deref(), opts));
     }
     Ok(out)
 }
 
-/// Chạy kiểm tra Tầng 0 offline (0 token, tức thì trên mọi cấu hình máy).
-pub fn review_offline(ops: &dyn DeckOps) -> Result<(Vec<SlideText>, Vec<TextIssue>), String> {
-    let slides = extract_deck_texts(ops, None)?;
+/// Trích xuất `Vec<SlideText>` cho toàn bộ bộ slide với cấu hình mặc định (bật quét `<svg><text>`).
+pub fn extract_deck_texts(ops: &dyn DeckOps, filter: Option<&[usize]>) -> Result<Vec<SlideText>, String> {
+    extract_deck_texts_with(ops, filter, ExtractOpts::default())
+}
+
+/// Chạy kiểm tra Tầng 0 offline (0 token) với `ExtractOpts`.
+pub fn review_offline_with(ops: &dyn DeckOps, opts: ExtractOpts) -> Result<(Vec<SlideText>, Vec<TextIssue>), String> {
+    let slides = extract_deck_texts_with(ops, None, opts)?;
     let issues = check_offline(&slides);
     Ok((slides, issues))
+}
+
+/// Chạy kiểm tra Tầng 0 offline (0 token, tức thì trên mọi cấu hình máy).
+pub fn review_offline(ops: &dyn DeckOps) -> Result<(Vec<SlideText>, Vec<TextIssue>), String> {
+    review_offline_with(ops, ExtractOpts::default())
 }
 
 /// Ước tính token nhanh offline (tiếng Việt ≈ 3 ký tự/token, JSON ≈ 3.6 ký tự/token).
@@ -202,11 +213,22 @@ pub fn saved_percent(slides: &[SlideText]) -> usize {
 }
 
 /// Áp dụng danh sách patch `(slide, block_id, find, replace)` có kiểm tra hash chống ghi đè mù.
-/// Hỗ trợ cả `t1`/`n0` (cập nhật `deck.json`/`config.js` qua `slide_meta`) và `t2`/`b*`/`n*` (vá byte-exact HTML).
 pub fn apply_deck_patches(
     ops: &dyn DeckOps,
     patches: &[(usize, TextPatch)],
     expected_hashes: Option<&HashMap<usize, String>>,
+    touch: Touch,
+) -> Result<ApplyReport, String> {
+    apply_deck_patches_with(ops, patches, expected_hashes, ExtractOpts::default(), touch)
+}
+
+/// Áp dụng danh sách patch với tuỳ chọn `ExtractOpts`.
+/// Hỗ trợ cả `t1`/`n0` (cập nhật `deck.json`/`config.js` qua `slide_meta`) và `t2`/`b*`/`s*`/`n*` (vá byte-exact HTML).
+pub fn apply_deck_patches_with(
+    ops: &dyn DeckOps,
+    patches: &[(usize, TextPatch)],
+    expected_hashes: Option<&HashMap<usize, String>>,
+    opts: ExtractOpts,
     touch: Touch,
 ) -> Result<ApplyReport, String> {
     let d = ops.deck().ok_or("Chưa mở bộ slide nào.")?;
@@ -277,7 +299,7 @@ pub fn apply_deck_patches(
         }
 
         if !html_patches.is_empty() {
-            let (new_html, n_ok, skip) = apply_text_patches(&html, meta.get(idx).and_then(|x| x.0.as_deref()), &html_patches);
+            let (new_html, n_ok, skip) = apply_text_patches_with(&html, meta.get(idx).and_then(|x| x.0.as_deref()), &html_patches, opts);
             report.skipped.extend(skip.into_iter().map(|e| format!("Slide {slide_num}: {e}")));
             if n_ok > 0 && new_html != html {
                 ops.write_source(&s.file, &new_html, &cur_hash, touch)?;
@@ -338,9 +360,9 @@ pub fn parse_ai_issues(raw: &str, source_label: &str) -> Result<Vec<TextIssue>, 
     Ok(out)
 }
 
-/// Gọi AI hoàn tất 1 lượt không tool loop (dùng chung cho rà soát chính tả, Co-pilot, tóm tắt...).
+/// Gọi AI hoàn tất 1 lượt không tool loop với timeout tuỳ chỉnh (dùng chung cho rà soát, i18n, sandbox, Co-pilot…).
 #[allow(clippy::too_many_arguments)]
-pub async fn complete_text(
+pub async fn complete_text_with_timeout(
     account: &Account,
     bin: Option<std::path::PathBuf>,
     env: crate::accounts::Env,
@@ -351,10 +373,11 @@ pub async fn complete_text(
     system: &str,
     user: &str,
     disable_thinking: bool,
+    timeout_secs: u64,
     cancel: CancellationToken,
 ) -> Result<String, String> {
     if account.provider == "gemini" {
-        return crate::gemini::complete_gemini_json(account, system, user, gemini_base, REQUEST_TIMEOUT_SECS, disable_thinking, &cancel).await;
+        return crate::gemini::complete_gemini_json(account, system, user, gemini_base, timeout_secs, disable_thinking, &cancel).await;
     }
     let cwd = data_dir.join("sandbox");
     let _ = mkdir_private(&cwd);
@@ -362,7 +385,7 @@ pub async fn complete_text(
     let to_flag = timed_out.clone();
     let c2 = cancel.clone();
     let timer = tokio::spawn(async move {
-        tokio::time::sleep(Duration::from_secs(REQUEST_TIMEOUT_SECS)).await;
+        tokio::time::sleep(Duration::from_secs(timeout_secs)).await;
         to_flag.store(true, std::sync::atomic::Ordering::Relaxed);
         c2.cancel();
     });
@@ -392,7 +415,7 @@ pub async fn complete_text(
     timer.abort();
     if timed_out.load(std::sync::atomic::Ordering::Relaxed) {
         let model = account.model.as_deref().filter(|m| !m.is_empty()).unwrap_or(account.provider().label);
-        return Err(format!("AI ({model}) quá thời gian chờ {REQUEST_TIMEOUT_SECS}s. Hãy thử đổi sang model nhanh hơn."));
+        return Err(format!("AI ({model}) quá thời gian chờ {timeout_secs}s. Bạn có thể bấm thử lại, giảm số slide mỗi lượt hoặc đổi sang model nhanh hơn trong Tài khoản AI."));
     }
     if let Some(e) = err {
         return Err(e);
@@ -401,6 +424,75 @@ pub async fn complete_text(
         return Err("AI không trả về nội dung.".into());
     }
     Ok(out)
+}
+
+/// Gọi AI hoàn tất 1 lượt không tool loop (tự chọn timeout 180s cho tác vụ nhanh, 300s cho suy luận sâu).
+#[allow(clippy::too_many_arguments)]
+pub async fn complete_text(
+    account: &Account,
+    bin: Option<std::path::PathBuf>,
+    env: crate::accounts::Env,
+    data_dir: &Path,
+    gemini_base: Option<&str>,
+    mcp_url: &str,
+    mcp_token: &str,
+    system: &str,
+    user: &str,
+    disable_thinking: bool,
+    cancel: CancellationToken,
+) -> Result<String, String> {
+    let timeout_secs = if disable_thinking { REQUEST_TIMEOUT_SECS } else { DEEP_REQUEST_TIMEOUT_SECS };
+    complete_text_with_timeout(
+        account,
+        bin,
+        env,
+        data_dir,
+        gemini_base,
+        mcp_url,
+        mcp_token,
+        system,
+        user,
+        disable_thinking,
+        timeout_secs,
+        cancel,
+    )
+    .await
+}
+
+/// Bộ lọc hậu kiểm loại bỏ cảnh báo giả do AI nhầm lẫn ranh giới xuống dòng (`\n` hoặc hai khối `<br>` kế tiếp)
+/// thành "2 từ dính sát nhau / thiếu dấu cách" hoặc khoảng trắng thụt lề đầu dòng.
+pub fn filter_linebreak_false_positives(issues: Vec<TextIssue>, slides: &[SlideText]) -> Vec<TextIssue> {
+    let by_slide: HashMap<usize, &SlideText> = slides.iter().map(|s| (s.slide, s)).collect();
+    issues
+        .into_iter()
+        .filter(|it| {
+            // 1. Nếu find chứa \n và replace chỉ đổi \n (+ space/tab) thành space hoặc xoá -> cảnh báo giả xuống dòng
+            if it.find.contains('\n') {
+                if let Some(rep) = &it.replace {
+                    let norm = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+                    if norm(&it.find) == norm(rep) {
+                        return false;
+                    }
+                }
+            }
+            // 2. Nếu find không tồn tại trong block gốc nhưng lại khớp khi ghép 2 block kế tiếp (do <br>) -> cảnh báo giả
+            if let Some(sl) = by_slide.get(&it.slide) {
+                if let Some(pos) = sl.blocks.iter().position(|b| b.id == it.block_id) {
+                    let cur = &sl.blocks[pos].text;
+                    if !cur.contains(&it.find) {
+                        if let Some(next) = sl.blocks.get(pos + 1) {
+                            let joined_tight = format!("{cur}{}", next.text);
+                            let joined_sp = format!("{cur} {}", next.text);
+                            if joined_tight.contains(&it.find) || joined_sp.contains(&it.find) {
+                                return false;
+                            }
+                        }
+                    }
+                }
+            }
+            true
+        })
+        .collect()
 }
 
 /// Rà soát Tầng 1 bằng AI: tách lô `BATCH_SLIDES` slide/lượt để tránh tràn output limit.
@@ -424,9 +516,9 @@ pub async fn review_slides_ai(
         let l = account.label.trim();
         if l.is_empty() { account.provider().label.to_string() } else { l.to_string() }
     };
-    let (sys, batch_sz, disable_thinking) = match depth {
-        ReviewDepth::Spell => (SPELL_SYSTEM, BATCH_SLIDES, true),
-        ReviewDepth::DeepLogic => (DEEP_LOGIC_SYSTEM, 12, false),
+    let (sys, batch_sz, disable_thinking, timeout_secs) = match depth {
+        ReviewDepth::Spell => (SPELL_SYSTEM, BATCH_SLIDES, true, REQUEST_TIMEOUT_SECS),
+        ReviewDepth::DeepLogic => (DEEP_LOGIC_SYSTEM, 12, false, DEEP_REQUEST_TIMEOUT_SECS),
     };
     let mut all = Vec::new();
     for chunk in slides.chunks(batch_sz) {
@@ -434,10 +526,10 @@ pub async fn review_slides_ai(
             return Err("Đã dừng rà soát.".into());
         }
         let user = format!("Rà soát các dòng sau (chỉ trả mảng JSON):\n{}", compact_lines(chunk));
-        let raw = complete_text(account, bin.clone(), env.clone(), data_dir, gemini_base, mcp_url, mcp_token, sys, &user, disable_thinking, cancel.clone()).await?;
+        let raw = complete_text_with_timeout(account, bin.clone(), env.clone(), data_dir, gemini_base, mcp_url, mcp_token, sys, &user, disable_thinking, timeout_secs, cancel.clone()).await?;
         all.extend(parse_ai_issues(&raw, &source_label)?);
     }
-    Ok(all)
+    Ok(filter_linebreak_false_positives(all, slides))
 }
 
 #[cfg(test)]
@@ -492,6 +584,28 @@ mod tests {
         assert_eq!(parse_slide_selection("1-3, 8, 12-10, 99, 0", 15), vec![1, 2, 3, 8, 10, 11, 12]);
         assert_eq!(parse_slide_selection("5", 10), vec![5]);
         assert!(parse_slide_selection("abc", 10).is_empty());
+    }
+
+    #[test]
+    fn loai_bo_canh_bao_gia_do_xuong_dong_br() {
+        let slides = vec![SlideText {
+            slide: 1,
+            file: "slides/01.html".into(),
+            raw_bytes: 120,
+            hash: "h".into(),
+            blocks: vec![
+                edit::spell::TextBlock { id: "b1".into(), scope: TextScope::Body, text: "Hệ thống\n    điều hành".into() },
+                edit::spell::TextBlock { id: "b2".into(), scope: TextScope::Body, text: "160 điểm cầu".into() },
+            ],
+        }];
+        let raw_issues = vec![
+            TextIssue { slide: 1, block_id: "b1".into(), scope: TextScope::Body, kind: "spacing".into(), find: "thống\n    điều".into(), replace: Some("thống điều".into()), reason: "thừa cách".into(), source: "AI".into() },
+            TextIssue { slide: 1, block_id: "b1".into(), scope: TextScope::Body, kind: "spell".into(), find: "hành160".into(), replace: Some("hành 160".into()), reason: "thiếu cách".into(), source: "AI".into() },
+            TextIssue { slide: 1, block_id: "b2".into(), scope: TextScope::Body, kind: "spell".into(), find: "điểm cầu".into(), replace: Some("điểm cầu,".into()), reason: "hợp lệ".into(), source: "AI".into() },
+        ];
+        let kept = filter_linebreak_false_positives(raw_issues, &slides);
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].find, "điểm cầu");
     }
 }
 

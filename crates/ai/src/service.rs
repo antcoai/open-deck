@@ -955,15 +955,24 @@ impl AiService {
         self.inner.create_deck(title, format).await
     }
 
+    /// Rà soát chính tả Tầng 0 offline (0 token) với tuỳ chọn quét chữ SVG.
+    pub fn review_offline_opts(&self, include_svg_text: bool) -> R<(Vec<edit::spell::SlideText>, Vec<edit::spell::TextIssue>)> {
+        crate::spell::review_offline_with(self.inner.ops.as_ref(), edit::spell::ExtractOpts { include_svg_text })
+    }
+
     /// Rà soát chính tả Tầng 0 offline (0 token).
     pub fn review_offline(&self) -> R<(Vec<edit::spell::SlideText>, Vec<edit::spell::TextIssue>)> {
-        crate::spell::review_offline(self.inner.ops.as_ref())
+        self.review_offline_opts(true)
+    }
+
+    pub fn current_deck_slides_opts(&self, include_svg_text: bool) -> R<(String, Vec<edit::spell::SlideText>)> {
+        let d = self.inner.ops.deck().ok_or("Chưa mở bộ slide nào.")?;
+        let slides = crate::spell::extract_deck_texts_with(self.inner.ops.as_ref(), None, edit::spell::ExtractOpts { include_svg_text })?;
+        Ok((d.key(), slides))
     }
 
     pub fn current_deck_slides(&self) -> R<(String, Vec<edit::spell::SlideText>)> {
-        let d = self.inner.ops.deck().ok_or("Chưa mở bộ slide nào.")?;
-        let slides = crate::spell::extract_deck_texts(self.inner.ops.as_ref(), None)?;
-        Ok((d.key(), slides))
+        self.current_deck_slides_opts(true)
     }
 
     pub fn load_spell_cache(&self) -> Option<crate::spell::SpellCache> {
@@ -1190,6 +1199,10 @@ impl AiService {
     }
 
     pub fn apply_review_patches(&self, patches: &[(usize, edit::spell::TextPatch)], expected_hashes: &HashMap<usize, String>) -> R<(crate::spell::ApplyReport, String)> {
+        self.apply_review_patches_opts(patches, expected_hashes, true)
+    }
+
+    pub fn apply_review_patches_opts(&self, patches: &[(usize, edit::spell::TextPatch)], expected_hashes: &HashMap<usize, String>, include_svg_text: bool) -> R<(crate::spell::ApplyReport, String)> {
         let i = &self.inner;
         let deck = i.ops.deck().ok_or("Chưa mở bộ slide nào.")?;
         let turn_id = format!("spell-{}", rid());
@@ -1197,7 +1210,13 @@ impl AiService {
         let mut touched_files = Vec::new();
         let rep = {
             let mut touch = |p: &Path| { turn.lock().unwrap().touch(p); };
-            let r = crate::spell::apply_deck_patches(i.ops.as_ref(), patches, Some(expected_hashes), &mut touch);
+            let r = crate::spell::apply_deck_patches_with(
+                i.ops.as_ref(),
+                patches,
+                Some(expected_hashes),
+                edit::spell::ExtractOpts { include_svg_text },
+                &mut touch,
+            );
             touched_files.extend(turn.lock().unwrap().seal());
             r?
         };
