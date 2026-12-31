@@ -167,7 +167,7 @@ const HOME_STEPS: &[GuideStep] = &[
         at: Some("home_ai"),
         visual: None,
         title: "Tạo bài bằng AI hoặc Clone phong cách",
-        summary: "Mô tả chủ đề, số slide và tông màu ngay ở ô trung tâm. Bạn có thể **Đính kèm** PDF/Word/PPTX/Excel/Ảnh, chọn **Kỹ năng**, chọn **16 khổ thiết kế**. Muốn clone ảnh hay trang web thì bấm **Tạo mới**.",
+        summary: "Mô tả chủ đề, số slide và tông màu ngay ở ô trung tâm. Bạn có thể **Đính kèm** PDF/Word/PPTX/Excel/Ảnh, gõ **/** để chọn kỹ năng, chọn **16 khổ thiết kế**. Muốn clone ảnh hay trang web thì bấm **Tạo mới**.",
         shortcuts: &[("/", "Gọi kỹ năng"), ("Ctrl O", "Mở thư mục")],
         deep_tips: &[
             "Gợi ý prompt rõ ràng: “10 slide giới thiệu sản phẩm cho ban giám đốc, tông xanh đậm, giọng trang trọng, có bảng KPI”.",

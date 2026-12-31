@@ -522,9 +522,9 @@ fn input_box(a: &App) -> Element<'_, Msg> {
     if let Some(q) = slash_query(&cur_txt) {
         c = c.push(slash_popup(a, q, true));
     }
-    let ph = if ai.running { "Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…" } else { "Nhờ AI sửa trang này… (gõ / chọn kỹ năng, /chinh-ta)" };
+    let ph = if ai.running { "Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…" } else { "Nhờ AI sửa, gõ / chọn kỹ năng…" };
     c = c.push(text_editor(&ai.input).placeholder(ph).on_action(Msg::AiInput).size(14).height(Length::Shrink).min_height(26).max_height(180).padding([2, 4]).style(editor_plain));
-    // thanh dưới: đính kèm · kỹ năng · tài khoản · cài đặt · cuộc mới · gửi/dừng
+    // thanh dưới (kỹ năng chỉ hiện khi gõ `/`): đính kèm · kho · tài khoản · cài đặt · cuộc mới · gửi/dừng
     let opts: Vec<Opt> = ai.accounts.iter().map(|x| {
         let ok = x["status"]["loggedIn"].as_bool().unwrap_or(false) || x["status"]["pending"].as_bool().unwrap_or(false);
         Opt { id: x["id"].as_str().unwrap_or("").into(), label: format!("{}{}", x["label"].as_str().unwrap_or(""), if ok { "" } else { " · chưa kết nối" }) }
@@ -539,24 +539,8 @@ fn input_box(a: &App) -> Element<'_, Msg> {
             button::Style { background: Some(if matches!(s, button::Status::Hovered) { p.acc2 } else { p.acc }.into()), border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }
         })
         .on_press(Msg::AiSend);
-    let skill_lbl = if ai.picked_skills.is_empty() { "Kỹ năng".into() } else { format!("Kỹ năng ({})", ai.picked_skills.len()) };
-    let has_skills = !ai.picked_skills.is_empty();
-    let skill_btn = button(text(skill_lbl).size(11.5).font(SEMI).color(if has_skills { p.acc } else { p.muted }))
-        .padding([3, 8])
-        .style(move |_, s| {
-            let pp = pal();
-            let hov = matches!(s, button::Status::Hovered);
-            button::Style {
-                background: Some(if has_skills { pp.acc_soft } else { tint(0.055) }.into()),
-                text_color: if has_skills { pp.acc } else if hov { pp.ink } else { pp.muted },
-                border: Border { color: if has_skills || hov { pp.acc } else { tint(0.0) }, width: 1.0, radius: 12.0.into() },
-                ..Default::default()
-            }
-        })
-        .on_press(Msg::Skill(crate::ui::skills::SkillMsg::Open));
     let bar = row![
         ib(ic::AICLIP, "Đính kèm ảnh, PDF, Word, PowerPoint, Excel", Some(Msg::AiFiles)),
-        skill_btn,
         button(text("Kho").size(11.5).font(SEMI).color(p.muted).wrapping(iced::widget::text::Wrapping::None))
             .padding([3, 8])
             .style(chip_style)

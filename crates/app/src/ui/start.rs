@@ -217,14 +217,14 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
     let ph = match (a.gm.selected, a.clone_mode) {
         (false, Some(m)) => m.placeholder(),
         (false, None) => match a.format.group {
-            Group::Present => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng…",
+            Group::Present => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng… (gõ / để chọn kỹ năng)",
             Group::Print => "Vd: Poster ngày hội đọc sách 21/4 ở thư viện trường, tông cam ấm, có lịch hoạt động và mã QR đăng ký…",
             Group::Social => "Vd: Bài đăng giới thiệu món trà sữa mới của quán, giảm 20% tuần này, phong cách trẻ trung…",
             Group::Banner => "Vd: Ảnh bìa fanpage cho tiệm hoa, tông hồng pastel, khẩu hiệu “Gửi yêu thương mỗi ngày”…",
             Group::Outdoor => "Vd: Băng rôn chào mừng Đại hội Đoàn xã nhiệm kỳ 2027–2032, nền đỏ chữ vàng, treo ở cổng UBND…",
             Group::Web => "Vd: Trang giới thiệu quán cà phê sân vườn ở Đà Lạt: menu nổi bật, giờ mở cửa, bản đồ, nút gọi đặt bàn…",
         },
-        _ => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng…",
+        _ => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng… (gõ / để chọn kỹ năng)",
     };
     let ed_h = if compact_v { 56.0 } else { 68.0 };
     let editor = text_editor(&a.ai_text)
@@ -286,12 +286,6 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
         left_tools = left_tools.push(
             button(row![icon(ic::AICLIP, 15.0, p.ico), text("Đính kèm").size(13).color(p.ico).wrapping(Wrapping::None)].spacing(5).align_y(Alignment::Center))
                 .padding([5, 8]).style(flat_muted).on_press(Msg::AiAttach),
-        );
-        let skill_lbl = if a.ai.picked_skills.is_empty() { "Kỹ năng".into() } else { format!("Kỹ năng ({})", a.ai.picked_skills.len()) };
-        let has_skills = !a.ai.picked_skills.is_empty();
-        left_tools = left_tools.push(
-            button(text(skill_lbl).size(13).font(if has_skills { SEMI } else { MEDIUM }).color(if has_skills { p.acc } else { p.ico }).wrapping(Wrapping::None))
-                .padding([5, 8]).style(flat_muted).on_press(Msg::Skill(crate::ui::skills::SkillMsg::Open)),
         );
     }
     left_tools = left_tools.push(picker);
