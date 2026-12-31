@@ -57,6 +57,7 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     };
     let mut st = stack![container(base).width(Length::Fill).height(Length::Fill).style(style::fill(p.bg))];
     if let Some(m) = shell::menu_layer(a) { st = st.push(m); }
+    if let Some(c) = start::create_layer(a) { st = st.push(c); }
     if let Some(x) = shell::export_layer(a) { st = st.push(x); }
     if let Some(c) = share::layer(a) { st = st.push(c); }
     if let Some(c) = cloud::layer(a) { st = st.push(c); }

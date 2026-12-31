@@ -222,9 +222,6 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         rail_btn(ic::HOME, "Trang chủ", a.page == Page::Start, expanded, r, Msg::Page(Page::Start)),
         rail_btn(ic::SLIDES, "Slides của tôi", a.page == Page::Slides, expanded, r, Msg::Page(Page::Slides)),
         rail_btn(ic::VIDEOS, "Videos của tôi", a.page == Page::Videos, expanded, r, Msg::Page(Page::Videos)),
-        rail_btn(ic::VAULT, "Kho & Brand Kit", a.page == Page::Vault, expanded, r, Msg::Page(Page::Vault)),
-        rail_btn(ic::CLOUD, "Đám mây & Cộng tác", a.page == Page::Cloud, expanded, r, Msg::Page(Page::Cloud)),
-        rail_btn(ic::DATA, "Dữ liệu tương tác", a.page == Page::Data, expanded, r, Msg::Page(Page::Data)),
         Space::new().height(Length::Fill),
         rail_btn(ic::PALETTE, theme_lbl, a.menu == Some(Menu::Theme), expanded, r, Msg::Menu(Some(Menu::Theme))),
         rail_btn(ic::SETTINGS, "Cài đặt", a.settings_open, expanded, r, Msg::SettingsOpen(true)),
@@ -525,6 +522,11 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(None, "Kiểm chính tả & Rà soát…", None, Msg::Spell(crate::ui::diff_review::SpellMsg::Open)),
             item(None, "Kỹ năng AI (24) & Sandbox…", None, Msg::Skill(crate::ui::skills::SkillMsg::Open)),
             sep(),
+            // các trang phụ trợ: không nằm trên thanh bên để trang chủ gọn
+            item(Some(ic::VAULT), "Kho & Brand Kit", None, Msg::Page(Page::Vault)),
+            item(Some(ic::CLOUD), "Đám mây & Cộng tác", None, Msg::Page(Page::Cloud)),
+            item(Some(ic::DATA), "Dữ liệu tương tác", None, Msg::Page(Page::Data)),
+            sep(),
             item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
             item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::OpenHub)),
         ]),
@@ -682,9 +684,11 @@ fn ai_menu(a: &App) -> Option<Element<'_, Msg>> {
         container(if a.gm.selected { Element::from(icon(ic::CHECK, 15.0, pl.ink)) } else { Space::new().into() }).width(18),
     ].spacing(10).align_y(Alignment::Center)).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(Msg::Gm(crate::app::Gm::Select(true))));
     c = c.push(sep()).push(item(Some(ic::AIGEAR), "Cài đặt AI, mô hình mặc định…", None, Msg::Ac(crate::app::Ac::Open)));
-    let avail = a.size.width - a.rail_w;
-    let left = a.rail_w + ((avail - 820.0) / 2.0).max(24.0) + 8.0 + 112.0;
-    let top = HEADER + 56.0 + 38.0 + 24.0 + 8.0 + 92.0 + 6.0 + 40.0 + if a.error.is_some() { 60.0 } else { 0.0 };
+    // ngay dưới nút chọn AI trên thanh công cụ của khung nhập ở trang chủ
+    let m = super::start::home_metrics(a);
+    let left = m.left + (m.inner_w - m.ai_w) / 2.0 + if a.gm.selected { 8.0 } else { 172.0 };
+    let top = HEADER + m.pad_v + m.hero_h + m.gap + if m.compact_v { 56.0 } else { 68.0 } + 46.0
+        + if a.error.is_some() { 36.0 + m.gap } else { 0.0 };
     let boxed = container(c.width(360)).padding(6).style(pop(pl.surface, pl.line));
     let layer = column![Space::new().height(top), row![Space::new().width(left.min(a.size.width - 370.0).max(8.0)), boxed]];
     Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())

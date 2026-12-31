@@ -167,7 +167,7 @@ const HOME_STEPS: &[GuideStep] = &[
         at: Some("home_ai"),
         visual: None,
         title: "Tạo bài bằng AI hoặc Clone phong cách",
-        summary: "Mô tả chủ đề, số slide và tông màu ngay ở ô trung tâm. Bạn có thể **Đính kèm** PDF/Word/PPTX/Excel/Ảnh, chọn **Kỹ năng**, chọn **16 khổ thiết kế** hoặc 4 chế độ Clone/Web.",
+        summary: "Mô tả chủ đề, số slide và tông màu ngay ở ô trung tâm. Bạn có thể **Đính kèm** PDF/Word/PPTX/Excel/Ảnh, chọn **Kỹ năng**, chọn **16 khổ thiết kế**. Muốn clone ảnh hay trang web thì bấm **Tạo mới**.",
         shortcuts: &[("/", "Gọi kỹ năng"), ("Ctrl O", "Mở thư mục")],
         deep_tips: &[
             "Gợi ý prompt rõ ràng: “10 slide giới thiệu sản phẩm cho ban giám đốc, tông xanh đậm, giọng trang trọng, có bảng KPI”.",
@@ -193,11 +193,11 @@ const HOME_STEPS: &[GuideStep] = &[
         at: Some("home_templates"),
         visual: None,
         title: "Tạo mới từ mẫu & Brand Kit",
-        summary: "Bấm **Tạo mới** để mở các **mẫu dựng sẵn** cho họp, đào tạo hay gọi vốn (không tốn token). Đã cài **Brand Kit .odkit** thì chọn ở hàng “Màu” để đồng bộ ngay bảng màu thương hiệu.",
+        summary: "Bấm **Tạo mới** để **clone ảnh, trang web** hoặc mở các **mẫu dựng sẵn** cho họp, đào tạo hay gọi vốn (không tốn token). Đã cài **Brand Kit .odkit** thì chọn ở hàng “Màu” để đồng bộ ngay bảng màu thương hiệu.",
         shortcuts: &[],
         deep_tips: &[
             "Bộ mẫu dựng sẵn giữ sạch cấu trúc HTML/CSS chuẩn OpenDeck — rất dễ chỉnh sửa, dịch đa ngôn ngữ và xuất PowerPoint sửa được chữ.",
-            "Vào mục **Kho & Brand Kit** để tự tạo gói màu **.odkit** bằng AI từ vài dòng mô tả hoặc hình ảnh tham khảo.",
+            "Đang mở một bộ slide, vào **Tệp → Kho & Brand Kit** để tự tạo gói màu **.odkit** bằng AI từ vài dòng mô tả hoặc hình ảnh tham khảo.",
         ],
         cta: Some(("Mở Kho & Brand Kit", GuideAction::OpenVaultPage)),
     },
@@ -300,7 +300,7 @@ const EDIT_STEPS: &[GuideStep] = &[
         shortcuts: &[],
         deep_tips: &[
             "Cuối cột Slide có hai nút tắt: **Slide mẫu dựng sẵn** và **Kho tài nguyên offline** để chèn bố cục đẹp 0 token.",
-            "Mọi dữ liệu khảo sát, đố vui và danh bạ thu được đều lưu gọn trong mục **Dữ liệu tương tác** trên thanh điều hướng.",
+            "Mọi dữ liệu khảo sát, đố vui và danh bạ thu được đều lưu gọn ở **Tệp → Dữ liệu tương tác**.",
         ],
         cta: None,
     },
@@ -464,8 +464,8 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
             if a.error.is_some() { y += 36.0 + m.gap; }
             y += m.hero_h + m.gap;
             let ed_h = if m.compact_v { 56.0 } else { 68.0 };
-            let boxed_h = ed_h + 52.0 + if a.format_open { 145.0 } else { 0.0 } + if !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty() { 26.0 } else { 0.0 };
-            let ai_h = boxed_h + if a.gm.selected { 0.0 } else { 37.0 };
+            let boxed_h = ed_h + 52.0 + if a.format_open { 145.0 } else { 0.0 } + if a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty() { 26.0 } else { 0.0 };
+            let ai_h = boxed_h;
             if at == "home_ai" {
                 return Some(R { x: m.left + (m.inner_w - m.ai_w) / 2.0, y, w: m.ai_w, h: ai_h });
             }

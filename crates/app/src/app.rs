@@ -164,7 +164,7 @@ pub struct App {
     pub confirm_remove: Option<PathBuf>,
     pub spec_open: bool,
     pub home_search: String,
-    /// bảng "Tạo mới" ở trang chủ đang mở
+    /// popup "Tạo mới" đang mở
     pub home_new: bool,
     /// ảnh bìa từng bộ slide: (thời điểm sửa lúc chụp, ảnh)
     pub covers: HashMap<PathBuf, (u64, image::Handle)>,
@@ -299,6 +299,10 @@ pub enum Msg {
     SpecToggle,
     HomeSearch(String),
     HomeNew,
+    /// chọn một mục trong popup "Tạo mới": đóng popup rồi chạy
+    HomeGo(Box<Msg>),
+    /// chọn kiểu clone trong popup: về trang chủ, đưa con trỏ vào ô nhập
+    HomeClone(crate::clonemode::CloneMode),
     HomeFilter(HomeFilter),
     AiEdit(text_editor::Action),
     AiAttach,
@@ -1484,6 +1488,7 @@ impl App {
         if name == "Escape" && self.kho.open { return self.update(Msg::Kho(crate::khoctl::Kho::Close)) }
         if name == "Escape" && self.cloud.login.is_some() { return self.update(Msg::Cloud(crate::cloudctl::Cl::LoginClose)) }
         if name == "Escape" && self.cloud.panel { return self.update(Msg::Cloud(crate::cloudctl::Cl::PanelClose)) }
+        if name == "Escape" && self.home_new { self.home_new = false; return Task::none() }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
             if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
@@ -1743,6 +1748,15 @@ impl App {
             }
             Msg::SpecToggle => { self.spec_open = !self.spec_open; Task::none() }
             Msg::HomeNew => { self.home_new = !self.home_new; Task::none() }
+            Msg::HomeGo(m) => { self.home_new = false; self.update(*m) }
+            Msg::HomeClone(m) => {
+                self.home_new = false;
+                self.clone_mode = Some(m);
+                self.format_open = false;
+                self.ai.home_err = None;
+                let go = if self.page == Page::Start { Task::none() } else { self.update(Msg::Page(Page::Start)) };
+                go.chain(iced::widget::operation::focus(crate::ui::start::AI_INPUT))
+            }
             Msg::HomeSearch(s) => { self.home_search = s; Task::none() }
             Msg::HomeFilter(f) => { self.home_filter = f; Task::none() }
             Msg::AiEdit(a) => { self.ai_text.perform(a); Task::none() }

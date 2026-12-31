@@ -826,17 +826,6 @@ pub fn icon<'a>(src: &'static str, size: f32, c: Color) -> iced::widget::Svg<'a>
     svg(svg::Handle::from_memory(src.as_bytes())).width(size).height(size).style(move |_, _| svg::Style { color: Some(c) })
 }
 
-
-pub fn chip(_t: &Theme, s: button::Status) -> button::Style {
-    let p = pal();
-    button::Style {
-        background: Some(Background::Color(if hovered(s) { p.hov } else { p.surface })),
-        text_color: p.ink,
-        border: Border { color: p.line2, width: 1.0, radius: 999.0.into() },
-        ..Default::default()
-    }
-}
-
 pub fn format_tile(sel: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, s| {
         let p = pal();

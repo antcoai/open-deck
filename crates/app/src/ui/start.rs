@@ -34,6 +34,9 @@ pub(crate) struct HomeMetrics {
     pub ai_w: f32,
 }
 
+/// Mã ô nhập AI ở trang chủ (để đưa con trỏ vào sau khi chọn kiểu clone).
+pub(crate) const AI_INPUT: &str = "home-ai";
+
 /// Lưới thẻ bộ slide.
 const CARD_GAP: f32 = 18.0;
 const CARD_MIN: f32 = 216.0;
@@ -217,6 +220,7 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
     };
     let ed_h = if compact_v { 56.0 } else { 68.0 };
     let editor = text_editor(&a.ai_text)
+        .id(AI_INPUT)
         .placeholder(ph)
         .on_action(Msg::AiEdit)
         .size(14.5)
@@ -225,6 +229,17 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
         .style(editor_plain);
 
     let mut files = Row::new().spacing(6);
+    if let Some(m) = a.clone_mode {
+        files = files.push(
+            button(text(format!("{}  ×", m.label())).size(12.5).font(SEMI).color(p.acc).wrapping(Wrapping::None))
+                .padding([3, 10])
+                .style(|_, _| {
+                    let pp = pal();
+                    button::Style { background: Some(pp.acc_soft.into()), text_color: pp.acc, border: Border { color: pp.acc, width: 1.0, radius: 999.0.into() }, ..Default::default() }
+                })
+                .on_press(Msg::CloneMode(None)),
+        );
+    }
     for sid in &a.ai.picked_skills {
         let lbl = a.skills.list.iter().find(|s| &s.id == sid).map(|s| s.name.clone()).unwrap_or_else(|| sid.clone());
         let id_rm = sid.clone();
@@ -285,7 +300,7 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
             col = col.push(crate::ui::ai::slash_popup(a, q, false));
         }
     }
-    if (!a.ai_files.is_empty() || !a.ai.picked_skills.is_empty()) && !a.gm.selected {
+    if (a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty()) && !a.gm.selected {
         col = col.push(container(files.wrap().vertical_spacing(5)).padding([0, 8]));
     }
     let mut col = col.push(bar);
@@ -294,18 +309,7 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
     }
 
     let boxed: Element<Msg> = container(col.spacing(4)).padding([6, 8]).style(card()).into();
-    let mut out = column![].spacing(8);
-    if a.gm.selected {
-        out = out.push(boxed);
-    } else {
-        let mut chips = Row::new().spacing(6).align_y(Alignment::Center);
-        for m in crate::clonemode::ALL {
-            let on = a.clone_mode == Some(m);
-            let label = text(m.label()).size(12.5).font(if on { SEMI } else { MEDIUM }).wrapping(Wrapping::None);
-            chips = chips.push(button(label).padding([4, 12]).style(if on { ink_pill } else { chip }).on_press(Msg::CloneMode(Some(m))));
-        }
-        out = out.push(column![boxed, container(chips.wrap().vertical_spacing(5)).center_x(Length::Fill)].spacing(10));
-    }
+    let mut out = column![boxed].spacing(8);
     if let Some(e) = &a.ai.home_err {
         out = out.push(container(text(e.clone()).size(12.5).color(p.danger)).padding([7, 10]).width(Length::Fill).style(panel(p.danger_bg, 9.0, Some(p.danger_line))));
     }
@@ -438,59 +442,118 @@ fn filter_tab<'a>(a: &App, label: &'static str, f: HomeFilter) -> Element<'a, Ms
         .into()
 }
 
-/// Bảng "Tạo mới" (mặc định ẩn): bộ trống, slide mẫu, mở thư mục và các mẫu chuẩn.
-fn create_panel(a: &App, w: f32) -> Element<'_, Msg> {
+/// Popup "Tạo mới": tạo từ ảnh/trang web, bộ trống, slide mẫu và các mẫu dựng sẵn.
+pub fn create_layer(a: &App) -> Option<Element<'_, Msg>> {
+    if !a.home_new { return None }
     let p = pal();
-    let act = |label: String, m: Msg| button(text(label).size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(m);
+    const GAP: f32 = 4.0;
+    const PAD: f32 = 12.0;
+    let w = (a.size.width - 80.0).clamp(300.0, 640.0) - PAD * 2.0;
+    let cw = ((w - GAP) / 2.0).floor();
+    let go = |m: Msg| Msg::HomeGo(Box::new(m));
+    let hd = |t: &'static str| container(text(t).size(12).font(SEMI).color(p.muted).wrapping(Wrapping::None)).padding([0, 10]);
+    let tile = |lead: Element<'static, Msg>, title: String, desc: String, m: Msg| -> Element<'static, Msg> {
+        button(row![
+            lead,
+            column![
+                text(title).size(13.5).font(MEDIUM).color(p.ink).wrapping(Wrapping::None),
+                text(desc).size(12).color(p.muted).wrapping(Wrapping::None),
+            ].spacing(1).width(Length::Fill),
+        ].spacing(12).align_y(Alignment::Center))
+        .width(cw).padding([8, 10]).clip(true).style(create_tile).on_press(m).into()
+    };
+    let ico = |src: &'static str| -> Element<'static, Msg> { container(icon(src, 18.0, p.ink)).width(48).height(34).center_x(48).center_y(34).style(panel(p.surface2, 6.0, Some(p.line))).into() };
+
+    // thanh tiêu đề mảnh, tách nội dung bằng nét mảnh như hộp thoại hệ thống
+    let hair = || container(Space::new()).height(1).width(Length::Fill).style(fill(p.line));
+    let head = container(row![
+        text("Tạo mới").size(14).font(SEMI).color(p.ink).width(Length::Fill),
+        button(icon(ic::WCLOSE, 11.0, p.ico)).padding(8).style(flat).on_press(Msg::HomeNew),
+    ].align_y(Alignment::Center)).padding(Padding { top: 8.0, right: 10.0, bottom: 8.0, left: 22.0 });
+    let mut col = Column::new().spacing(14).width(w);
+
+    if !a.gm.selected {
+        use crate::clonemode::{CloneMode, ALL};
+        let mut r = Row::new().spacing(GAP);
+        for m in ALL {
+            let src = match m { CloneMode::Image => ic::BIMAGE, CloneMode::Web => ic::GLOBE, CloneMode::Style => ic::PALETTE, CloneMode::WebContent => ic::BTEXT };
+            r = r.push(tile(ico(src), m.label().into(), m.desc().into(), Msg::HomeClone(m)));
+        }
+        col = col.push(column![hd("Từ ảnh hoặc trang web"), r.wrap().vertical_spacing(GAP)].spacing(6));
+    }
+
     let blank = if a.format.is_slides() { "Bộ slide trống".to_string() } else { format!("{} trống", a.format.name) };
-    let acts = row![
-        act(blank, Msg::NewBlank(a.format.id)),
-        act("Bộ 20 slide mẫu".into(), Msg::Mau(crate::mauctl::Mau::NewDeck)),
-        act("Mở thư mục…".into(), Msg::PickFolder),
-        button(text(if a.spec_open { "Ẩn cấu trúc gói" } else { "Cấu trúc gói slide" }).size(13).color(p.muted).wrapping(Wrapping::None)).padding([7, 10]).style(flat).on_press(Msg::SpecToggle),
-    ].spacing(8).align_y(Alignment::Center);
-    let mut col = column![acts.wrap().vertical_spacing(6)].spacing(14);
+    let quick = row![
+        tile(ico(ic::BADDSLIDE), blank, "Bắt đầu từ trang trắng".into(), go(Msg::NewBlank(a.format.id))),
+        tile(ico(ic::BGRID), "Bộ 20 slide mẫu".into(), "Đủ kiểu trang để chọn và sửa".into(), go(Msg::Mau(crate::mauctl::Mau::NewDeck))),
+    ].spacing(GAP);
+    col = col.push(column![hd("Tự làm"), quick.wrap().vertical_spacing(GAP)].spacing(6));
 
     if a.format.is_slides() {
-        // "Bộ trống" đã có nút riêng ở hàng trên
-        let iw = w - 34.0;
-        let n = if iw >= 760.0 { 4 } else { 2 };
-        let cw = ((iw - 10.0 * (n - 1) as f32) / n as f32).floor();
-        let mut cards = Row::new().spacing(10);
+        let mut cards = Row::new().spacing(GAP);
+        // "Bộ trống" đã có ô riêng ở trên
         for t in deck::templates::TEMPLATES.iter().filter(|t| t.id != "bo-trong") {
             let acc = rgb(u32::from_str_radix(t.accent_hex.trim_start_matches('#'), 16).unwrap_or(0x2563eb));
-            cards = cards.push(
-                button(row![
-                    container(Space::new()).width(4).height(34).style(panel(acc, 2.0, None)),
-                    column![
-                        text(t.name).size(13).font(SEMI).color(p.ink).wrapping(Wrapping::None),
-                        text(format!("{} slide", t.slide_count)).size(12).color(p.muted).wrapping(Wrapping::None),
-                    ].spacing(1),
-                ].spacing(10).align_y(Alignment::Center))
-                .width(cw).padding([9, 11]).style(outline).on_press(Msg::CreateFromTemplate(t.id)),
-            );
+            // trang bìa thu nhỏ theo màu của mẫu
+            let line = |lw: f32, lh: f32, o: f32| container(Space::new()).width(lw).height(lh).style(panel(rgba(0xffffff, o), 1.0, None));
+            let mini = container(column![line(22.0, 3.0, 0.95), line(30.0, 2.0, 0.55), line(16.0, 2.0, 0.55)].spacing(3))
+                .width(48).height(34).padding([0, 7]).align_y(Alignment::Center).style(panel(acc, 5.0, None)).into();
+            cards = cards.push(tile(mini, t.name.into(), format!("{} slide", t.slide_count), go(Msg::CreateFromTemplate(t.id))));
         }
         let mut kits = Row::new().spacing(4).align_y(Alignment::Center);
         if !a.vault.installed_kits.is_empty() {
             let kit = |label: String, on: bool, id: Option<String>| button(text(label).size(12.5).font(if on { SEMI } else { MEDIUM }).color(if on { p.ink } else { p.muted }).wrapping(Wrapping::None))
-                .padding([4, 10]).style(if on { rail_on } else { flat }).on_press(Msg::PickTemplateBrand(id));
+                .padding([3, 9]).style(if on { rail_on } else { flat }).on_press(Msg::PickTemplateBrand(id));
             kits = kits.push(text("Màu:").size(12.5).color(p.muted)).push(kit("Mặc định".into(), a.selected_brand_kit.is_none(), None));
             for bk in a.vault.installed_kits.iter().take(4) {
                 kits = kits.push(kit(bk.manifest.name.clone(), a.selected_brand_kit.as_deref() == Some(bk.manifest.id.as_str()), Some(bk.manifest.id.clone())));
             }
         }
         col = col.push(column![
-            row![text("Bắt đầu từ mẫu").size(13).font(SEMI).color(p.ink).wrapping(Wrapping::None), Space::new().width(Length::Fill), kits].align_y(Alignment::Center),
-            cards.wrap().vertical_spacing(10),
+            row![hd("Từ mẫu dựng sẵn"), Space::new().width(Length::Fill), kits].align_y(Alignment::Center),
+            cards.wrap().vertical_spacing(GAP),
         ].spacing(8));
     }
+
     if a.spec_open {
         col = col.push(column![
             text("Hỗ trợ thư mục/ZIP có deck.json hoặc assets/config.js, PowerPoint (.pptx, .ppt, .odp), và mọi file .html / .zip do AI bên ngoài tạo.").size(12.5).color(p.muted),
             container(text(SPEC).size(12).font(iced::Font::MONOSPACE).color(p.ink)).padding(10).width(Length::Fill).style(panel(p.surface2, 8.0, Some(p.line))),
         ].spacing(6));
     }
-    container(col).width(Length::Fill).padding(16).style(panel(p.surface, 14.0, Some(p.line))).into()
+
+    let link = |t: &'static str, m: Msg| button(text(t).size(13).font(MEDIUM).wrapping(Wrapping::None)).padding([6, 10]).style(flat_muted).on_press(m);
+    let foot = container(row![
+        link("Mở file…", go(Msg::PickFile)),
+        link("Mở thư mục…", go(Msg::PickFolder)),
+        Space::new().width(Length::Fill),
+        link(if a.spec_open { "Ẩn cấu trúc gói" } else { "Cấu trúc gói slide" }, Msg::SpecToggle),
+    ].spacing(2).align_y(Alignment::Center)).width(Length::Fill).padding([7, 12]);
+    let body = scrollable(container(col).padding(Padding { top: 14.0, right: PAD, bottom: 14.0, left: PAD }))
+        .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new().width(6).scroller_width(6)));
+    let max_body = (a.size.height - 48.0 - 90.0).max(200.0);
+    let boxed = container(column![head, hair(), container(body).max_height(max_body), hair(), foot].width(w + PAD * 2.0))
+        .padding(1).style(dialog);
+    let scrim = mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::HomeNew);
+    Some(iced::widget::opaque(stack![scrim, container(iced::widget::opaque(boxed)).center(Length::Fill)]))
+}
+
+/// Ô chọn phẳng: chỉ sáng nền khi rê, đậm hơn khi nhấn.
+fn create_tile(_t: &iced::Theme, s: button::Status) -> button::Style {
+    let p = pal();
+    let bg = match s { button::Status::Hovered => Some(p.hov), button::Status::Pressed => Some(p.sel), _ => None };
+    button::Style { background: bg.map(Into::into), text_color: p.ink, border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }
+}
+
+/// Khung hộp thoại kiểu cửa sổ hệ thống: bo vừa, viền mảnh, bóng sâu.
+fn dialog(_t: &iced::Theme) -> container::Style {
+    let p = pal();
+    container::Style {
+        background: Some(p.surface.into()),
+        border: Border { color: p.line2, width: 1.0, radius: 12.0.into() },
+        shadow: iced::Shadow { color: rgba(0x000000, if p.dark { 0.55 } else { 0.24 }), offset: iced::Vector::new(0.0, 18.0), blur_radius: 48.0 },
+        ..Default::default()
+    }
 }
 
 /// "Bộ slide của tôi": tiêu đề, lọc, tìm, mở/tạo và lưới thẻ cuộn bên trong phần cao còn lại.
@@ -507,8 +570,8 @@ fn library_section(a: &App, w: f32, full_page: bool) -> Element<'_, Msg> {
     let tools = row![
         text_input("Tìm bộ slide…", &a.home_search).on_input(Msg::HomeSearch).size(13).padding([7, 11]).width(190).style(input),
         button(text("Mở file").size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::PickFile),
-        button(row![text("Tạo mới").size(13).font(SEMI).color(p.ink).wrapping(Wrapping::None), icon(ic::CHEV, 13.0, p.ico)].spacing(5).align_y(Alignment::Center))
-            .padding([7, 13]).style(if a.home_new { rail_on } else { outline }).on_press(Msg::HomeNew),
+        button(row![icon(ic::BADD, 14.0, p.on_acc), text("Tạo mới").size(13).font(SEMI).color(p.on_acc).wrapping(Wrapping::None)].spacing(6).align_y(Alignment::Center))
+            .padding([7, 14]).style(ink_pill).on_press(Msg::HomeNew),
     ].spacing(8).align_y(Alignment::Center);
     let head: Element<Msg> = if w >= 780.0 {
         row![title, tabs, Space::new().width(Length::Fill), tools].spacing(14).align_y(Alignment::Center).into()
@@ -517,7 +580,6 @@ fn library_section(a: &App, w: f32, full_page: bool) -> Element<'_, Msg> {
     };
 
     let mut inner = Column::new().spacing(CARD_GAP).padding(Padding { top: 2.0, right: GRID_PAD, bottom: 16.0, left: 0.0 });
-    if a.home_new { inner = inner.push(create_panel(a, w - GRID_PAD)); }
     if a.library.is_empty() {
         inner = inner.push(empty_onboarding(w < 780.0));
     } else if list.is_empty() {
