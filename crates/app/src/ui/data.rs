@@ -17,7 +17,7 @@ fn chip<'a>(label: String, on: bool, m: Msg) -> Element<'a, Msg> {
             let p = pal();
             button::Style {
                 background: Some(if on { p.acc } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()),
-                text_color: if on { Color::WHITE } else { p.ink },
+                text_color: if on { p.on_acc } else { p.ink },
                 border: Border { color: if on { p.acc } else { p.line2 }, width: 1.0, radius: 999.0.into() }, ..Default::default()
             }
         }).into()

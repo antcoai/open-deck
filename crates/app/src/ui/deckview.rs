@@ -30,11 +30,15 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         let sw = layout::side_w(a.size.width, a.deck_left_ratio);
         let tw = (sw - 65.0).max(80.0); // .list 8+12, .it2 4+4, số 20, khe 6, thanh cuộn
         let mut list = Column::new().spacing(10).padding(iced::Padding { top: 18.0, right: 16.0, bottom: 20.0, left: 12.0 });
+        if let Some(inv) = super::guide::invite_card_compact(a, super::guide::GuideContext::Deck) {
+            list = list.push(inv);
+        }
         if let Some(meta) = &a.import_meta {
             let det = match meta.detector.as_str() {
                 "single_html_bundle_sa" => "HTML Bundle",
                 "opendeck_html_export" => "HTML OpenDeck",
                 "single_html_multi_slide" => "HTML đa slide",
+                "single_html_document_slides" => "HTML tài liệu-slide",
                 "zip_multi_html" => "ZIP nhiều HTML",
                 "zip_web_export" => "ZIP xuất Web",
                 "headless_dom_snapshot" => "Ảnh chụp DOM",

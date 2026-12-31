@@ -381,12 +381,47 @@ fn is_hud_open_tag(tag_raw: &str, name: &str) -> bool {
     if matches!(id.as_str(), "bar" | "hud-bar" | "hudbar" | "hud-controls" | "presentation-controls" | "deck-nav") {
         return true;
     }
-    for c in ["hud-bar", "hud-controls", "presentation-controls", "slide-controls", "deck-controls", "nav-bar-hud"] {
+    for c in [
+        "hud-bar",
+        "hud-controls",
+        "presentation-controls",
+        "slide-controls",
+        "deck-controls",
+        "nav-bar-hud",
+        "doc-nav",
+        "slide-nav",
+        "page-nav",
+        "pager",
+        "pagination",
+        "toc-sidebar",
+    ] {
         if has_class(tag_raw, c) {
             return true;
         }
     }
+    if name == "nav" {
+        if let Some(aria) = get_attr(tag_raw, "aria-label") {
+            let al = aria.to_lowercase();
+            if al.contains("điều hướng") || al.contains("navigation") || al.contains("slide") || al.contains("page") {
+                return true;
+            }
+        }
+    }
     false
+}
+
+/// Kiểm tra khối `<header>`/`<div class="toolbar">` có thật sự là thanh điều hướng tài liệu ngoài không.
+fn is_doc_toolbar_block(tag_raw: &str, name: &str, block: &str) -> bool {
+    if !matches!(name, "header" | "div") {
+        return false;
+    }
+    if name == "div" && !has_class(tag_raw, "toolbar") {
+        return false;
+    }
+    let bl = block.to_lowercase();
+    let has_nav = bl.contains("<nav") && (bl.contains("điều hướng") || bl.contains("navigation") || bl.contains("id=\"pages\"") || bl.contains("id=\"prev\""));
+    let has_ctrl = (bl.contains("id=\"prev\"") || bl.contains("id='prev'")) && (bl.contains("id=\"next\"") || bl.contains("id='next'"));
+    has_nav || has_ctrl
 }
 
 /// Gỡ bỏ sạch cả HUD vỏ ngoài lẫn `.hud-controls` nội bộ trong slide.
@@ -422,15 +457,21 @@ pub fn strip_hud_elements(html: &str) -> (String, usize) {
             i = close_end;
             continue;
         }
-        if !is_close && !sc && is_hud_open_tag(tag_raw, &name) {
-            if let Some(block_end) = find_matching_close_tag(html, lt, &name) {
-                let block = &html[lt..block_end];
-                for cap in ID_ATTR.captures_iter(block) {
-                    removed_ids.insert(cap[1].to_string());
+        if !is_close && !sc {
+            let hud_match = is_hud_open_tag(tag_raw, &name);
+            let toolbar_check = !hud_match && (name == "header" || (name == "div" && has_class(tag_raw, "toolbar")));
+            if hud_match || toolbar_check {
+                if let Some(block_end) = find_matching_close_tag(html, lt, &name) {
+                    let block = &html[lt..block_end];
+                    if hud_match || is_doc_toolbar_block(tag_raw, &name, block) {
+                        for cap in ID_ATTR.captures_iter(block) {
+                            removed_ids.insert(cap[1].to_string());
+                        }
+                        stripped += 1;
+                        i = block_end;
+                        continue;
+                    }
                 }
-                stripped += 1;
-                i = block_end;
-                continue;
             }
         }
         out.push_str(tag_raw);
@@ -478,10 +519,25 @@ fn strip_shell_scripts(html: &str) -> String {
         if !is_close && !sc && name == "script" {
             let close_end = find_matching_close_tag(html, lt, "script").unwrap_or(html.len());
             let block = &html[lt..close_end];
-            let is_shell = ["rescaleStage", "showSlide(", "btnClean", "btnFull", "data-go", "updateHud("]
-                .iter()
-                .filter(|k| block.contains(**k))
-                .count()
+            let is_shell = [
+                "rescaleStage",
+                "showSlide(",
+                "btnClean",
+                "btnFull",
+                "data-go",
+                "updateHud(",
+                "scrollIntoView",
+                "syncPage",
+                "updateScrollSpacing",
+                "#pages",
+                "#prev",
+                "#next",
+                "querySelectorAll('figure')",
+                "querySelectorAll(\"figure\")",
+            ]
+            .iter()
+            .filter(|k| block.contains(**k))
+            .count()
                 >= 2;
             if is_shell {
                 i = close_end;
@@ -567,6 +623,229 @@ fn detect_stage_size(html: &str) -> (u32, u32) {
     let w = STAGE_DIM_RE.captures(html).and_then(|c| c[1].parse::<u32>().ok()).unwrap_or(1920);
     let h = STAGE_H_RE.captures(html).and_then(|c| c[1].parse::<u32>().ok()).unwrap_or(1080);
     if w >= 720 && h >= 480 { (w, h) } else { (1920, 1080) }
+}
+
+/// Đọc bề rộng thiết kế từ `main { max-width: Npx }` của tài liệu cuộn-trang để tính khổ 16:9 đúng tỷ lệ gốc.
+fn detect_doc_stage_size(html: &str) -> (u32, u32) {
+    static MAIN_MAXW_RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?is)(?:^|[\s,}])main\s*\{[^}]*?\bmax-width\s*:\s*(\d+)\s*px").unwrap()
+    });
+    for cap in STYLE_RE.captures_iter(html) {
+        if let Some(m) = MAIN_MAXW_RE.captures(&cap[1]) {
+            if let Ok(w) = m[1].parse::<u32>() {
+                if (1200..=1600).contains(&w) {
+                    return (w, (w * 9 + 8) / 16);
+                }
+            }
+        }
+    }
+    (1440, 810)
+}
+
+/// Trích mục lục trang từ `<select>` nằm trong `<header>` hoặc `<nav>` ngoài slide.
+fn extract_select_page_titles(html: &str) -> Vec<String> {
+    static SELECT_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<select\b[^>]*>(.*?)</select>").unwrap());
+    static OPTION_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<option\b[^>]*>(.*?)</option>").unwrap());
+    static PREFIX_NUM_RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^\s*\d+\s*(?:/\s*\d+\s*)?[·\-–—:.]\s*").unwrap()
+    });
+
+    let mut i = 0usize;
+    while i < html.len() {
+        let Some(rel) = html[i..].find('<') else { break };
+        let lt = i + rel;
+        if html[lt..].starts_with("<!--") {
+            i = html[lt + 4..].find("-->").map(|p| lt + 4 + p + 3).unwrap_or(html.len());
+            continue;
+        }
+        let Some(end) = find_tag_end(html, lt) else { break };
+        let (is_close, name, sc) = parse_tag_name(&html[lt..end]);
+        if !is_close && !sc && matches!(name.as_str(), "header" | "nav") {
+            if let Some(block_end) = find_matching_close_tag(html, lt, &name) {
+                let block = &html[lt..block_end];
+                if let Some(sel) = SELECT_RE.captures(block) {
+                    let titles: Vec<String> = OPTION_RE
+                        .captures_iter(&sel[1])
+                        .filter_map(|oc| {
+                            let clean = clean_text_title(&oc[1]);
+                            let stripped = PREFIX_NUM_RE.replace(&clean, "").trim().to_string();
+                            let out = if stripped.is_empty() { clean } else { stripped };
+                            (!out.is_empty()).then_some(out)
+                        })
+                        .collect();
+                    if titles.len() >= 2 {
+                        return titles;
+                    }
+                }
+                i = block_end;
+                continue;
+            }
+        }
+        i = end;
+    }
+    Vec::new()
+}
+
+fn tag_root_od_slide(slide_html: &str) -> String {
+    let Some(lt) = slide_html.find('<') else { return slide_html.to_string() };
+    let Some(end) = find_tag_end(slide_html, lt) else { return slide_html.to_string() };
+    let open = &slide_html[lt..end];
+    if open.to_ascii_lowercase().contains("data-od-slide") {
+        return slide_html.to_string();
+    }
+    let insert_at = end - 1;
+    let mut out = String::with_capacity(slide_html.len() + 18);
+    out.push_str(&slide_html[..insert_at]);
+    out.push_str(r#" data-od-slide="1""#);
+    out.push_str(&slide_html[insert_at..]);
+    out
+}
+
+fn force_eager_images(html: &str) -> String {
+    static LAZY_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#"(?i)\bloading\s*=\s*(?:"lazy"|'lazy'|lazy)"#).unwrap());
+    LAZY_RE.replace_all(html, r#"loading="eager""#).into_owned()
+}
+
+fn html_attr_escape(s: &str) -> String {
+    s.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+fn encode_url_path_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for &b in s.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
+fn safe_doc_filename(raw_name: &str, unique_hint: u64) -> String {
+    let base: String = raw_name
+        .chars()
+        .map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') { '_' } else { c })
+        .collect();
+    let trimmed = base.trim().trim_matches('.');
+    if trimmed.is_empty() {
+        format!("doc_{unique_hint:08x}.bin")
+    } else {
+        trimmed.to_string()
+    }
+}
+
+/// Xử lý các liên kết tài liệu cục bộ (`<a href="...pdf|pptx|docx...">`):
+/// - Nếu file đích tồn tại cạnh file nguồn (≤ 50 MB): sao chép 1 lần vào `dest_root/assets/docs/` và mở tab mới.
+/// - Nếu thiếu file: vô hiệu hoá điều hướng chết (`javascript:void(0)`) để không gây 404 làm trắng khung slide.
+fn resolve_local_doc_links(
+    html: &str,
+    src_dir: Option<&Path>,
+    dest_root: &Path,
+    copied_cache: &mut HashMap<PathBuf, String>,
+) -> String {
+    static ANCHOR_RE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?is)<a\b([^>]*)>").unwrap());
+    static HREF_RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))"#).unwrap()
+    });
+    static CLASS_RE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?is)\bclass\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap()
+    });
+    const DOC_EXTS: &[&str] = &[
+        ".pdf", ".pptx", ".ppt", ".docx", ".doc", ".xlsx", ".xls", ".odp", ".odt", ".zip", ".csv", ".txt",
+    ];
+    const MAX_DOC_BYTES: u64 = 50 * 1024 * 1024;
+
+    ANCHOR_RE
+        .replace_all(html, |ac: &regex::Captures| {
+            let attrs = &ac[1];
+            let Some(hm) = HREF_RE.captures(attrs) else {
+                return ac[0].to_string();
+            };
+            let href_full = hm.get(1).or_else(|| hm.get(2)).or_else(|| hm.get(3)).map(|m| m.as_str()).unwrap_or("");
+            let lo = href_full.trim().to_ascii_lowercase();
+            if lo.is_empty()
+                || lo.starts_with("http://")
+                || lo.starts_with("https://")
+                || lo.starts_with("mailto:")
+                || lo.starts_with("tel:")
+                || lo.starts_with("javascript:")
+                || lo.starts_with('#')
+                || lo.starts_with("data:")
+                || lo.starts_with("blob:")
+                || lo.starts_with("../assets/")
+            {
+                return ac[0].to_string();
+            }
+
+            let split_idx = href_full.find(['#', '?']).unwrap_or(href_full.len());
+            let path_part = &href_full[..split_idx];
+            let frag_part = &href_full[split_idx..];
+            let decoded_path = String::from_utf8_lossy(&percent_decode_bytes(path_part)).into_owned();
+            let decoded_lo = decoded_path.to_ascii_lowercase();
+            if !DOC_EXTS.iter().any(|ext| decoded_lo.ends_with(ext)) {
+                return ac[0].to_string();
+            }
+
+            let candidate = src_dir.map(|d| d.join(&decoded_path));
+            let found_file = candidate.filter(|p| {
+                p.is_file() && std::fs::metadata(p).map(|m| m.len() <= MAX_DOC_BYTES).unwrap_or(false)
+            });
+
+            if let Some(src_file) = found_file {
+                let canon = std::fs::canonicalize(&src_file).unwrap_or_else(|_| src_file.clone());
+                let saved_name = if let Some(existing) = copied_cache.get(&canon) {
+                    existing.clone()
+                } else {
+                    let docs_dir = dest_root.join("assets/docs");
+                    if std::fs::create_dir_all(&docs_dir).is_err() {
+                        return ac[0].to_string();
+                    }
+                    let raw_fname = src_file.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+                    let h = fnv1a64(canon.to_string_lossy().as_bytes());
+                    let mut name = safe_doc_filename(&raw_fname, h);
+                    if docs_dir.join(&name).exists() && copied_cache.values().any(|v| v == &name) {
+                        name = format!("{:08x}_{name}", (h & 0xffff_ffff) as u32);
+                    }
+                    let dst = docs_dir.join(&name);
+                    if std::fs::copy(&src_file, &dst).is_err() {
+                        return ac[0].to_string();
+                    }
+                    copied_cache.insert(canon, name.clone());
+                    name
+                };
+                let new_href = format!("href=\"../assets/docs/{}{}\"", encode_url_path_component(&saved_name), frag_part);
+                let mut new_attrs = HREF_RE.replace(attrs, new_href.as_str()).into_owned();
+                if !new_attrs.to_ascii_lowercase().contains("target=") {
+                    new_attrs.push_str(r#" target="_blank""#);
+                }
+                if !new_attrs.to_ascii_lowercase().contains("rel=") {
+                    new_attrs.push_str(r#" rel="noopener""#);
+                }
+                format!("<a{new_attrs}>")
+            } else {
+                let basename = Path::new(&decoded_path)
+                    .file_name()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| decoded_path.clone());
+                let tip = html_attr_escape(&format!("Tài liệu tham khảo: {basename} (không có file đính kèm)"));
+                let orig_esc = html_attr_escape(href_full);
+                let mut new_attrs = HREF_RE.replace(attrs, r#"href="javascript:void(0)""#).into_owned();
+                if CLASS_RE.is_match(&new_attrs) {
+                    new_attrs = CLASS_RE
+                        .replace(&new_attrs, |cc: &regex::Captures| {
+                            let val = cc.get(1).or_else(|| cc.get(2)).map(|m| m.as_str()).unwrap_or("");
+                            format!(r#"class="{val} od-missing-doc-link""#)
+                        })
+                        .into_owned();
+                } else {
+                    new_attrs.push_str(r#" class="od-missing-doc-link""#);
+                }
+                new_attrs.push_str(&format!(r#" data-od-missing-doc="{orig_esc}" onclick="return false" title="{tip}""#));
+                format!("<a{new_attrs}>")
+            }
+        })
+        .into_owned()
 }
 
 /// Phát hiện file SPA/React/Babel/Vue/Tailwind JS rỗng cần Tầng 2 Headless Chrome/Edge DOM Snapshot.
@@ -935,7 +1214,211 @@ fn collect_multi_slides(body: &str) -> Vec<String> {
     Vec::new()
 }
 
-fn try_import_multi_slide(html: &str, src: &Path, dest: &Path, rel_asset_prefix: &str) -> Result<Option<ImportMeta>, DeckError> {
+fn write_doc_compat_css(dest: &Path, sw: u32, sh: u32) -> Result<(), DeckError> {
+    let assets = dest.join("assets/imported");
+    std::fs::create_dir_all(&assets).map_err(|e| DeckError::Io(assets.display().to_string(), e))?;
+    let css = format!(
+        r##"/* OpenDeck doc-compat.css — chuẩn hoá tràn viền 16:9 cho HTML Document-Scroll */
+html, body {{
+  margin: 0 !important;
+  padding: 0 !important;
+  width: {sw}px !important;
+  height: {sh}px !important;
+  overflow: hidden !important;
+  background: #fff !important;
+}}
+body > main, main.stage {{
+  width: {sw}px !important;
+  height: {sh}px !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: block !important;
+  overflow: hidden !important;
+  background: transparent !important;
+}}
+main::after, main::before {{
+  content: none !important;
+  display: none !important;
+}}
+[data-od-slide] {{
+  margin: 0 !important;
+  width: 100% !important;
+  height: {sh}px !important;
+  min-height: 0 !important;
+  max-width: none !important;
+  aspect-ratio: auto !important;
+  border-radius: 0 !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  border-bottom: 0 !important;
+  box-shadow: none !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}}
+figure[data-od-slide]:has(> img) {{
+  background: #0f172a;
+}}
+figure[data-od-slide]:has(> img):has(> .slide-label) {{
+  background: #fff;
+}}
+figure[data-od-slide] > img {{
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain !important;
+  display: block !important;
+}}
+figure[data-od-slide] > .slide-label {{
+  flex: 0 0 auto !important;
+}}
+.case-body, .brief-content {{
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}}
+.brief-source, figcaption.case-source {{
+  flex: 0 0 auto !important;
+}}
+.od-doc-scroll-body {{
+  overflow-y: auto !important;
+  overscroll-behavior: contain;
+}}
+.od-missing-doc-link {{
+  cursor: help !important;
+  text-decoration-style: dotted !important;
+}}
+body.final .od-doc-scroll-body {{
+  overflow: hidden !important;
+}}
+header.od-removed-hud, .hud-bar, .hud-controls, #bar, .presentation-controls {{
+  display: none !important;
+}}
+body.final *, body.final *::before, body.final *::after {{
+  animation-iteration-count: 1 !important;
+  transition-duration: 0s !important;
+}}
+"##
+    );
+    std::fs::write(assets.join("compat.css"), css).map_err(|e| DeckError::Io("compat.css".into(), e))?;
+    let fit_js = r##"(function(){
+  function fit(){
+    var stageH = document.documentElement.clientHeight || window.innerHeight || 810;
+    var fig = document.querySelector('[data-od-slide]');
+    if (!fig) return;
+    if (fig.querySelector(':scope > img') && !fig.querySelector('.case-body,.brief-content')) return;
+    var bodyEl = fig.querySelector('.case-body,.brief-content');
+    fig.style.zoom = '';
+    fig.style.height = stageH + 'px';
+    if (bodyEl) bodyEl.classList.remove('od-doc-scroll-body');
+    fig.classList.remove('od-doc-scroll-body');
+    var needed = fig.scrollHeight;
+    if (bodyEl && bodyEl.scrollHeight > bodyEl.clientHeight + 2) {
+      needed = needed + (bodyEl.scrollHeight - bodyEl.clientHeight);
+    }
+    if (needed <= stageH + 2) return;
+    var ratio = stageH / needed;
+    var isFinal = document.body && document.body.classList.contains('final');
+    if (ratio >= 0.82) {
+      fig.style.zoom = ratio.toFixed(4);
+      fig.style.height = Math.ceil(stageH / ratio) + 'px';
+    } else if (isFinal) {
+      var zf = Math.max(0.68, ratio);
+      fig.style.zoom = zf.toFixed(4);
+      fig.style.height = Math.ceil(stageH / zf) + 'px';
+    } else {
+      fig.style.zoom = '0.85';
+      fig.style.height = Math.ceil(stageH / 0.85) + 'px';
+      (bodyEl || fig).classList.add('od-doc-scroll-body');
+    }
+  }
+  function schedule(){ requestAnimationFrame(fit); }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', schedule);
+  else schedule();
+  window.addEventListener('load', schedule);
+  window.addEventListener('resize', schedule);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
+  if (window.MutationObserver && document.body) {
+    new MutationObserver(schedule).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+})();
+"##;
+    std::fs::write(assets.join("doc-fit.js"), fit_js).map_err(|e| DeckError::Io("doc-fit.js".into(), e))
+}
+
+fn collect_document_slides(body: &str, full_html: &str) -> Vec<String> {
+    let lo = body.to_ascii_lowercase();
+    let container_slice = if let Some(mp) = lo.find("<main") {
+        if let Some(m_end) = find_matching_close_tag(body, mp, "main") {
+            let open_end = find_tag_end(body, mp).unwrap_or(mp);
+            let close_start = body[open_end..m_end].rfind('<').map(|p| open_end + p).unwrap_or(m_end);
+            &body[open_end..close_start]
+        } else {
+            body
+        }
+    } else {
+        body
+    };
+
+    let mut figs = Vec::new();
+    let mut secs = Vec::new();
+    let mut fig_signal = false;
+    let mut sec_signal_count = 0usize;
+    let mut i = 0usize;
+    while i < container_slice.len() {
+        let Some(rel) = container_slice[i..].find('<') else { break };
+        let lt = i + rel;
+        if container_slice[lt..].starts_with("<!--") {
+            i = container_slice[lt + 4..].find("-->").map(|p| lt + 4 + p + 3).unwrap_or(container_slice.len());
+            continue;
+        }
+        let Some(end) = find_tag_end(container_slice, lt) else { break };
+        let tag_raw = &container_slice[lt..end];
+        let (is_close, name, sc) = parse_tag_name(tag_raw);
+        if is_close || sc {
+            i = end;
+            continue;
+        }
+        if let Some(close_end) = find_matching_close_tag(container_slice, lt, &name) {
+            if name == "figure" {
+                let id_l = get_attr(tag_raw, "id").unwrap_or_default().to_ascii_lowercase();
+                let cls_l = get_attr(tag_raw, "class").unwrap_or_default().to_ascii_lowercase();
+                if id_l.starts_with("trang-") || id_l.starts_with("page-") || id_l.starts_with("slide-") || cls_l.contains("slide") || cls_l.contains("page") {
+                    fig_signal = true;
+                }
+                figs.push(container_slice[lt..close_end].to_string());
+            } else if matches!(name.as_str(), "section" | "article") {
+                let id_l = get_attr(tag_raw, "id").unwrap_or_default().to_ascii_lowercase();
+                let cls_l = get_attr(tag_raw, "class").unwrap_or_default().to_ascii_lowercase();
+                if id_l.starts_with("trang-") || id_l.starts_with("page-") || id_l.starts_with("slide-") || cls_l.contains("-slide") || cls_l.contains("_slide") || cls_l.contains("page-") {
+                    sec_signal_count += 1;
+                }
+                secs.push(container_slice[lt..close_end].to_string());
+            }
+            i = close_end;
+            continue;
+        }
+        i = end;
+    }
+
+    let html_l = full_html.to_lowercase();
+    let has_doc_nav = (html_l.contains("<select") && (html_l.contains("id=\"pages\"") || html_l.contains("id=\"prev\"") || html_l.contains("điều hướng")))
+        || html_l.contains("queryselectorall('figure')")
+        || html_l.contains("queryselectorall(\"figure\")")
+        || html_l.contains("scrollintoview");
+
+    if figs.len() >= 2 && (fig_signal || has_doc_nav) {
+        return figs;
+    }
+    if secs.len() >= 2 && sec_signal_count * 2 > secs.len() {
+        return secs;
+    }
+    Vec::new()
+}
+
+fn try_import_multi_slide(html: &str, src: &Path, src_dir: Option<&Path>, dest: &Path, rel_asset_prefix: &str) -> Result<Option<ImportMeta>, DeckError> {
     let lo = html.to_ascii_lowercase();
     let body_range = if let Some(bp) = lo.find("<body") {
         let s = find_tag_end(html, bp).unwrap_or(bp);
@@ -944,19 +1427,28 @@ fn try_import_multi_slide(html: &str, src: &Path, dest: &Path, rel_asset_prefix:
     } else {
         html
     };
-    let raw_slides = collect_multi_slides(body_range);
+    let mut raw_slides = collect_multi_slides(body_range);
+    let mut is_doc_scroll = false;
     if raw_slides.len() < 2 {
-        return Ok(None);
+        let doc_slides = collect_document_slides(body_range, html);
+        if doc_slides.len() >= 2 {
+            raw_slides = doc_slides;
+            is_doc_scroll = true;
+        } else {
+            return Ok(None);
+        }
     }
 
+    let select_titles = if is_doc_scroll { extract_select_page_titles(html) } else { Vec::new() };
     let assets_dir = dest.join("assets/imported");
     let slides_dir = dest.join("slides");
     std::fs::create_dir_all(&assets_dir).map_err(|e| DeckError::Io(assets_dir.display().to_string(), e))?;
     std::fs::create_dir_all(&slides_dir).map_err(|e| DeckError::Io(slides_dir.display().to_string(), e))?;
 
-    let size = detect_stage_size(html);
+    let size = if is_doc_scroll { detect_doc_stage_size(html) } else { detect_stage_size(html) };
     let google_fonts = extract_google_fonts(html);
     let mut uri_cache = HashMap::new();
+    let mut copied_docs = HashMap::new();
     let mut total_extracted = 0usize;
     let mut total_deduped = 0usize;
 
@@ -970,7 +1462,11 @@ fn try_import_multi_slide(html: &str, src: &Path, dest: &Path, rel_asset_prefix:
     total_extracted += ex;
     total_deduped += dd;
     std::fs::write(assets_dir.join("theme.css"), theme_css.as_bytes()).map_err(|e| DeckError::Io("theme.css".into(), e))?;
-    write_compat_css(dest, size.0, size.1)?;
+    if is_doc_scroll {
+        write_doc_compat_css(dest, size.0, size.1)?;
+    } else {
+        write_compat_css(dest, size.0, size.1)?;
+    }
 
     let mut head_links = String::new();
     for m in LINK_RE.find_iter(html) {
@@ -983,6 +1479,11 @@ fn try_import_multi_slide(html: &str, src: &Path, dest: &Path, rel_asset_prefix:
             head_links.push('\n');
         }
     }
+    let fit_script_tag = if is_doc_scroll {
+        "  <script defer src=\"../assets/imported/doc-fit.js\"></script>\n"
+    } else {
+        ""
+    };
 
     let (_, stripped_outer) = strip_hud_elements(body_range);
     let mut total_stripped = stripped_outer;
@@ -994,9 +1495,19 @@ fn try_import_multi_slide(html: &str, src: &Path, dest: &Path, rel_asset_prefix:
         let (deduped_sl, ex, dd) = dedup_data_uris(&no_shell, &assets_dir, "../assets/imported/", 1024, &mut uri_cache)?;
         total_extracted += ex;
         total_deduped += dd;
-        let rewritten_sl = prefix_relative_assets(&deduped_sl, rel_asset_prefix);
+        let linked_sl = if is_doc_scroll {
+            let eager = force_eager_images(&tag_root_od_slide(&deduped_sl));
+            resolve_local_doc_links(&eager, src_dir, dest, &mut copied_docs)
+        } else {
+            deduped_sl
+        };
+        let rewritten_sl = prefix_relative_assets(&linked_sl, rel_asset_prefix);
         let fallback_t = format!("Slide {}", idx + 1);
-        let stitle = extract_title_from_html(&rewritten_sl, &fallback_t);
+        let stitle = if select_titles.len() == raw_slides.len() {
+            select_titles[idx].clone()
+        } else {
+            extract_title_from_html(&rewritten_sl, &fallback_t)
+        };
         let doc = format!(
             r#"<!doctype html>
 <html lang="vi">
@@ -1006,7 +1517,7 @@ fn try_import_multi_slide(html: &str, src: &Path, dest: &Path, rel_asset_prefix:
   <title>{title}</title>
 {head_links}  <link rel="stylesheet" href="../assets/imported/theme.css">
   <link rel="stylesheet" href="../assets/imported/compat.css">
-</head>
+{fit_script_tag}</head>
 <body>
   <main class="stage">
 {content}
@@ -1017,6 +1528,7 @@ fn try_import_multi_slide(html: &str, src: &Path, dest: &Path, rel_asset_prefix:
             sw = size.0,
             title = stitle.replace('&', "&amp;").replace('<', "&lt;"),
             head_links = head_links,
+            fit_script_tag = fit_script_tag,
             content = rewritten_sl
         );
         let rel = format!("slides/{:02}.html", idx + 1);
@@ -1034,7 +1546,11 @@ fn try_import_multi_slide(html: &str, src: &Path, dest: &Path, rel_asset_prefix:
         version: 1,
         source_path: src.display().to_string(),
         source_name: src.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default(),
-        detector: "single_html_multi_slide".into(),
+        detector: if is_doc_scroll {
+            "single_html_document_slides".into()
+        } else {
+            "single_html_multi_slide".into()
+        },
         slide_count: slide_entries.len(),
         extracted_assets: total_extracted,
         deduped_assets: total_deduped,
@@ -1094,7 +1610,7 @@ pub fn import_html_file(src: &Path, dest: &Path) -> Result<ImportMeta, DeckError
     let tmp = dest.with_extension("part");
     let _ = std::fs::remove_dir_all(&tmp);
     std::fs::create_dir_all(&tmp).map_err(|e| DeckError::Io(tmp.display().to_string(), e))?;
-    let res = import_html_str(&html, src, &tmp, "../");
+    let res = import_html_str(&html, src, src.parent(), &tmp, "../");
     match res {
         Ok(meta) => {
             let _ = std::fs::remove_dir_all(dest);
@@ -1108,14 +1624,14 @@ pub fn import_html_file(src: &Path, dest: &Path) -> Result<ImportMeta, DeckError
     }
 }
 
-fn import_html_str(html: &str, src: &Path, dest: &Path, rel_asset_prefix: &str) -> Result<ImportMeta, DeckError> {
+fn import_html_str(html: &str, src: &Path, src_dir: Option<&Path>, dest: &Path, rel_asset_prefix: &str) -> Result<ImportMeta, DeckError> {
     if let Some(m) = try_import_opendeck_export(html, src, dest)? {
         return Ok(m);
     }
     if let Some(m) = try_import_bundle_sa(html, src, dest)? {
         return Ok(m);
     }
-    if let Some(m) = try_import_multi_slide(html, src, dest, rel_asset_prefix)? {
+    if let Some(m) = try_import_multi_slide(html, src, src_dir, dest, rel_asset_prefix)? {
         return Ok(m);
     }
     import_single_page(html, src, dest, rel_asset_prefix)
@@ -1232,7 +1748,7 @@ pub fn normalize_extracted_dir(dir: &Path, src_hint: Option<&Path>) -> Result<Im
             let s = p.to_string_lossy().replace('\\', "/");
             (!s.is_empty()).then_some(format!("../{s}/"))
         }).unwrap_or_else(|| "../".into());
-        let mut meta = import_html_str(&html, src_ref, dir, &entry_dir)?;
+        let mut meta = import_html_str(&html, src_ref, Some(dir), dir, &entry_dir)?;
         if meta.detector == "single_html_page" {
             meta.detector = "zip_web_export".into();
             write_import_meta(dir, &meta)?;
@@ -1371,5 +1887,68 @@ mod tests {
     fn detects_spa_needs_headless() {
         let html = r#"<!doctype html><html><head><script src="https://cdn.tailwindcss.com"></script><script type="text/babel">ReactDOM.createRoot(document.getElementById('root')).render(<App/>);</script></head><body><div id="root"></div></body></html>"#;
         assert!(detect_needs_headless(html));
+    }
+
+    #[test]
+    fn detector_2_document_scroll_figures_extracts_select_titles_woff2_and_doc_links() {
+        let tmp = std::env::temp_dir().join(format!("od-imp-doc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        let src_dir = tmp.join("src");
+        let out_dir = tmp.join("out");
+        std::fs::create_dir_all(&src_dir).unwrap();
+        let pdf_path = src_dir.join("tai lieu.pdf");
+        std::fs::write(&pdf_path, b"%PDF-1.4 sample").unwrap();
+        let src = src_dir.join("doc_deck.html");
+        let woff_b64 = "A".repeat(1200);
+        let html = format!(
+            r#"<!doctype html><html lang="vi"><head><style>
+@font-face {{ font-family: 'Be Vietnam Pro'; src: url('data:font/woff2;base64,{woff_b64}') format('woff2'); }}
+main {{ max-width: 1440px; margin: auto; }}
+</style></head><body>
+<header><div class="toolbar"><h1>29 Bài toán</h1><nav aria-label="Điều hướng tài liệu">
+<button id="prev">←</button>
+<select id="pages">
+<option value="1">01 / 03 · Trang bìa ảnh</option>
+<option value="2">02 / 03 · Phương án &amp; KPI</option>
+<option value="3">03 / 03 · Bảng đối chiếu</option>
+</select>
+<button id="next">→</button>
+</nav></div></header>
+<main>
+<figure id="trang-1"><img width="1920" height="1080" loading="lazy" src="data:image/png;base64,iVBORw0KGgo=" alt=""></figure>
+<figure id="trang-2" class="case-slide"><div class="case-body"><div class="case-grid"><section class="case-panel"><h3>Mục A</h3><p>Nội dung A</p></section><section class="case-panel"><h3>Mục B</h3><p>Nội dung B</p></section></div></div><figcaption class="brief-source"><a href="tai%20lieu.pdf#page=2">Tài liệu thật</a> · <a href="thieu.pdf#page=4">File thiếu</a></figcaption></figure>
+<figure id="trang-3" class="case-slide"><table><tr><td>01</td><td>Nội dung bảng</td></tr></table></figure>
+</main>
+<script>
+const slides = Array.from(document.querySelectorAll('figure'));
+function syncPage() {{}}
+function updateScrollSpacing() {{}}
+function goTo(n) {{ slides[n - 1].scrollIntoView(); }}
+</script></body></html>"#
+        );
+        std::fs::write(&src, html).unwrap();
+        let meta = import_html_file(&src, &out_dir).unwrap();
+        assert_eq!(meta.detector, "single_html_document_slides");
+        assert_eq!(meta.slide_count, 3);
+        let deck_json = std::fs::read_to_string(out_dir.join("deck.json")).unwrap();
+        assert!(deck_json.contains("\"size\": [\n    1440,\n    810\n  ]") || deck_json.contains("[1440, 810]"));
+        assert!(deck_json.contains("Trang bìa ảnh"));
+        assert!(deck_json.contains("Phương án & KPI"));
+        assert!(deck_json.contains("Bảng đối chiếu"));
+        assert!(out_dir.join("assets/imported/doc-fit.js").is_file());
+        assert!(out_dir.join("assets/docs/tai lieu.pdf").is_file());
+        let theme_css = std::fs::read_to_string(out_dir.join("assets/imported/theme.css")).unwrap();
+        assert!(theme_css.contains(".woff2"));
+        let s1 = std::fs::read_to_string(out_dir.join("slides/01.html")).unwrap();
+        assert!(s1.contains("loading=\"eager\""));
+        assert!(s1.contains("data-od-slide=\"1\""));
+        assert!(s1.contains("doc-fit.js"));
+        assert!(!s1.contains("<select"));
+        let s2 = std::fs::read_to_string(out_dir.join("slides/02.html")).unwrap();
+        assert!(s2.contains("../assets/docs/tai%20lieu.pdf#page=2"));
+        assert!(s2.contains("od-missing-doc-link"));
+        assert!(s2.contains("href=\"javascript:void(0)\""));
+        assert!(!s2.contains("href=\"thieu.pdf"));
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
