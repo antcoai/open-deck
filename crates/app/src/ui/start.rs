@@ -193,7 +193,7 @@ fn format_panel(a: &App) -> Element<'_, Msg> {
             pills = pills.push(button(r).padding([4, 9]).style(format_tile(on)).on_press(Msg::Format(f.id)));
         }
         out = out.push(row![
-            container(text(g.name()).size(11.5).font(SEMI).color(p.muted2).wrapping(Wrapping::None)).width(88).padding([4, 0]),
+            container(text(g.name()).size(11.5).font(SEMI).color(p.muted2).wrapping(Wrapping::None)).width(124).padding([4, 0]),
             pills.wrap().vertical_spacing(5),
         ].spacing(6));
     }
