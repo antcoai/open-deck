@@ -159,7 +159,6 @@ pub fn header(a: &App) -> Element<'_, Msg> {
         left = left.push(button(icon(ic::BADD, 18.0, p.ico)).padding([5, 7]).style(if a.menu == Some(Menu::Add) { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::Add))));
     }
     let right: Element<Msg> = if in_deck {
-        let lang_lbl = a.i18n.active_lang.as_deref().map(|c| c.to_ascii_uppercase()).unwrap_or_else(|| "Ngôn ngữ".into());
         let mut r = row![];
         if a.import_meta.is_some() {
             r = r.push(
@@ -169,8 +168,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
                     .on_press(Msg::SaveImportedDeck),
             );
         }
-        r.push(button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)))
-            .push(button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)))
+        r
             .push(web_toggle(a))
             .push(play_btn(a))
             .spacing(6).into()
@@ -557,6 +555,8 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             maket_item(a),
             item(None, "Mở thư mục gói", None, Msg::RevealDeck),
             item(None, "Tải lại gói", Some("Ctrl R"), Msg::ReloadDeck),
+            item(None, "Ngôn ngữ…", None, Msg::I18n(crate::i18nctl::I18nMsg::Open)),
+            item(None, "Chia sẻ…", None, Msg::Share(crate::sharectl::Sh::Open)),
             item(None, "Lưu lên đám mây…", None, Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
             item(None, "Kiểm chính tả & Rà soát…", None, Msg::Spell(crate::ui::diff_review::SpellMsg::Open)),
             item(None, "Kỹ năng AI (24) & Sandbox…", None, Msg::Skill(crate::ui::skills::SkillMsg::Open)),
