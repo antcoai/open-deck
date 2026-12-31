@@ -687,6 +687,9 @@ fn spawn_chromium(exe: &Path, dir: &Path, no_sandbox: bool) -> Result<Child> {
         "--enable-automation",
         "--disable-dev-shm-usage",
         "--disable-breakpad",
+        // Không chờ kho khoá hệ thống (GNOME Keyring / Keychain): kho đang khoá thì mọi trang http treo mãi
+        "--password-store=basic",
+        "--use-mock-keychain",
     ]);
     if no_sandbox {
         cmd.args(["--no-sandbox", "--disable-setuid-sandbox"]);
