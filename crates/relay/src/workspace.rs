@@ -562,6 +562,8 @@ async fn users_delete(State(r): State<Arc<Relay>>, h: HeaderMap, Path(id): Path<
         d.sessions.retain(|x| x.user != id);
         d.users.retain(|x| x.id != id);
     }
+    // kho maket riêng đi theo tài khoản
+    let _ = std::fs::remove_dir_all(r.maket_dir(&id));
     r.ws_save();
     StatusCode::NO_CONTENT.into_response()
 }

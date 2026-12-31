@@ -863,5 +863,24 @@
    ],
    "additionalProperties": false
   }
+ },
+ {
+  "name": "get_maket",
+  "description": "Kho maket sự kiện (phông sân khấu, băng rôn, phướn): mẫu riêng của người dùng và mẫu chung, xếp theo mức hợp và hay dùng. Gọi TRƯỚC khi làm phông, băng rôn, phướn mới: không có id thì xem danh sách, có id thì lấy HTML (ảnh của mẫu được chép vào bộ đang mở). Dùng lại mẫu đứng đầu, chỉ thay chữ.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "q": {
+     "type": "string",
+     "description": "mô tả sự kiện (vd: chào mừng đoàn công tác, tất niên công ty)"
+    },
+    "id": {
+     "type": "string",
+     "description": "id mẫu để lấy HTML"
+    }
+   },
+   "required": [],
+   "additionalProperties": false
+  }
  }
 ]

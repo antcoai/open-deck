@@ -105,6 +105,15 @@ pub struct Presence {
     pub others: Vec<Person>,
 }
 
+/// Một mẫu trong kho maket riêng trên máy chủ.
+#[derive(Debug, Clone, Default, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MaketEntry {
+    pub id: String,
+    pub updated_ms: i64,
+    pub deleted: bool,
+}
+
 /// Lỗi khi gọi máy chủ.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CloudError {
@@ -196,6 +205,19 @@ impl Cloud {
     fn url(&self, p: &str) -> String { format!("{}{p}", self.server) }
     fn get(&self, p: &str) -> reqwest::RequestBuilder { self.http.get(self.url(p)).bearer_auth(&self.token) }
     fn send(&self, m: reqwest::Method, p: &str) -> reqwest::RequestBuilder { self.http.request(m, self.url(p)).bearer_auth(&self.token) }
+
+    /// Kho maket riêng của tài khoản.
+    pub async fn maket_list(&self) -> R<Vec<MaketEntry>> { parse(self.get("/api/ws/maket").send().await).await }
+    pub async fn maket_get(&self, id: &str) -> R<Vec<u8>> {
+        let r = check(self.big.get(self.url(&format!("/api/ws/maket/{}", enc(id)))).bearer_auth(&self.token).send().await).await?;
+        Ok(r.bytes().await.map_err(net)?.to_vec())
+    }
+    pub async fn maket_put(&self, id: &str, updated_ms: i64, zip: Vec<u8>) -> R<()> {
+        check(self.big.put(self.url(&format!("/api/ws/maket/{}?updated={updated_ms}", enc(id)))).bearer_auth(&self.token).body(zip).send().await).await.map(|_| ())
+    }
+    pub async fn maket_delete(&self, id: &str, updated_ms: i64) -> R<()> {
+        check(self.send(reqwest::Method::DELETE, &format!("/api/ws/maket/{}?updated={updated_ms}", enc(id))).send().await).await.map(|_| ())
+    }
 
     pub async fn me(&self) -> R<WsUser> { parse(self.get("/api/ws/me").send().await).await }
     pub async fn logout(&self) -> R<()> { check(self.send(reqwest::Method::POST, "/api/ws/logout").send().await).await.map(|_| ()) }

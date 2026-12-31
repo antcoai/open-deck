@@ -20,7 +20,7 @@ impl Group {
             Group::Print => "In ấn",
             Group::Social => "Mạng xã hội",
             Group::Banner => "Banner, ảnh bìa",
-            Group::Outdoor => "Băng rôn, khẩu hiệu",
+            Group::Outdoor => "Maket, băng rôn",
             Group::Web => "Trang web",
         }
     }

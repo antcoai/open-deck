@@ -245,6 +245,12 @@ impl Tools {
                 let a = |k: &str| g(k).and_then(Value::as_str).map(str::to_string);
                 crate::kho::tool(a("field").as_deref(), a("q").as_deref(), a("id").as_deref()).await.map(text)
             }
+            "get_maket" => {
+                let d = self.deck_now()?;
+                let f = deck::format::resolve(d.format.as_deref(), d.size).unwrap_or(deck::format::default());
+                let a = |k: &str| g(k).and_then(Value::as_str).unwrap_or("");
+                crate::maket::tool(&crate::maket::hien_tai(), f, &d.root, a("q"), Some(a("id"))).map(text)
+            }
             "get_standard" => {
                 // bộ không phải trình chiếu: kỹ năng riêng của loại ấn phẩm (hướng dẫn + trang mẫu đúng khổ)
                 let fmt = self.ops.deck().and_then(|d| deck::format::resolve(d.format.as_deref(), d.size)).filter(|f| !f.is_slides());

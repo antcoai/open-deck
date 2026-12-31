@@ -538,6 +538,11 @@ fn item<'a>(icon_src: Option<&'static str>, title: &'a str, sub: Option<&'a str>
 
 fn sep<'a>() -> Element<'a, Msg> { container(Space::new()).height(1).width(Length::Fill).style(fill(pal().hair)).padding([0, 4]).into() }
 
+/// "Lưu vào kho maket" (chỉ với phông, băng rôn, phướn).
+fn maket_item(a: &App) -> Option<Element<'_, Msg>> {
+    a.maket_open().then(|| item(None, "Lưu vào kho maket", Some("Lần sau chỉ cần gõ một câu"), Msg::Maket(crate::maketctl::Mk::Save)))
+}
+
 /// Lề để hộp nổi nằm ngay dưới nút bánh răng, trái ba nút cửa sổ.
 fn under_gear() -> Padding { Padding { top: HEADER + 2.0, right: 3.0 * 46.0 + 10.0, ..Padding::ZERO } }
 
@@ -549,6 +554,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(Some(ic::BOPEN), "Mở bộ slide…", Some("Ctrl O"), Msg::PickFolder),
             item(Some(ic::BZIP), "Mở .zip / .pptx…", None, Msg::PickFile),
             sep(),
+            maket_item(a),
             item(None, "Mở thư mục gói", None, Msg::RevealDeck),
             item(None, "Tải lại gói", Some("Ctrl R"), Msg::ReloadDeck),
             item(None, "Lưu lên đám mây…", None, Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
@@ -606,6 +612,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         }
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
+            maket_item(a),
             item(None, "Đổi khổ…", Some("Trợ lý AI dàn lại từng trang"), Msg::Menu(Some(Menu::Format))),
             item(None, "Lưu lên đám mây…", None, Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
             item(None, "Kiểm chính tả & Rà soát…", None, Msg::Spell(crate::ui::diff_review::SpellMsg::Open)),

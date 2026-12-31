@@ -243,7 +243,7 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
             Group::Print => "Vd: Poster ngày hội đọc sách 21/4 ở thư viện trường, tông cam ấm, có lịch hoạt động và mã QR đăng ký…",
             Group::Social => "Vd: Bài đăng giới thiệu món trà sữa mới của quán, giảm 20% tuần này, phong cách trẻ trung…",
             Group::Banner => "Vd: Ảnh bìa fanpage cho tiệm hoa, tông hồng pastel, khẩu hiệu “Gửi yêu thương mỗi ngày”…",
-            Group::Outdoor => "Vd: Băng rôn chào mừng Đại hội Đoàn xã nhiệm kỳ 2027–2032, nền đỏ chữ vàng, treo ở cổng UBND…",
+            Group::Outdoor => "Gõ một câu là đủ. Vd: Chào mừng đoàn Sở Giáo dục về thăm trường THPT Nguyễn Trãi, 15/1/2027, tông xanh…",
             Group::Web => "Vd: Trang giới thiệu quán cà phê sân vườn ở Đà Lạt: menu nổi bật, giờ mở cửa, bản đồ, nút gọi đặt bàn…",
         },
         _ => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng… (gõ / để chọn kỹ năng)",
@@ -298,8 +298,9 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
     }
 
     let picker = ai_picker(a);
-    let busy = a.gm.selected && a.gm.busy;
-    let go_label = if busy { "Gamma đang tạo…".to_string() } else if a.gm.selected || a.format.is_slides() { "Tạo slide".into() } else { format!("Tạo {}", a.format.name.to_lowercase()) };
+    let mk = a.maket_on();
+    let busy = (a.gm.selected && a.gm.busy) || (mk && a.maket.busy);
+    let go_label = if busy { if mk { "Đang tạo…" } else { "Gamma đang tạo…" }.to_string() } else if a.gm.selected || a.format.is_slides() { "Tạo slide".into() } else { format!("Tạo {}", a.format.name.to_lowercase()) };
     let go = button(text(go_label).size(13.5).font(SEMI).color(p.on_acc).wrapping(Wrapping::None)).padding([7, 16]).style(ink_pill);
     let go = if busy { go } else { go.on_press(Msg::AiGo) };
 
@@ -338,6 +339,86 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
         out = out.push(gamma_job(j));
     }
     out.into()
+}
+
+/// Khung một mẫu maket: viền và nền xanh nhạt khi chọn.
+fn maket_tile(sel: bool) -> impl Fn(&iced::Theme, button::Status) -> button::Style {
+    move |_, st| {
+        let p = pal();
+        let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
+        button::Style {
+            background: Some(if sel { p.blue_soft } else if hov { p.hov } else { p.surface }.into()),
+            text_color: p.ink,
+            border: Border { color: if sel { p.blue } else { p.line2 }, width: if sel { 1.5 } else { 1.0 }, radius: 10.0.into() },
+            ..Default::default()
+        }
+    }
+}
+
+/// Mẫu maket dưới ô mô tả: xếp lại theo câu đang gõ (đúng loại sự kiện, hay dùng, kho riêng lên đầu).
+fn makets(a: &App, avail: f32) -> Element<'_, Msg> {
+    use crate::maketctl::Mk;
+    use ai::maket::{dang, loai_ten, Dang};
+    let p = pal();
+    let k = &a.maket;
+    let list = a.maket_list();
+    let ratio = a.format.w as f32 / a.format.h as f32;
+    // số cột theo bề ngang trang; ẩn bớt từ hàng thứ ba
+    let min = match dang(a.format) { Some(Dang::Ngang) => 290.0, Some(Dang::Doc) => 100.0, _ => 190.0 };
+    let avail = avail - 18.0;
+    let cols = ((avail + 8.0) / (min + 8.0)).floor().max(1.0);
+    let w = ((avail - 8.0 * (cols - 1.0)) / cols).floor() - 10.0;
+    let rows = cols as usize * 2;
+    let h = (w / ratio).round();
+    // câu đang gõ đã rõ loại sự kiện: báo trước mẫu app sẽ dùng
+    let auto = (k.sel.is_none() && a.maket_loai().is_some()).then(|| list.first().map(|u| u.id().to_string())).flatten();
+    let hint = match k.sel.as_ref().and_then(|id| list.iter().find(|u| u.id() == id)) {
+        Some(u) => format!("Đang chọn “{}”. Bấm lại để bỏ chọn.", u.ten()),
+        None => "Bấm chọn một mẫu, hoặc cứ gõ rồi bấm Tạo: app tự lấy mẫu hợp và hay dùng nhất.".to_string(),
+    };
+    let head = row![text("Mẫu").size(14).font(SEMI).color(p.ink), text(hint).size(12.5).color(p.muted2)].spacing(10).align_y(Alignment::Center);
+    let total = list.len();
+    let mut grid = row![].spacing(8);
+    for (i, u) in list.into_iter().enumerate() {
+        let id = u.id().to_string();
+        let on = k.sel.as_ref() == Some(&id);
+        // mẫu đang chọn luôn hiện, kể cả khi xếp sau
+        if !k.all && i >= rows && !on { continue }
+        let pic: Element<Msg> = match k.thumbs.get(&id) {
+            Some((_, b)) => image(b.clone()).width(w).height(h).content_fit(iced::ContentFit::Cover).into(),
+            None => container(text(u.ten().to_string()).size(12).font(SEMI).color(p.blue)).center_x(w).center_y(h).style(fill(p.blue_soft)).into(),
+        };
+        let sub = if auto.as_ref() == Some(&id) { "App sẽ dùng mẫu này".to_string() }
+            else if u.rieng() { format!("Của tôi · {} lần", u.dung()) }
+            else if u.dung() > 0 { format!("Đã dùng {} lần", u.dung()) } else { loai_ten(u.loai()).to_string() };
+        let strong = auto.as_ref() == Some(&id) || u.rieng();
+        let one = |s: String, size: f32| text(s).size(size).wrapping(iced::widget::text::Wrapping::None);
+        let face = column![
+            container(pic).clip(true).width(w).height(h),
+            container(one(u.ten().to_string(), 12.5).font(MEDIUM).color(p.ink)).width(w).clip(true),
+        ].spacing(5);
+        let mut foot = row![container(one(sub, 11.0).color(if strong { p.blue } else { p.muted2 })).width(Length::Fill).clip(true)].spacing(4).align_y(Alignment::Center);
+        if u.rieng() {
+            foot = if k.confirm.as_ref() == Some(&id) {
+                row![
+                    text("Bỏ khỏi kho?").size(11).color(p.danger).width(Length::Fill),
+                    button(text("Có").size(11)).padding([1, 6]).style(small).on_press(Msg::Maket(Mk::Remove(id.clone()))),
+                    button(text("Không").size(11)).padding([1, 6]).style(small).on_press(Msg::Maket(Mk::AskRemove(None))),
+                ].spacing(4).align_y(Alignment::Center)
+            } else { foot.push(button(text("×").size(13).color(p.muted2)).padding([0, 5]).style(flat).on_press(Msg::Maket(Mk::AskRemove(Some(id.clone()))))) };
+        }
+        grid = grid.push(column![
+            button(face).padding(5).style(maket_tile(on)).on_press(Msg::Maket(Mk::Pick(id))),
+            container(foot).width(w + 10.0).padding([0, 6]),
+        ].spacing(3));
+    }
+    let mut out = column![head, grid.wrap().vertical_spacing(10)].spacing(10);
+    if total > rows {
+        let t = if k.all { "Thu gọn".to_string() } else { format!("Xem tất cả {total} mẫu") };
+        out = out.push(button(text(t).size(13).font(MEDIUM).color(p.blue)).padding(0).style(|_, _| button::Style::default()).on_press(Msg::Maket(Mk::All)));
+    }
+    // trang chủ không cuộn ngoài: lưới mẫu chiếm phần còn lại và cuộn bên trong
+    container(scroll(container(out).width(Length::Fill).padding(Padding { right: 14.0, bottom: 10.0, ..Padding::ZERO })).height(Length::Fill)).width(Length::Fill).height(Length::Fill).into()
 }
 
 fn gamma_job(j: &gamma::JobView) -> Element<'_, Msg> {
@@ -697,12 +778,16 @@ fn home(a: &App, m: HomeMetrics) -> Element<'_, Msg> {
     if !a.home_search.trim().is_empty() { return col.push(library_section(a, m.inner_w, false)).into() }
     let head = if a.gm.selected || a.format.is_slides() {
         "Bạn muốn trình bày về điều gì?".to_string()
+    } else if a.maket_on() {
+        "Sự kiện của bạn là gì?".to_string()
     } else {
         format!("{} về điều gì?", a.format.name)
     };
     col = col.push(container(text(head).size(if m.compact_v { 22.0 } else { 28.0 }).font(SEMI).color(p.ink)).center_x(Length::Fill).center_y(m.hero_h));
     col = col.push(container(container(ai_box(a, m.compact_v)).width(m.ai_w)).center_x(Length::Fill));
     col = col.push(Space::new().height(6.0));
+    // maket: chỗ của thư viện nhường cho lưới mẫu (thư viện vẫn ở trang Slides)
+    if a.maket_on() { return col.push(makets(a, m.inner_w)).into() }
     col.push(library_section(a, m.inner_w, false)).into()
 }
 
