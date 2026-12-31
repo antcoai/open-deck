@@ -190,7 +190,7 @@ pub struct App {
     pub ai_files: Vec<PathBuf>,
     /// kiểu tạo ở ô Tạo slide: clone ảnh / clone web / lấy phong cách / slide từ web (None = bình thường)
     pub clone_mode: Option<crate::clonemode::CloneMode>,
-    /// bảng chọn khổ trong khung chat trang chủ đang mở
+    /// popup chọn khổ ở trang chủ đang mở
     pub format_open: bool,
     /// khổ của bộ sẽ tạo ở trang chủ (deck::format)
     pub format: &'static deck::format::Format,
@@ -1456,7 +1456,7 @@ impl App {
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
-            (true, false, "k") if !showing && !self.home_new && crate::ui::shell::is_home(self) => Some(iced::widget::operation::focus(crate::ui::shell::SEARCH_INPUT)),
+            (true, false, "k") if !showing && !self.home_new && !self.format_open && crate::ui::shell::is_home(self) => Some(iced::widget::operation::focus(crate::ui::shell::SEARCH_INPUT)),
             (true, false, "o") if !showing => Some(self.update(Msg::PickFolder)),
             (true, false, "r") if !showing && self.deck.is_some() => {
                 let p = self.deck_path.clone().or_else(|| self.prefs.recent().first().map(|r| PathBuf::from(&r.path)))?;
@@ -1504,6 +1504,7 @@ impl App {
         if name == "Escape" && self.cloud.login.is_some() { return self.update(Msg::Cloud(crate::cloudctl::Cl::LoginClose)) }
         if name == "Escape" && self.cloud.panel { return self.update(Msg::Cloud(crate::cloudctl::Cl::PanelClose)) }
         if name == "Escape" && self.home_new { self.home_new = false; return Task::none() }
+        if name == "Escape" && self.format_open { self.format_open = false; return Task::none() }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
             if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
@@ -2681,7 +2682,7 @@ impl App {
         // mốc in ra trước, bước kế tiếp chạy sau ~40 nhịp để kịp chụp màn hình
         match n {
             // trang chủ chụp kèm hàng kiểu tạo, đang chọn "Clone trang web"
-            // kèm bảng chọn khổ đang mở trong khung chat
+            // kèm popup chọn khổ đang mở
             90 => { self.clone_mode = Some(crate::clonemode::CloneMode::Web); self.ai_text = text_editor::Content::with_text("https://www.rust-lang.org lấy 2 màn đầu"); self.format_open = true; Task::none() }
             120 => { mark("home"); Task::none() }
             158 => { self.clone_mode = None; self.ai_text = text_editor::Content::new(); self.format_open = false; Task::none() }

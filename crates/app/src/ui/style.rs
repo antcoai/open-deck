@@ -889,18 +889,6 @@ pub fn icon<'a>(src: &'static str, size: f32, c: Color) -> iced::widget::Svg<'a>
     svg(svg::Handle::from_memory(src.as_bytes())).width(size).height(size).style(move |_, _| svg::Style { color: Some(c) })
 }
 
-pub fn format_tile(sel: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
-    move |_, s| {
-        let p = pal();
-        button::Style {
-            background: Some(Background::Color(if sel { p.blue_soft } else if hovered(s) { p.hov } else { tint(0.045) })),
-            text_color: p.ink,
-            border: Border { color: if sel { p.blue } else { Color::TRANSPARENT }, width: if sel { 1.5 } else { 1.0 }, radius: 999.0.into() },
-            ..Default::default()
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

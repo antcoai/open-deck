@@ -188,27 +188,49 @@ fn format_chip(a: &App) -> Element<'_, Msg> {
     button(r).padding([5, 8]).style(flat).on_press(Msg::FormatMenu(!a.format_open)).into()
 }
 
-/// Bảng chọn khổ gọn, mở ngay trong khung chat.
-fn format_panel(a: &App) -> Element<'_, Msg> {
+/// Popup chọn loại thiết kế và khổ (bấm nút khổ trên khung chat).
+pub fn format_layer(a: &App) -> Option<Element<'_, Msg>> {
     use deck::format::{Group, FORMATS};
+    if !a.format_open || a.gm.selected || a.page != Page::Start { return None }
     let p = pal();
-    let mut out = column![].spacing(5);
+    const GAP: f32 = 4.0;
+    const PAD: f32 = 12.0;
+    let w = (a.size.width - 80.0).clamp(300.0, 740.0) - PAD * 2.0;
+    let cols = if w >= 640.0 { 3.0 } else if w >= 420.0 { 2.0 } else { 1.0 };
+    let cw = ((w - GAP * (cols - 1.0)) / cols).floor();
+    let head = container(row![
+        text("Bạn muốn tạo gì?").size(16).font(SEMI).color(p.ink).width(Length::Fill),
+        button(icon(ic::WCLOSE, 11.0, p.ico)).padding(8).style(flat).on_press(Msg::FormatMenu(false)),
+    ].align_y(Alignment::Center)).padding(Padding { top: 12.0, right: 12.0, bottom: 8.0, left: 22.0 });
+    let mut col = Column::new().spacing(12).width(w);
     for g in Group::ALL {
-        let mut pills = Row::new().spacing(5);
+        let mut tiles = Row::new().spacing(GAP);
         for f in FORMATS.iter().filter(|f| f.group == g) {
             let on = a.format.id == f.id;
             let r = row![
-                container(format_shape(f, 13.0, on)).center(15),
-                text(f.name).size(12.5).font(if on { SEMI } else { MEDIUM }).color(p.ink).wrapping(Wrapping::None),
-            ].spacing(5).align_y(Alignment::Center);
-            pills = pills.push(button(r).padding([4, 9]).style(format_tile(on)).on_press(Msg::Format(f.id)));
+                container(format_shape(f, 26.0, on)).center(30),
+                column![
+                    text(f.name).size(13.5).font(if on { SEMI } else { MEDIUM }).color(p.ink).wrapping(Wrapping::None),
+                    text(one_line(f.note, cw - 62.0, 12.0)).size(12).color(p.muted).wrapping(Wrapping::None),
+                ].spacing(1).width(Length::Fill),
+            ].spacing(10).align_y(Alignment::Center);
+            tiles = tiles.push(button(r).width(cw).padding([7, 10]).clip(true).style(move |t, st| {
+                let mut b = create_tile(t, st);
+                if on { b.background = Some(pal().blue_soft.into()) }
+                b
+            }).on_press(Msg::Format(f.id)));
         }
-        out = out.push(row![
-            container(text(g.name()).size(11.5).font(SEMI).color(p.muted2).wrapping(Wrapping::None)).width(124).padding([4, 0]),
-            pills.wrap().vertical_spacing(5),
-        ].spacing(6));
+        col = col.push(column![
+            container(text(g.name()).size(12).font(SEMI).color(p.muted).wrapping(Wrapping::None)).padding([0, 10]),
+            tiles.wrap().vertical_spacing(GAP),
+        ].spacing(5));
     }
-    container(out).padding([6, 8]).into()
+    let body = crate::ui::style::scroll(container(col).padding(Padding { top: 4.0, right: PAD, bottom: 14.0, left: PAD }))
+        .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new().width(6).scroller_width(6)));
+    let max_body = (a.size.height - 48.0 - 50.0).max(200.0);
+    let boxed = container(column![head, container(body).max_height(max_body)].width(w + PAD * 2.0)).padding(1).style(dialog);
+    let scrim = mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::FormatMenu(false));
+    Some(iced::widget::opaque(stack![scrim, container(iced::widget::opaque(boxed)).center(Length::Fill)]))
 }
 
 fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
@@ -305,10 +327,7 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
     if (a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty()) && !a.gm.selected {
         col = col.push(container(files.wrap().vertical_spacing(5)).padding([0, 8]));
     }
-    let mut col = col.push(bar);
-    if a.format_open && !a.gm.selected {
-        col = col.push(container(Space::new()).height(1).width(Length::Fill).style(fill(p.line))).push(format_panel(a));
-    }
+    let col = col.push(bar);
 
     let boxed: Element<Msg> = container(col.spacing(4)).padding([6, 8]).style(card()).into();
     let mut out = column![boxed].spacing(8);

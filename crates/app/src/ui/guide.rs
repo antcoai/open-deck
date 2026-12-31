@@ -466,7 +466,7 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
             if a.error.is_some() { y += 36.0 + m.gap; }
             y += m.hero_h + m.gap;
             let ed_h = if m.compact_v { 56.0 } else { 68.0 };
-            let boxed_h = ed_h + 52.0 + if a.format_open { 145.0 } else { 0.0 } + if a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty() { 26.0 } else { 0.0 };
+            let boxed_h = ed_h + 52.0 + if a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty() { 26.0 } else { 0.0 };
             let ai_h = boxed_h;
             if at == "home_ai" {
                 return Some(R { x: m.left + (m.inner_w - m.ai_w) / 2.0, y, w: m.ai_w, h: ai_h });
