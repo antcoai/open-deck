@@ -339,7 +339,7 @@ fn gamma_job(j: &gamma::JobView) -> Element<'_, Msg> {
 }
 
 /// Cắt tên dài cho vừa một dòng của thẻ (ước lượng theo bề rộng chữ trung bình).
-fn one_line(s: &str, w: f32, size: f32) -> String {
+pub(crate) fn one_line(s: &str, w: f32, size: f32) -> String {
     let max = ((w / (size * 0.56)) as usize).max(6);
     if s.chars().count() <= max { return s.to_string() }
     let cut: String = s.chars().take(max - 1).collect();
@@ -540,14 +540,14 @@ pub fn create_layer(a: &App) -> Option<Element<'_, Msg>> {
 }
 
 /// Ô chọn phẳng: chỉ sáng nền khi rê, đậm hơn khi nhấn.
-fn create_tile(_t: &iced::Theme, s: button::Status) -> button::Style {
+pub(crate) fn create_tile(_t: &iced::Theme, s: button::Status) -> button::Style {
     let p = pal();
     let bg = match s { button::Status::Hovered => Some(p.hov), button::Status::Pressed => Some(p.sel), _ => None };
     button::Style { background: bg.map(Into::into), text_color: p.ink, border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }
 }
 
 /// Khung hộp thoại kiểu cửa sổ hệ thống: bo vừa, viền mảnh, bóng sâu.
-fn dialog(_t: &iced::Theme) -> container::Style {
+pub(crate) fn dialog(_t: &iced::Theme) -> container::Style {
     let p = pal();
     container::Style {
         background: Some(p.surface.into()),
@@ -610,7 +610,14 @@ fn projects_head(a: &App) -> Element<'_, Msg> {
     column![
         row![
             text("Dự án").size(22).font(SEMI).color(p.ink).width(Length::Fill),
-            button(text("Mở file").size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::PickFile),
+            // trang trống đã có nút lớn ở giữa
+            if videos && a.videos.is_empty() {
+                button(Space::new().height(17)).padding([7, 0]).style(flat)
+            } else if videos {
+                button(text("Tạo video").size(13).font(SEMI).wrapping(Wrapping::None)).padding([7, 14]).style(solid).on_press(Msg::Video(crate::videoctl::VideoMsg::OpenCreate))
+            } else {
+                button(text("Mở file").size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::PickFile)
+            },
         ].align_y(Alignment::Center),
         column![bar, container(Space::new()).width(Length::Fill).height(1).style(fill(p.line))],
     ].spacing(10).into()
@@ -736,8 +743,8 @@ fn videos(a: &App, w: f32) -> Element<'_, Msg> {
         container(column![
             icon(ic::VIDEOS, 32.0, p.muted2),
             text("Chưa có video").size(15).font(SEMI).color(p.ink),
-            text("Mở một thiết kế rồi bấm “Tạo video” để có bản thuyết trình kèm giọng đọc.").size(13).color(p.muted),
-            button(text("Chọn thiết kế").size(13).font(MEDIUM).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::Page(Page::Slides)),
+            text("Biến bộ slide thành video có giọng đọc và phụ đề.").size(13).color(p.muted),
+            button(text("Tạo video").size(13).font(SEMI).wrapping(Wrapping::None)).padding([8, 16]).style(solid).on_press(Msg::Video(crate::videoctl::VideoMsg::OpenCreate)),
         ].spacing(10).align_x(Alignment::Center)).center_x(Length::Fill).padding(56).into()
     } else if list.is_empty() {
         container(text("Không tìm thấy video nào.").size(14).color(p.muted)).center_x(Length::Fill).padding(40).into()
@@ -753,11 +760,7 @@ fn videos(a: &App, w: f32) -> Element<'_, Msg> {
         }
         container(crate::ui::style::scroll(grid).height(Length::Fill)).width(Length::Fill).height(Length::Fill).into()
     };
-    let mut col = column![head].spacing(12).height(Length::Fill);
-    if let Some(inv) = super::guide::invite_banner_wide(a, super::guide::GuideContext::Videos) {
-        col = col.push(inv);
-    }
-    col.push(body).into()
+    column![head, body].spacing(14).height(Length::Fill).into()
 }
 
 #[cfg(test)]

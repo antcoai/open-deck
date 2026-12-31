@@ -624,7 +624,7 @@ impl App {
     pub fn rail_px(&self) -> f32 {
         if self.deck.is_some() && matches!(self.page, Page::Deck | Page::Edit) { 0.0 } else { self.rail_w }
     }
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_open() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.shown() || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_open() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -645,7 +645,7 @@ impl App {
             Some(s) => {
                 let sh = &s.show;
                 let (cur, next) = layout::presenter(w, h);
-                let calm = self.ppop.is_none() && !sh.grid && !self.i18n.open && !self.video.open;
+                let calm = self.ppop.is_none() && !sh.grid && !self.i18n.open && !self.video.shown();
                 let cover = match sh.screen {
                     Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen. Bấm B để tiếp tục.".to_string()),
                     Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng. Bấm W để tiếp tục.".into()),
@@ -1077,6 +1077,12 @@ impl App {
         self.ai_send_now(text, fresh, acc_id, model_override)
     }
 
+    /// Nhờ trợ lý dựng bộ slide mới từ mô tả (không kèm tệp đang chọn ở trang chủ).
+    pub(crate) fn ai_new_deck(&mut self, text: String) -> Task<Msg> {
+        self.ai.files.clear();
+        self.ai_send(text, true)
+    }
+
     fn ai_send_now(&mut self, text: String, fresh: bool, account_id: String, model_override: Option<String>) -> Task<Msg> {
         let mut args = serde_json::json!({"text": text.trim(), "accountId": account_id, "files": self.ai.files});
         if let Some(m) = model_override.filter(|s| !s.is_empty()) {
@@ -1128,6 +1134,7 @@ impl App {
             ai::AiEvent::Changed(files) => {
                 // Nếu đang chạy lượt AI (gồm cả tạo bộ mới bằng create_deck), ghi nhận file để gợi ý HTML/SVG đẹp (0 token) & đồng bộ cộng tác
                 if self.ai.running {
+                    if let Some(w) = self.video.waiting.as_mut() { w.made = true }
                     crate::ui::vault::scan_ai_changed(self, &files);
                     crate::collabctl::record_ai_files(self, &files);
                 }
@@ -1445,7 +1452,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_open() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_open() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.shown() || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1489,7 +1496,7 @@ impl App {
         if name == "Escape" && self.spell.open { return crate::ui::diff_review::update(self, crate::ui::diff_review::SpellMsg::Close) }
         if name == "Escape" && self.skills.open { return crate::ui::skills::update(self, crate::ui::skills::SkillMsg::Close) }
         if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
-        if name == "Escape" && self.video.open { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
+        if name == "Escape" && self.video.shown() { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
         if name == "Escape" && self.ai.pending_send.is_some() { return self.update(Msg::AiCancelSend) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
         if name == "Escape" && self.mau.open { return self.update(Msg::Mau(crate::mauctl::Mau::Close)) }
@@ -1803,6 +1810,7 @@ impl App {
             Msg::CloneMode(m) => { self.clone_mode = if self.clone_mode == m { None } else { m }; self.ai.home_err = None; Task::none() }
             Msg::AiGo if self.gm.selected => self.update(Msg::Gm(Gm::Generate)),
             Msg::AiGo => {
+                self.video.waiting = None;
                 self.ai.home_err = None;
                 let mut t = self.ai_text.text();
                 if t.trim().is_empty() && self.ai_files.is_empty() { return Task::none() }
@@ -2616,13 +2624,14 @@ impl App {
         while let Ok(p) = self.ai.opened_rx.try_recv() {
             // trợ lý vừa tạo bộ slide mới: mở nó ở màn sửa, thẻ Trợ lý AI
             t.push(self.open(p));
+            if let Some(w) = self.video.waiting.as_mut() { w.path = self.deck_path.clone() }
             self.ed.right = RightTab::Ai;
             t.push(self.update(Msg::EditOpen));
         }
         t.push(self.ac_poll());
         t.push(self.cloud_tick());
         self.gamma_poll();
-        crate::videoctl::tick(self);
+        t.push(crate::videoctl::tick(self));
         crate::ui::diff_review::tick_status(self);
         crate::i18nctl::tick_status(self);
         t.push(crate::collabctl::tick(self));
