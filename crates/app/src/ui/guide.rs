@@ -193,7 +193,7 @@ const HOME_STEPS: &[GuideStep] = &[
         at: Some("home_templates"),
         visual: None,
         title: "Tạo mới từ mẫu & Brand Kit",
-        summary: "Bấm **Tạo mới** để **clone ảnh, trang web** hoặc mở các **mẫu dựng sẵn** cho họp, đào tạo hay gọi vốn (không tốn token). Đã cài **Brand Kit .odkit** thì chọn ở hàng “Màu” để đồng bộ ngay bảng màu thương hiệu.",
+        summary: "Bấm **Tạo mới** ở đầu thanh bên để **clone ảnh, trang web** hoặc mở các **mẫu dựng sẵn** cho họp, đào tạo hay gọi vốn (không tốn token). Đã cài **Brand Kit .odkit** thì chọn ở hàng “Màu” để đồng bộ ngay bảng màu thương hiệu.",
         shortcuts: &[],
         deep_tips: &[
             "Bộ mẫu dựng sẵn giữ sạch cấu trúc HTML/CSS chuẩn OpenDeck — rất dễ chỉnh sửa, dịch đa ngôn ngữ và xuất PowerPoint sửa được chữ.",
@@ -236,7 +236,7 @@ const DECK_STEPS: &[GuideStep] = &[
         summary: "Từ đây bạn mở **Chỉnh sửa**, chuyển **Ngôn ngữ (i18n)**, **Tạo video**, **Xuất file** (PDF/PPTX/HTML/PNG), **Chia sẻ**, **Đám mây** hoặc bấm **Trình chiếu (F5)**.",
         shortcuts: &[("Ctrl E", "Chỉnh sửa"), ("F5", "Trình chiếu"), ("Ctrl R", "Tải lại")],
         deep_tips: &[
-            "Nếu là **bản nhập tạm** từ file HTML/ZIP ngoài, bấm **Lưu thư viện** ở cột trái để giữ lâu dài trong “Slides của tôi”.",
+            "Nếu là **bản nhập tạm** từ file HTML/ZIP ngoài, bấm **Lưu thư viện** ở cột trái để giữ lâu dài trong mục “Dự án”.",
             "Xuất **PDF in ấn** tự thêm lề xén 3 mm và dấu cắt cho ấn phẩm (poster, tờ gấp, danh thiếp).",
         ],
         cta: None,
@@ -359,7 +359,7 @@ const VAULT_STEPS: &[GuideStep] = &[
         at: Some("home_rail"),
         visual: None,
         title: "Điều hướng nhanh giữa Kho & Trình sửa",
-        summary: "Dùng thanh điều hướng bên cạnh để quay về **Trang chủ**, **Slides của tôi**, hoặc mở lại bảng hướng dẫn **?** bất kỳ lúc nào.",
+        summary: "Dùng thanh điều hướng bên cạnh để quay về **Trang chủ**, **Dự án**, hoặc mở lại bảng hướng dẫn **?** bất kỳ lúc nào.",
         shortcuts: &[("Esc", "Đóng modal")],
         deep_tips: &[
             "Khi đang trong trình sửa slide, bấm biểu tượng **Kho** ở cuối cột Slide để mở kho tài sản dạng modal chèn nhanh.",
@@ -459,7 +459,8 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
         "home_rail" | "home_rail_foot" if rw == 0.0 => None,
         "home_rail" => Some(R { x: rx + 2.0, y: HEADER + 4.0, w: (rw - 6.0).max(46.0), h: (h - HEADER - 8.0).max(160.0) }),
         "home_rail_foot" => Some(R { x: rx + 4.0, y: (h - 140.0).max(HEADER), w: (rw - 10.0).max(44.0), h: 132.0 }),
-        "home_ai" | "home_dock" | "home_templates" if ctx == GuideContext::Home => {
+        "home_templates" if ctx == GuideContext::Home => Some(R { x: rx + 6.0, y: HEADER + 6.0, w: (rw - 17.0).max(44.0), h: 44.0 }),
+        "home_ai" | "home_dock" if ctx == GuideContext::Home => {
             let m = super::start::home_metrics(a);
             let mut y = HEADER + m.pad_v;
             if a.error.is_some() { y += 36.0 + m.gap; }
@@ -470,7 +471,7 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
             if at == "home_ai" {
                 return Some(R { x: m.left + (m.inner_w - m.ai_w) / 2.0, y, w: m.ai_w, h: ai_h });
             }
-            // hàng tiêu đề "Bộ slide của tôi": Mở file, Tạo mới
+            // hàng tiêu đề "Gần đây": Xem tất cả, Mở file
             y += ai_h + m.gap * 2.0 + 6.0;
             let one_row = m.inner_w >= 620.0;
             let tools_w = 218.0_f32.min(m.inner_w);

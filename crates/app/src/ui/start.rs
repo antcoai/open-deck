@@ -49,7 +49,7 @@ fn grid(w: f32) -> (usize, f32) {
     (n, ((w - CARD_GAP * (n - 1) as f32) / n as f32).floor())
 }
 
-fn max_w(a: &App) -> f32 { if a.page == Page::Videos { 1040.0 } else { 1120.0 } }
+fn max_w(_a: &App) -> f32 { 1120.0 }
 
 pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
     let rw = a.rail_w.clamp(crate::layout::RAIL_MIN, crate::layout::RAIL_MAX);
@@ -81,7 +81,7 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     let maxw = max_w(a);
 
     let inner: Element<Msg> = match a.page {
-        Page::Videos => videos(a),
+        Page::Videos => videos(a, m.inner_w),
         Page::Slides => library_section(a, m.inner_w, true),
         _ => home(a, m),
     };
@@ -589,36 +589,69 @@ pub(crate) fn matches(title: &str, query: &str) -> bool {
 /// Các bộ slide khớp bộ lọc và ô tìm kiếm, theo đúng thứ tự hiển thị.
 pub(crate) fn found(a: &App) -> Vec<&DeckItem> {
     a.library.iter().filter(|d| {
-        (match a.home_filter { HomeFilter::All => true, HomeFilter::Own => d.own, HomeFilter::Recent => !d.own }) && matches(&d.title, &a.home_search)
+        // bộ lọc chỉ có ở trang Dự án
+        (a.page == Page::Start || match a.home_filter { HomeFilter::All => true, HomeFilter::Own => d.own, HomeFilter::Recent => !d.own }) && matches(&d.title, &a.home_search)
     }).collect()
 }
 
-/// "Bộ slide của tôi": tiêu đề, lọc, mở/tạo và lưới thẻ cuộn bên trong phần cao còn lại.
+/// Đầu trang Dự án: tiêu đề, tab Thiết kế / Video và bộ lọc.
+fn projects_head(a: &App) -> Element<'_, Msg> {
+    let p = pal();
+    let videos = a.page == Page::Videos;
+    let tab = |label: &'static str, n: usize, on: bool, page: Page| -> Element<'static, Msg> {
+        let t = row![
+            text(label).size(14).font(if on { SEMI } else { MEDIUM }).color(if on { p.ink } else { p.muted }).wrapping(Wrapping::None),
+            text(n.to_string()).size(12.5).color(p.muted2),
+        ].spacing(6).align_y(Alignment::Center);
+        // vạch dưới tab đang chọn, đè lên nét ngang của cả hàng
+        let line = container(Space::new()).width(Length::Fill).height(2).style(fill(if on { p.ink } else { Color::TRANSPARENT }));
+        container(column![button(t).padding([6, 2]).style(tab_btn).on_press(Msg::Page(page)), line].spacing(3).width(Length::Shrink)).into()
+    };
+    let mut bar = row![
+        tab("Thiết kế", a.library.len(), !videos, Page::Slides),
+        tab("Video", a.videos.len(), videos, Page::Videos),
+        Space::new().width(Length::Fill),
+    ].spacing(20).align_y(Alignment::Center);
+    if !videos {
+        bar = bar.push(row![filter_tab(a, "Tất cả", HomeFilter::All), filter_tab(a, "Tự tạo", HomeFilter::Own), filter_tab(a, "Mở từ máy", HomeFilter::Recent)].spacing(2));
+    }
+    column![
+        row![
+            text("Dự án").size(22).font(SEMI).color(p.ink).width(Length::Fill),
+            button(text("Mở file").size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::PickFile),
+        ].align_y(Alignment::Center),
+        column![bar, container(Space::new()).width(Length::Fill).height(1).style(fill(p.line))],
+    ].spacing(10).into()
+}
+
+fn tab_btn(_t: &iced::Theme, _s: button::Status) -> button::Style { button::Style { text_color: pal().ink, ..Default::default() } }
+
+/// Lưới thiết kế. Trang chủ: "Gần đây", tối đa hai hàng. Trang Dự án (`full_page`): đủ tab và bộ lọc.
 fn library_section(a: &App, w: f32, full_page: bool) -> Element<'_, Msg> {
     let p = pal();
-    let list = found(a);
+    let mut list = found(a);
     let searching = !a.home_search.trim().is_empty();
-    let name = if searching { format!("{} kết quả", list.len()) } else if full_page { "Slides của tôi".into() } else { "Bộ slide của tôi".to_string() };
-    let title = text(name).size(if full_page { 22.0 } else { 17.0 }).font(SEMI).color(p.ink).wrapping(Wrapping::None);
-    let tabs = row![filter_tab(a, "Tất cả", HomeFilter::All), filter_tab(a, "Của tôi", HomeFilter::Own), filter_tab(a, "Mở gần đây", HomeFilter::Recent)].spacing(2);
-    let tools = row![
-        button(text("Mở file").size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::PickFile),
-        button(row![icon(ic::BADD, 14.0, p.surface), text("Tạo mới").size(13).font(SEMI).color(p.surface).wrapping(Wrapping::None)].spacing(6).align_y(Alignment::Center))
-            .padding([7, 14]).style(solid).on_press(Msg::HomeNew),
-    ].spacing(8).align_y(Alignment::Center);
-    let head: Element<Msg> = if w >= 620.0 {
-        row![title, tabs, Space::new().width(Length::Fill), tools].spacing(14).align_y(Alignment::Center).into()
-    } else {
-        column![row![title, Space::new().width(Length::Fill), tabs].align_y(Alignment::Center), tools].spacing(8).into()
+    let head: Element<Msg> = if full_page { projects_head(a) } else {
+        let name = if searching { format!("{} kết quả", list.len()) } else { "Gần đây".to_string() };
+        let mut r = row![text(name).size(17).font(SEMI).color(p.ink).wrapping(Wrapping::None).width(Length::Fill)].spacing(8).align_y(Alignment::Center);
+        if !searching && !a.library.is_empty() {
+            r = r.push(button(text("Xem tất cả").size(13).font(MEDIUM).wrapping(Wrapping::None)).padding([7, 11]).style(flat_muted).on_press(Msg::Page(Page::Slides)));
+        }
+        r.push(button(text("Mở file").size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::PickFile)).into()
     };
+    if !full_page && !searching { list.truncate(grid(w - GRID_PAD).0.max(2) * 2) }
 
     let mut inner = Column::new().spacing(CARD_GAP).padding(Padding { top: 2.0, right: GRID_PAD, bottom: 16.0, left: 0.0 });
     if a.library.is_empty() {
         inner = inner.push(empty_onboarding(w < 780.0));
     } else if list.is_empty() {
         inner = inner.push(container(column![
-            text("Không tìm thấy bộ slide nào.").size(14).color(p.muted),
-            button(text("Xoá tìm kiếm").size(13).font(MEDIUM).wrapping(Wrapping::None)).padding([6, 12]).style(outline).on_press(Msg::HomeSearch(String::new())),
+            text(if searching { "Không tìm thấy thiết kế nào." } else { "Chưa có thiết kế nào ở mục này." }).size(14).color(p.muted),
+            if searching {
+                button(text("Xoá tìm kiếm").size(13).font(MEDIUM).wrapping(Wrapping::None)).padding([6, 12]).style(outline).on_press(Msg::HomeSearch(String::new()))
+            } else {
+                button(text("Xem tất cả").size(13).font(MEDIUM).wrapping(Wrapping::None)).padding([6, 12]).style(outline).on_press(Msg::HomeFilter(HomeFilter::All))
+            },
         ].spacing(10).align_x(Alignment::Center)).center_x(Length::Fill).padding(40));
     } else {
         let (n, cw) = grid(w - GRID_PAD);
@@ -661,16 +694,16 @@ fn date(ms: u64) -> String { let w = when(ms); let d = w.split(' ').nth(1).unwra
 
 fn video_card<'a>(a: &'a App, v: &'a VideoItem, cw: f32) -> Element<'a, Msg> {
     let p = pal();
-    let ph = cw * 9.0 / 16.0;
+    let ph = (cw * 9.0 / 16.0).round();
     let poster: Element<Msg> = if v.has_poster {
         image(image::Handle::from_path(v.dir.join("poster.jpg"))).width(Length::Fill).height(ph).content_fit(iced::ContentFit::Cover).into()
     } else { container(Space::new()).width(Length::Fill).height(ph).style(fill(rgb(0x1f2937))).into() };
     let mut over = stack![poster];
     if v.status == "done" {
         over = over.push(container(container(text("▶").size(16).color(Color::WHITE)).center(52).style(panel(rgba(0x000000, 0.45), 26.0, None))).center(Length::Fill));
-        over = over.push(container(container(text(duration(v.duration)).size(12).font(SEMI).color(Color::WHITE)).padding([2, 6]).style(panel(rgba(0x000000, 0.75), 4.0, None))).width(Length::Fill).height(172).align_x(Alignment::End).align_y(Alignment::End).padding(8));
+        over = over.push(container(container(text(duration(v.duration)).size(12).font(SEMI).color(Color::WHITE)).padding([2, 6]).style(panel(rgba(0x000000, 0.75), 4.0, None))).width(Length::Fill).height(ph).align_x(Alignment::End).align_y(Alignment::End).padding(8));
     }
-    let poster = mouse_area(container(over).height(172).clip(true)).on_press(if v.status == "done" { Msg::VideoOpen(v.dir.join("video.mp4")) } else { Msg::Ignore });
+    let poster = mouse_area(container(over).height(ph).clip(true)).on_press(if v.status == "done" { Msg::VideoOpen(v.dir.join("video.mp4")) } else { Msg::Ignore });
     let meta = format!("{} · {} slide · {} · từ “{}”", date(v.created_at), v.count, mb(v.bytes), v.deck_title);
     let status: Element<Msg> = match v.status.as_str() {
         "done" => row![
@@ -703,16 +736,21 @@ fn video_card<'a>(a: &'a App, v: &'a VideoItem, cw: f32) -> Element<'a, Msg> {
     ]).width(cw).clip(true).style(panel(p.surface, 12.0, Some(p.line))).into()
 }
 
-fn videos(a: &App) -> Element<'_, Msg> {
+fn videos(a: &App, w: f32) -> Element<'_, Msg> {
     let p = pal();
     let list: Vec<&VideoItem> = a.videos.iter().filter(|v| matches(&v.title, &a.home_search)).collect();
-    let head = text("Videos của tôi").size(22).font(SEMI).color(p.ink);
+    let head = container(projects_head(a)).padding(Padding { right: GRID_PAD, ..Padding::ZERO });
     let body: Element<Msg> = if a.videos.is_empty() {
-        container(text("Chưa có video nào. Mở một bộ slide rồi bấm “Tạo video”.").size(14).color(p.muted2)).padding(24).width(Length::Fill).style(panel(p.surface, 14.0, Some(p.line))).into()
+        container(column![
+            icon(ic::VIDEOS, 32.0, p.muted2),
+            text("Chưa có video").size(15).font(SEMI).color(p.ink),
+            text("Mở một thiết kế rồi bấm “Tạo video” để có bản thuyết trình kèm giọng đọc.").size(13).color(p.muted),
+            button(text("Chọn thiết kế").size(13).font(MEDIUM).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::Page(Page::Slides)),
+        ].spacing(10).align_x(Alignment::Center)).center_x(Length::Fill).padding(56).into()
     } else if list.is_empty() {
         container(text("Không tìm thấy video nào.").size(14).color(p.muted)).center_x(Length::Fill).padding(40).into()
     } else {
-        let avail = (a.size.width - a.rail_w - 48.0).min(1040.0);
+        let avail = w - 14.0;
         let cols = (((avail + 18.0) / (270.0 + 18.0)).floor() as usize).max(1);
         let mut grid = Column::new().spacing(18).padding(Padding { top: 2.0, right: 14.0, bottom: 12.0, left: 0.0 });
         for ch in list.chunks(cols) {

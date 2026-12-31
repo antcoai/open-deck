@@ -127,7 +127,7 @@ pub const SEARCH_INPUT: &str = "home-search";
 fn search_box(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let w = (a.size.width * 0.34).clamp(200.0, 460.0);
-    let ph = if a.page == Page::Videos { "Tìm video" } else { "Tìm bộ slide" };
+    let ph = if a.page == Page::Videos { "Tìm video" } else { "Tìm thiết kế" };
     let field = iced::widget::text_input(ph, &a.home_search)
         .id(SEARCH_INPUT)
         .on_input(Msg::HomeSearch)
@@ -154,7 +154,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     let mut left = row![text("OpenDeck").size(14).font(BOLD).color(p.ink)].spacing(4).align_y(Alignment::Center);
     left = left.push(Space::new().width(4));
     if in_deck { left = left.push(icon_btn(ic::BSIDE, "Ẩn/hiện cột slide", Some(Msg::ToggleSide))); }
-    left = left.push(icon_btn(ic::BAINEW, "Về trang cá nhân", if in_deck { Some(Msg::Page(Page::Start)) } else { None }));
+    left = left.push(icon_btn(ic::BAINEW, "Về trang chủ", if in_deck { Some(Msg::Page(Page::Start)) } else { None }));
     left = left.push(icon_btn(ic::BBACKDECK, "Tới bộ slide đang mở", if has && !in_deck { Some(Msg::Page(Page::Deck)) } else { None }));
     if in_deck {
         left = left.push(menu_btn("Tệp", Msg::Menu(Some(Menu::File)), a.menu == Some(Menu::File)));
@@ -253,13 +253,22 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
     let rw = a.rail_w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
     let expanded = rw >= layout::RAIL_LABEL_THRESHOLD;
     let r = a.rail_right;
-    let theme_lbl = if expanded { p.name } else { "Đổi chủ đề giao diện" };
+    // nút tạo luôn ở trên cùng, tách khỏi các mục điều hướng
+    let plus = icon(ic::BADD, 16.0, p.surface);
+    let create: Element<Msg> = if expanded {
+        button(row![plus, text("Tạo mới").size(13).font(SEMI).wrapping(iced::widget::text::Wrapping::None)].spacing(8).height(Length::Fill).align_y(Alignment::Center))
+            .padding([0, 12]).width(Length::Fill).height(36).style(solid).on_press(Msg::HomeNew).into()
+    } else {
+        let b = button(container(plus).center(36)).padding(0).width(36).height(36).style(solid).on_press(Msg::HomeNew);
+        tooltip(b, container(text("Tạo mới").size(12)).padding([4, 8]).style(tip_box()), if r { tooltip::Position::Left } else { tooltip::Position::Right }).into()
+    };
     let col = column![
+        create,
+        Space::new().height(6),
         rail_btn(ic::HOME, "Trang chủ", a.page == Page::Start, expanded, r, Msg::Page(Page::Start)),
-        rail_btn(ic::SLIDES, "Slides của tôi", a.page == Page::Slides, expanded, r, Msg::Page(Page::Slides)),
-        rail_btn(ic::VIDEOS, "Videos của tôi", a.page == Page::Videos, expanded, r, Msg::Page(Page::Videos)),
+        rail_btn(ic::FOLDER, "Dự án", matches!(a.page, Page::Slides | Page::Videos), expanded, r, Msg::Page(Page::Slides)),
         Space::new().height(Length::Fill),
-        rail_btn(ic::PALETTE, theme_lbl, a.menu == Some(Menu::Theme), expanded, r, Msg::Menu(Some(Menu::Theme))),
+        rail_btn(ic::PALETTE, "Giao diện", a.menu == Some(Menu::Theme), expanded, r, Msg::Menu(Some(Menu::Theme))),
         rail_btn(ic::SETTINGS, "Cài đặt", a.settings_open, expanded, r, Msg::SettingsOpen(true)),
         rail_btn(ic::BHELP, "Hướng dẫn", a.guide.is_open(), expanded, r, Msg::Guide(crate::app::Guide::OpenHub)),
     ].spacing(4).padding([10, 10]).align_x(if expanded { Alignment::Start } else { Alignment::Center });
