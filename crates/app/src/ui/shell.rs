@@ -180,7 +180,11 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .push(web_toggle(a))
             .push(play_btn(a))
             .spacing(6).into()
-    } else { Space::new().into() };
+    } else {
+        // giao diện, cài đặt, hướng dẫn gom vào một nút
+        let on = a.menu == Some(Menu::App);
+        button(container(icon(ic::SETTINGS, 17.0, if on { p.ink } else { p.ico })).center(30)).padding(0).style(if on { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::App))).into()
+    };
     // trang chủ và thư viện: ô tìm kiếm nằm giữa thanh tiêu đề
     let on_home = is_home(a);
     let mid: Element<Msg> = if on_home { search_box(a) } else { Space::new().into() };
@@ -267,10 +271,6 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         Space::new().height(6),
         rail_btn(ic::HOME, "Trang chủ", a.page == Page::Start, expanded, r, Msg::Page(Page::Start)),
         rail_btn(ic::FOLDER, "Dự án", matches!(a.page, Page::Slides | Page::Videos), expanded, r, Msg::Page(Page::Slides)),
-        Space::new().height(Length::Fill),
-        rail_btn(ic::PALETTE, "Giao diện", a.menu == Some(Menu::Theme), expanded, r, Msg::Menu(Some(Menu::Theme))),
-        rail_btn(ic::SETTINGS, "Cài đặt", a.settings_open, expanded, r, Msg::SettingsOpen(true)),
-        rail_btn(ic::BHELP, "Hướng dẫn", a.guide.is_open(), expanded, r, Msg::Guide(crate::app::Guide::OpenHub)),
     ].spacing(4).padding([10, 10]).align_x(if expanded { Alignment::Start } else { Alignment::Center });
     let body = container(col).width((rw - 5.0).max(48.0)).height(Length::Fill).style(fill(p.bg));
     body.into()
@@ -553,6 +553,9 @@ fn item<'a>(icon_src: Option<&'static str>, title: &'a str, sub: Option<&'a str>
 
 fn sep<'a>() -> Element<'a, Msg> { container(Space::new()).height(1).width(Length::Fill).style(fill(pal().hair)).padding([0, 4]).into() }
 
+/// Lề để hộp nổi nằm ngay dưới nút bánh răng, trái ba nút cửa sổ.
+fn under_gear() -> Padding { Padding { top: HEADER + 2.0, right: 3.0 * 46.0 + 10.0, ..Padding::ZERO } }
+
 /// Hộp menu thả xuống đang mở (vẽ đè, bấm ra ngoài để đóng).
 pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     let m = a.menu?;
@@ -605,6 +608,17 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         }
         Menu::Ai => return ai_menu(a),
         Menu::Theme => return theme_popover(a),
+        Menu::App => {
+            let c = column![
+                item(Some(ic::PALETTE), "Giao diện", Some(pal().name), Msg::Menu(Some(Menu::Theme))),
+                item(Some(ic::SETTINGS), "Cài đặt", None, Msg::SettingsOpen(true)),
+                sep(),
+                item(Some(ic::BHELP), "Hướng dẫn", None, Msg::Guide(crate::app::Guide::OpenHub)),
+            ];
+            let boxed = container(c.spacing(2).width(220)).padding(6).style(pop(pal().surface, pal().line));
+            let layer = container(boxed).width(Length::Fill).align_x(Alignment::End).padding(under_gear());
+            return Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into());
+        }
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
             item(None, "Đổi khổ…", Some("Trợ lý AI dàn lại từng trang"), Msg::Menu(Some(Menu::Format))),
@@ -639,7 +653,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())
 }
 
-/// Popover chọn nhanh 8 theme (4 Sáng + 4 Tối): neo cạnh Rail ở các màn thường, hoặc góc trên phải ở màn Sửa.
+/// Popover chọn nhanh 8 theme (4 Sáng + 4 Tối): dưới nút bánh răng ở các màn thường, dưới menu Tệp ở màn xem, góc trên phải ở màn Sửa.
 fn theme_popover(a: &App) -> Option<Element<'_, Msg>> {
     let p = pal();
     let cur = current_theme();
@@ -677,22 +691,8 @@ fn theme_popover(a: &App) -> Option<Element<'_, Msg>> {
             .height(Length::Fill)
             .padding(Padding { top: HEADER + 2.0, right: 0.0, bottom: 0.0, left: 190.0 })
             .into()
-    } else if a.rail_right {
-        container(boxed)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Alignment::End)
-            .align_y(Alignment::End)
-            .padding(Padding { top: 0.0, right: a.rail_w + 8.0, bottom: 52.0, left: 0.0 })
-            .into()
     } else {
-        container(boxed)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Alignment::Start)
-            .align_y(Alignment::End)
-            .padding(Padding { top: 0.0, right: 0.0, bottom: 52.0, left: a.rail_w + 8.0 })
-            .into()
+        container(boxed).width(Length::Fill).align_x(Alignment::End).padding(under_gear()).into()
     };
     Some(
         stack![

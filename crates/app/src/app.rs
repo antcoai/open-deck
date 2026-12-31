@@ -29,7 +29,7 @@ pub enum HomeFilter { #[default] All, Own, Recent }
 
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format, Theme }
+pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format, Theme, App }
 
 /// Popup trên thanh của màn người trình bày.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
