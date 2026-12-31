@@ -16,6 +16,10 @@ pub const PRESET_LANGS: &[(&str, &str)] = &[
     ("zh", "中文"),
     ("fr", "Français"),
     ("de", "Deutsch"),
+    ("es", "Español"),
+    ("pt", "Português"),
+    ("ru", "Русский"),
+    ("id", "Bahasa Indonesia"),
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

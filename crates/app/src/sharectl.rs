@@ -23,6 +23,8 @@ impl std::fmt::Display for Ttl {
 
 #[derive(Debug, Clone)]
 pub enum Sh {
+    /// Nạp lại thông tin link cho tab Chia sẻ ở màn sửa.
+    Load,
     Open,
     Close,
     /// đăng lần đầu
@@ -124,6 +126,18 @@ impl App {
 
     pub fn share_update(&mut self, m: Sh) -> Task<Msg> {
         match m {
+            Sh::Load => {
+                self.share.err = None;
+                self.share.server = self.prefs.relay_url();
+                self.share.token = self.prefs.relay_token();
+                self.share.info = None;
+                if self.share_ref().is_some() { self.share_update(Sh::Refresh) } else { Task::none() }
+            }
+            Sh::Open if self.page == crate::app::Page::Edit && self.showing.is_none() => {
+                self.menu = None;
+                self.side = true;
+                self.update(Msg::EditLeft(crate::app::LeftTab::Share))
+            }
             Sh::Open => {
                 self.menu = None;
                 // chưa có tài khoản / máy chủ: hỏi đăng nhập bằng popup trước

@@ -37,7 +37,7 @@ pub enum PPop { Timer, Engage, Remote, Display, I18n }
 
 /// Bảng nhỏ góc phải khi xuất file (export.js).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum LeftTab { Slides, Comps, Forms }
+pub enum LeftTab { Slides, Comps, Forms, Langs, Share }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RightTab { Props, Ai }
 
@@ -624,7 +624,12 @@ impl App {
     pub fn rail_px(&self) -> f32 {
         if self.deck.is_some() && matches!(self.page, Page::Deck | Page::Edit) { 0.0 } else { self.rail_w }
     }
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.shown() || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_open() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    /// Khung giữa của màn sửa đang là biểu mẫu hay bảng dịch thay cho slide.
+    pub(crate) fn center_form(&self) -> bool {
+        self.ed.left == LeftTab::Forms || (self.ed.left == LeftTab::Langs && self.i18n.table_open())
+    }
+
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.video.shown() || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_open() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -638,14 +643,14 @@ impl App {
                 // khung xem trước chỉ hiện ở màn bộ slide (không có thanh bên): giữ nguyên chỗ cả khi đang ẩn,
                 // vì vừa dời vừa hiện lại thì webview vẽ lệch
                 v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, 0.0, self.rail_right, self.deck_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
-                let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && self.ed.left != LeftTab::Forms;
+                let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && !self.center_form();
                 v.push((Slot::Edit, self.main, layout::edit_view_custom(w, h, self.side, self.ed.right == RightTab::Props, self.edit_left_ratio, self.edit_right_ratio, self.notes_ratio), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
             }
             Some(s) => {
                 let sh = &s.show;
                 let (cur, next) = layout::presenter(w, h);
-                let calm = self.ppop.is_none() && !sh.grid && !self.i18n.open && !self.video.shown();
+                let calm = self.ppop.is_none() && !sh.grid && !self.video.shown();
                 let cover = match sh.screen {
                     Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen. Bấm B để tiếp tục.".to_string()),
                     Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng. Bấm W để tiếp tục.".into()),
@@ -784,6 +789,7 @@ impl App {
                 self.import_meta = imeta.clone();
                 self.import_fonts_busy = false;
                 self.import_headless_busy = false;
+                if self.deck.as_ref().is_none_or(|o| o.root != d.root) { self.i18n.reset_for_deck() }
                 self.i18n.refresh(&d.root, &d.slides);
                 self.deck = Some(d.clone());
                 self.deck_path = Some(p);
@@ -1075,6 +1081,15 @@ impl App {
             return self.sync();
         }
         self.ai_send_now(text, fresh, acc_id, model_override)
+    }
+
+    /// Nạp dữ liệu cho tab trái vừa mở.
+    fn enter_left(&mut self) -> Task<Msg> {
+        match self.ed.left {
+            LeftTab::Langs => { crate::i18nctl::enter(self); Task::none() }
+            LeftTab::Share => self.update(Msg::Share(crate::sharectl::Sh::Load)),
+            _ => Task::none(),
+        }
     }
 
     /// Nhờ trợ lý dựng bộ slide mới từ mô tả (không kèm tệp đang chọn ở trang chủ).
@@ -1452,7 +1467,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_open() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.shown() || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_open() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.video.shown() || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1495,7 +1510,6 @@ impl App {
         if name == "Escape" && self.vault.open && self.page != Page::Vault { return crate::ui::vault::update(self, crate::ui::vault::VaultMsg::Close) }
         if name == "Escape" && self.spell.open { return crate::ui::diff_review::update(self, crate::ui::diff_review::SpellMsg::Close) }
         if name == "Escape" && self.skills.open { return crate::ui::skills::update(self, crate::ui::skills::SkillMsg::Close) }
-        if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
         if name == "Escape" && self.video.shown() { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
         if name == "Escape" && self.ai.pending_send.is_some() { return self.update(Msg::AiCancelSend) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
@@ -2018,7 +2032,7 @@ impl App {
                             self.deck_left_ratio = ((pt.x - rail_off) / w).clamp(layout::MIN_DECK_LEFT_RATIO, layout::MAX_DECK_LEFT_RATIO);
                         }
                         DragSplit::EditLeft => {
-                            self.edit_left_ratio = (pt.x / w).clamp(layout::MIN_EDIT_LEFT_RATIO, layout::MAX_EDIT_LEFT_RATIO);
+                            self.edit_left_ratio = ((pt.x - layout::EDIT_RAIL) / w).clamp(layout::MIN_EDIT_LEFT_RATIO, layout::MAX_EDIT_LEFT_RATIO);
                         }
                         DragSplit::EditRight => {
                             self.edit_right_ratio = ((w - pt.x) / w).clamp(layout::MIN_EDIT_RIGHT_RATIO, layout::MAX_EDIT_RIGHT_RATIO);
@@ -2303,9 +2317,17 @@ impl App {
                 self.page = Page::Edit;
                 self.ed.comps = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.components())).unwrap_or_default();
                 let t = self.edit_load("");
-                Task::batch([t, self.sync()])
+                Task::batch([t, self.enter_left(), self.sync()])
             }
-            Msg::EditLeft(t) => { self.ed.left = t; self.forms_flush(); self.sync() }
+            Msg::EditLeft(t) => {
+                self.forms_flush();
+                let was = std::mem::replace(&mut self.ed.left, t);
+                let mut ts = Vec::new();
+                if was == LeftTab::Langs { ts.push(crate::i18nctl::flush(self)) }
+                ts.push(self.enter_left());
+                ts.push(self.sync());
+                Task::batch(ts)
+            }
             Msg::EditRight(t) => {
                 self.ed.right = t;
                 let show = t == RightTab::Props;
@@ -2634,7 +2656,7 @@ impl App {
         self.gamma_poll();
         t.push(crate::videoctl::tick(self));
         crate::ui::diff_review::tick_status(self);
-        crate::i18nctl::tick_status(self);
+        t.push(crate::i18nctl::tick(self));
         t.push(crate::collabctl::tick(self));
         if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
@@ -2767,6 +2789,8 @@ impl App {
                 Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::EditLeft(LeftTab::Forms))])
             }
             2840 => { mark("editforms"); Task::none() }
+            2843 => self.update(Msg::EditLeft(LeftTab::Langs)),
+            2856 => { mark("editlangs"); Task::none() }
             2860 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start))]),
             2900 => self.update(Msg::Menu(Some(Menu::Ai))),
             2960 => { mark("aimenu"); Task::none() }
@@ -2787,7 +2811,9 @@ impl App {
             3560 => { mark(&format!("shareurl {}", self.share.info.as_ref().map(|i| i.url.clone()).unwrap_or_default())); Task::none() }
             3660 => self.update(Msg::Share(crate::sharectl::Sh::Refresh)),
             3740 => { mark(&format!("sharestats opens={}", self.share.info.as_ref().map(|i| i.stats.opens).unwrap_or(0))); mark("share"); Task::none() }
-            3780 => self.update(Msg::Share(crate::sharectl::Sh::Close)),
+            3744 => Task::batch([self.update(Msg::Share(crate::sharectl::Sh::Close)), self.update(Msg::EditOpen), self.update(Msg::EditLeft(LeftTab::Share))]),
+            3768 => { mark("editshare"); Task::none() }
+            3780 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Deck))]),
             // workspace đám mây (cùng máy chủ): đăng ký → đưa lên → bình luận → lưu v2 → xung đột → tải bản mới
             3784 => { self.cloud.email = "selftest@opendeck.vn".into(); self.update(Msg::Cloud(crate::cloudctl::Cl::LoginOpen(crate::cloudctl::After::Share))) }
             3796 => { mark("sharelogin"); Task::none() }

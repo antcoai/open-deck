@@ -33,7 +33,6 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if id != a.main { return container(iced::widget::Space::new()).into() }
     if a.showing.is_some() {
         let mut st = stack![presenter::view(a)];
-        if let Some(il) = i18n::layer(a) { st = st.push(il); }
         if let Some(t) = shell::toast_layer(a) { st = st.push(t); }
         return resize_edges(st.into());
     }
@@ -70,7 +69,6 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     if let Some(c) = kho::layer(a) { st = st.push(c); }
     if let Some(sp) = diff_review::layer(a) { st = st.push(sp); }
     if let Some(sk) = skills::layer(a) { st = st.push(sk); }
-    if let Some(il) = i18n::layer(a) { st = st.push(il); }
     if let Some(vd) = video::layer(a) { st = st.push(vd); }
     if let Some(ac) = ai::confirm_layer(a) { st = st.push(ac); }
     // Hộp Tài khoản AI luôn nổi trên mọi modal (Cài đặt, Chia sẻ, Ngôn ngữ…) để không bao giờ bị che khuất.

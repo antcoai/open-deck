@@ -74,9 +74,12 @@ pub fn deck_preview_custom(win_w: f32, win_h: f32, side_shown: bool, rail_w: f32
 }
 
 // ── màn sửa slide (editor.css) ──
+/// Dải biểu tượng chọn tab ở mép trái màn sửa.
+pub const EDIT_RAIL: f32 = 72.0;
+/// Bề rộng cả cột trái (dải tab + nội dung tab).
 pub fn edit_left_w(win_w: f32, ratio: f32) -> f32 {
     let r = ratio.clamp(MIN_EDIT_LEFT_RATIO, MAX_EDIT_LEFT_RATIO);
-    (win_w * r).clamp(160.0, (win_w * 0.36).max(200.0))
+    EDIT_RAIL + (win_w * r).clamp(160.0, (win_w * 0.36).max(200.0))
 }
 pub fn edit_right_w(win_w: f32, ratio: f32) -> f32 {
     let r = ratio.clamp(MIN_EDIT_RIGHT_RATIO, MAX_EDIT_RIGHT_RATIO);

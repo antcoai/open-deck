@@ -233,7 +233,7 @@ const DECK_STEPS: &[GuideStep] = &[
         at: Some("deck_header"),
         visual: None,
         title: "Thanh công cụ nhanh trên bộ slide",
-        summary: "Từ đây bạn mở **Chỉnh sửa**, chuyển **Ngôn ngữ (i18n)**, **Tạo video**, **Xuất file** (PDF/PPTX/HTML/PNG), **Chia sẻ**, **Đám mây** hoặc bấm **Trình chiếu (F5)**.",
+        summary: "Từ đây bạn mở **Chỉnh sửa**, chuyển **Ngôn ngữ (i18n)**, **Tạo video**, **Xuất file** (PDF/PPTX/HTML/PNG), **Chia sẻ** hoặc bấm **Trình chiếu (F5)**.",
         shortcuts: &[("Ctrl E", "Chỉnh sửa"), ("F5", "Trình chiếu"), ("Ctrl R", "Tải lại")],
         deep_tips: &[
             "Nếu là **bản nhập tạm** từ file HTML/ZIP ngoài, bấm **Lưu thư viện** ở cột trái để giữ lâu dài trong mục “Dự án”.",

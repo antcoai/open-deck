@@ -278,7 +278,6 @@ fn popup(a: &App) -> Option<Element<'_, Msg>> {
             }
             c = c.push(container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE2)));
             c = c.push(row![
-                button(text("Quản lý / Dịch…").size(12.5).color(P_TXT)).padding([6, 10]).style(p_tb).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
                 Space::new().width(Length::Fill),
                 button(text("Xong").size(12.5).font(SEMI).color(Color::WHITE)).padding([6, 14]).style(p_pri).on_press(Msg::PPop(None)),
             ].align_y(Alignment::Center));

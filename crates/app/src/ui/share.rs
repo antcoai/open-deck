@@ -177,6 +177,74 @@ fn fresh(a: &App) -> Element<'_, Msg> {
     ].spacing(10))
 }
 
+/// Nút rộng hết cột.
+fn wide<'a>(t: &'a str, style: fn(&iced::Theme, button::Status) -> button::Style, m: Option<Msg>) -> Element<'a, Msg> {
+    button(container(text(t).size(13).font(SEMI).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill)).width(Length::Fill).padding([9, 8]).style(style).on_press_maybe(m).into()
+}
+
+/// Tab Chia sẻ ở cột trái màn sửa.
+pub fn tab(a: &App) -> Element<'_, Msg> {
+    let p = pal();
+    let s = &a.share;
+    let busy = s.busy.is_some();
+    let act = |m: Msg| (!busy).then_some(m);
+    let web = a.deck.as_ref().is_some_and(|d| d.is_web());
+    let hint = |t: String| text(t).size(12.5).color(p.muted);
+    let mut c = Column::new().spacing(12).padding(iced::Padding { top: 12.0, right: 12.0, bottom: 16.0, left: 16.0 });
+    c = c.push(text("Chia sẻ").size(15).font(SEMI).color(p.ink));
+    if let Some(e) = &s.err { c = c.push(note(e.clone(), p.danger, p.danger_bg)) }
+    let pass = |has: bool| text_input(if has { "Đã đặt, nhập để đổi" } else { "Không bắt buộc" }, &s.pass).secure(true).on_input(|v| Msg::Share(Sh::Pass(v))).padding([8, 10]).size(13).style(input);
+    let ttl = |now: Ttl| pick_list(Ttl::ALL, Some(now), |t| Msg::Share(Sh::Ttl(t))).width(Length::Fill).text_size(13).padding([8, 10]).menu_style(menu_style).style(pick_style);
+    let field = |t: &'static str, e: Element<'static, Msg>| column![text(t).size(12.5).font(MEDIUM).color(p.muted), e].spacing(5);
+    let dl = if web { "Cho tải trang web" } else { "Cho tải bộ slide" };
+    match (&s.info, a.share_ref().is_some()) {
+        (Some(i), _) => {
+            let (t, fg, bg) = if !i.enabled { ("Link đã thu hồi".to_string(), p.danger, p.danger_bg) } else if !i.active { ("Link đã hết hạn".into(), p.danger, p.danger_bg) } else { (format!("Đang mở · bản {}", i.version), p.ok, p.ok_bg) };
+            c = c.push(note(t, fg, bg));
+            c = c.push(container(container(svg(svg::Handle::from_memory(remote::qr_svg(&i.url).into_bytes())).width(120).height(120)).padding(6).style(panel(Color::WHITE, 10.0, None))).center_x(Length::Fill));
+            c = c.push(container(text(i.url.clone()).size(12.5).color(p.ink).wrapping(iced::widget::text::Wrapping::Glyph)).padding([8, 10]).width(Length::Fill).style(panel(tint(0.055), 8.0, None)));
+            c = c.push(wide("Chép link", ink_pill, Some(Msg::Share(Sh::Copy(i.url.clone())))));
+            c = c.push(row![wide("Mở", outline, Some(Msg::Share(Sh::OpenUrl))), wide("Mã nhúng", outline, Some(Msg::Share(Sh::Copy(i.embed.clone()))))].spacing(6));
+            c = c.push(column![wide("Cập nhật nội dung", outline, act(Msg::Share(Sh::Republish))), hint("Đăng bản mới nhất, link giữ nguyên.".into())].spacing(5));
+            c = c.push(checkbox(i.download).label(dl).on_toggle_maybe((!busy).then_some(|v| Msg::Share(Sh::Download(v)))).size(16).text_size(13));
+            c = c.push(field("Hạn dùng", ttl(match i.expires_ms { None => Ttl::Never, Some(_) => s.ttl() }).into()));
+            if let Some(e) = i.expires_ms { c = c.push(hint(format!("Hết hạn {}", fmt_time(e)))) }
+            c = c.push(column![text("Mật khẩu").size(12.5).font(MEDIUM).color(p.muted), pass(i.has_password).on_submit(Msg::Share(Sh::SetPass))].spacing(5));
+            if !s.pass.trim().is_empty() { c = c.push(wide("Đặt mật khẩu", outline, act(Msg::Share(Sh::SetPass)))) } else if i.has_password { c = c.push(wide("Bỏ mật khẩu", outline, act(Msg::Share(Sh::ClearPass)))) }
+            let st = &i.stats;
+            let total: u64 = if i.kind == "web" { st.section_ms.values().sum() } else { st.slide_ms.iter().sum() };
+            let line = |k: &'static str, v: String| row![text(k).size(13).color(p.muted).width(Length::Fill), text(v).size(13).font(SEMI).color(p.ink)];
+            c = c.push(column![
+                row![text("Lượt xem").size(13).font(SEMI).color(p.ink).width(Length::Fill), button(text("Làm mới").size(12.5)).padding([2, 4]).style(flat_muted).on_press_maybe(act(Msg::Share(Sh::Refresh)))].align_y(Alignment::Center),
+                line("Lượt mở", st.opens.to_string()), line("Người xem", st.visitors.to_string()), line("Tổng thời gian", dur(total)),
+            ].spacing(5));
+            c = c.push(column![
+                if i.enabled { wide("Thu hồi link", outline, act(Msg::Share(Sh::Enabled(false)))) } else { wide("Mở lại link", outline, act(Msg::Share(Sh::Enabled(true)))) },
+                container(danger("Gỡ hẳn link", act(Msg::Share(Sh::Delete)))).center_x(Length::Fill),
+            ].spacing(6));
+        }
+        (None, true) if busy => c = c.push(hint("Đang tải thông tin link…".into())),
+        (None, true) => {
+            c = c.push(hint("Không đọc được link đã tạo. Kiểm tra mạng rồi thử lại.".into()));
+            c = c.push(wide("Làm mới", outline, Some(Msg::Share(Sh::Refresh)))).push(container(danger("Quên link này", Some(Msg::Share(Sh::Deleted(Ok(())))))).center_x(Length::Fill));
+        }
+        (None, false) => {
+            c = c.push(hint(format!("Ai có link đều xem được {} trên trình duyệt, kể cả khi app đã tắt.{}", if web { "trang web" } else { "bộ slide" }, if web { "" } else { " Ghi chú của bạn không được gửi đi." })));
+            if a.share_cred().is_none() {
+                c = c.push(wide("Đăng nhập để tạo link", ink_pill, Some(Msg::Cloud(crate::cloudctl::Cl::LoginOpen(crate::cloudctl::After::Share)))));
+                c = c.push(button(text(if s.advanced { "Ẩn nâng cao" } else { "Dùng máy chủ riêng" }).size(12.5)).padding([2, 0]).style(flat_muted).on_press(Msg::Share(Sh::Advanced)));
+                if s.advanced { c = c.push(server_box(a)) }
+            } else {
+                c = c.push(checkbox(s.download).label(dl).on_toggle(|v| Msg::Share(Sh::Download(v))).size(16).text_size(13));
+                c = c.push(field("Hạn dùng", ttl(s.ttl()).into()));
+                c = c.push(column![text("Mật khẩu").size(12.5).font(MEDIUM).color(p.muted), pass(false)].spacing(5));
+                c = c.push(wide(if busy { "Đang tạo link…" } else { "Tạo link" }, ink_pill, act(Msg::Share(Sh::Create))));
+            }
+        }
+    }
+    crate::ui::style::scroll(c).height(Length::Fill).into()
+}
+
 pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let p = pal();
     let s = &a.share;

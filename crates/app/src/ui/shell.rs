@@ -62,10 +62,7 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     let undo = icon_btn(ic::BUNDO, "Hoàn tác (Ctrl/⌘Z)", a.ed.undo.then(|| Msg::EditCmd("undo", serde_json::Value::Null)));
     let redo = icon_btn(ic::BREDO, "Làm lại (Ctrl/⌘⇧Z)", a.ed.redo.then(|| Msg::EditCmd("redo", serde_json::Value::Null)));
     let theme_btn = icon_btn(ic::PALETTE, "Đổi chủ đề giao diện", Some(Msg::Menu(Some(Menu::Theme))));
-    let lang_lbl = a.i18n.active_lang.as_deref().map(|c| c.to_ascii_uppercase()).unwrap_or_else(|| "Ngôn ngữ".into());
-    let mut right = row![undo, redo, theme_btn, Space::new().width(4),
-        button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
-    ].spacing(4).align_y(Alignment::Center);
+    let mut right = row![undo, redo, theme_btn, Space::new().width(4)].spacing(4).align_y(Alignment::Center);
     if a.collab.connected {
         right = right.push(
             button(text("Ghim góp ý").size(12.5).font(MEDIUM).color(p.warn).wrapping(iced::widget::text::Wrapping::None))
@@ -83,8 +80,6 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
         );
     }
     let right = right
-        .push(button(row![icon(ic::CLOUD, 15.0, p.ink), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)))
-        .push(button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)))
         .push(web_toggle(a))
         .push(play_btn(a));
     let title_el: Element<'_, Msg> = if title.is_empty() {
@@ -175,7 +170,6 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             );
         }
         r.push(button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)))
-            .push(button(row![icon(ic::CLOUD, 15.0, p.ink), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)))
             .push(button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)))
             .push(web_toggle(a))
             .push(play_btn(a))
@@ -216,15 +210,6 @@ fn web_toggle(a: &App) -> Element<'_, Msg> {
     let seg = |t: &'static str, on: bool, m: Msg| button(text(t).size(13.5).color(if on { p.ink } else { p.muted })).padding([4, 10]).style(if on { rail_on } else { flat }).on_press(m);
     container(row![seg("Máy tính", !a.web_phone, Msg::WebPhone(false)), seg("Điện thoại", a.web_phone, Msg::WebPhone(true))].spacing(2))
         .padding(2).style(panel(p.surface2, 8.0, Some(p.line))).into()
-}
-
-/// Nhãn nút Đám mây: phiên bản và số người đang mở cùng.
-fn cloud_label(a: &App) -> String {
-    match a.cloud_ref() {
-        Some(r) if !a.cloud.others.is_empty() => format!("v{} · {} người", r.version, a.cloud.others.len() + 1),
-        Some(r) => format!("v{}", r.version),
-        None => "Đám mây".into(),
-    }
 }
 
 fn rail_btn<'a>(src: &'static str, tip: &'a str, on: bool, expanded: bool, right_side: bool, m: Msg) -> Element<'a, Msg> {
@@ -566,7 +551,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             sep(),
             item(None, "Mở thư mục gói", None, Msg::RevealDeck),
             item(None, "Tải lại gói", Some("Ctrl R"), Msg::ReloadDeck),
-            item(None, "Đa ngôn ngữ (i18n)…", None, Msg::I18n(crate::i18nctl::I18nMsg::Open)),
+            item(None, "Lưu lên đám mây…", None, Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
             item(None, "Kiểm chính tả & Rà soát…", None, Msg::Spell(crate::ui::diff_review::SpellMsg::Open)),
             item(None, "Kỹ năng AI (24) & Sandbox…", None, Msg::Skill(crate::ui::skills::SkillMsg::Open)),
             sep(),
@@ -622,7 +607,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
             item(None, "Đổi khổ…", Some("Trợ lý AI dàn lại từng trang"), Msg::Menu(Some(Menu::Format))),
-            item(None, "Đa ngôn ngữ (i18n)…", None, Msg::I18n(crate::i18nctl::I18nMsg::Open)),
+            item(None, "Lưu lên đám mây…", None, Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
             item(None, "Kiểm chính tả & Rà soát…", None, Msg::Spell(crate::ui::diff_review::SpellMsg::Open)),
             item(None, "Kỹ năng AI (24) & Sandbox…", None, Msg::Skill(crate::ui::skills::SkillMsg::Open)),
             sep(),

@@ -1,341 +1,151 @@
-//! Hộp thoại Đa ngôn ngữ slide (`i18n/<lang>.json`) — chuyển ngôn ngữ tạm khi xem trước & trình chiếu
-//! mà không bao giờ ghi đè file HTML gốc của bộ slide.
+//! Tab Ngôn ngữ ở màn sửa: cột trái là danh sách ngôn ngữ của bộ slide, khung giữa là bảng dịch.
 
+use super::icons as ic;
 use super::style::*;
 use crate::app::{App, Msg};
-use crate::i18nctl::I18nMsg;
+use crate::i18nctl::{Confirm, I18nMsg};
 use edit::i18n::PRESET_LANGS;
-use iced::widget::{button, checkbox, column, container, mouse_area, row, stack, text, text_input, Column, Row, Space};
-use iced::{Alignment, Border, Element, Length};
+use iced::widget::text::Wrapping;
+use iced::widget::{button, checkbox, column, container, row, text, text_editor, text_input, Column, Row, Space};
+use iced::{Alignment, Border, Element, Length, Padding};
 
-pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
-    if !a.i18n.open {
-        return None;
-    }
+fn go(m: I18nMsg) -> Msg { Msg::I18n(m) }
+
+fn badge<'a>(s: String, on: bool) -> Element<'a, Msg> {
+    let p = pal();
+    container(text(s).size(11).font(BOLD).color(if on { p.on_acc } else { p.muted }).wrapping(Wrapping::None)).center_x(34).center_y(28).style(panel(if on { p.acc } else { tint(0.07) }, 7.0, None)).into()
+}
+
+/// Một dòng ngôn ngữ trong danh sách.
+fn lang_row<'a>(code: String, name: String, sub: String, warn: bool, on: bool, m: Msg) -> Element<'a, Msg> {
+    let p = pal();
+    button(row![
+        badge(code, on),
+        column![
+            text(name).size(13.5).font(if on { SEMI } else { MEDIUM }).color(p.ink).wrapping(Wrapping::None),
+            text(sub).size(12).color(if warn { p.warn } else { p.muted }),
+        ].spacing(1).width(Length::Fill),
+    ].spacing(10).align_y(Alignment::Center)).width(Length::Fill).padding([8, 8]).clip(true).style(if on { rail_on } else { flat }).on_press(m).into()
+}
+
+fn full<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
+    button(container(text(t).size(13).font(SEMI).color(if m.is_none() { pal().muted2 } else if pri { pal().on_acc } else { pal().ink }).wrapping(Wrapping::None)).center_x(Length::Fill)).width(Length::Fill).padding([9, 8]).style(if pri { ink_pill } else { outline }).on_press_maybe(m).into()
+}
+
+/// Cột trái.
+pub fn list(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let st = &a.i18n;
+    let n = a.deck.as_ref().map(|d| d.slides.len()).unwrap_or(0);
+    let cur = st.editing.as_ref().map(|t| t.lang.as_str());
+    let shown = |on: bool| if on { " · đang chiếu" } else { "" };
+    let mut c = Column::new().spacing(2).padding(Padding { top: 12.0, right: 10.0, bottom: 12.0, left: 8.0 });
+    c = c.push(container(text(if st.langs.is_empty() { "Ngôn ngữ".to_string() } else { format!("{} ngôn ngữ", st.langs.len() + 1) }).size(15).font(SEMI).color(p.ink)).padding(Padding { left: 8.0, bottom: 6.0, ..Padding::ZERO }));
+    c = c.push(lang_row("Gốc".into(), "Bản gốc".into(), format!("{n} slide{}", shown(st.active_lang.is_none() && !st.langs.is_empty())), false, cur.is_none(), go(I18nMsg::Edit(None))));
+    for l in &st.langs {
+        let (d, t) = st.done.get(&l.lang).copied().unwrap_or((0, 0));
+        let stale = st.stale_counts.get(&l.lang).copied().unwrap_or(0);
+        let sub = if st.busy && st.ai_target == l.lang { format!("AI đang dịch… {} giây", st.ai_started.map(|x| x.elapsed().as_secs()).unwrap_or(0)) }
+            else if st.queue.contains(&l.lang) { "Chờ dịch".into() }
+            else if stale > 0 { format!("{stale} slide gốc đã đổi") }
+            else if d == t { format!("Đã dịch xong{}", shown(st.active_lang.as_deref() == Some(l.lang.as_str()))) }
+            else { format!("Đã dịch {d}/{t}{}", shown(st.active_lang.as_deref() == Some(l.lang.as_str()))) };
+        c = c.push(lang_row(l.lang.to_ascii_uppercase(), l.label.clone(), sub, stale > 0 && !st.busy, cur == Some(l.lang.as_str()), go(I18nMsg::Edit(Some(l.lang.clone())))));
+    }
+    if st.busy { c = c.push(container(full("Dừng dịch", false, Some(go(I18nMsg::CancelAi)))).padding([6, 0])) }
+    if !st.error.is_empty() {
+        c = c.push(container(text(st.error.clone()).size(12.5).color(p.danger)).width(Length::Fill).padding([8, 10]).style(panel(p.danger_bg, 8.0, None)));
+    }
+    if st.adding || st.langs.is_empty() {
+        let mut chips = Row::new().spacing(6);
+        for &(code, label) in PRESET_LANGS.iter().filter(|(c, _)| !st.langs.iter().any(|l| l.lang == *c)) {
+            let on = st.picked.contains(code);
+            chips = chips.push(button(text(label).size(12.5).font(if on { SEMI } else { UI }).wrapping(Wrapping::None)).padding([5, 10]).style(move |_, s| {
+                let p = pal();
+                button::Style {
+                    background: Some(if on { p.acc } else if matches!(s, button::Status::Hovered) { tint(0.11) } else { tint(0.055) }.into()),
+                    text_color: if on { p.on_acc } else { p.ink }, border: Border { radius: 999.0.into(), ..Default::default() }, ..Default::default()
+                }
+            }).on_press(go(I18nMsg::Pick(code.into()))));
+        }
+        let ready = !st.picked.is_empty() || !st.other.trim().is_empty();
+        c = c.push(container(column![
+            text("Thêm ngôn ngữ").size(13).font(SEMI).color(p.ink),
+            text("Chọn một hoặc nhiều. Slide gốc giữ nguyên.").size(12).color(p.muted),
+            chips.wrap().vertical_spacing(6),
+            text_input("Mã khác, vd: lo, km", &st.other).on_input(|s| go(I18nMsg::Other(s))).padding([8, 10]).size(13).style(input),
+            full("Dịch bằng AI", true, ready.then_some(go(I18nMsg::Add(true)))),
+            full("Tự dịch", false, ready.then_some(go(I18nMsg::Add(false)))),
+            if st.langs.is_empty() { Element::from(Space::new()) } else { full("Huỷ", false, Some(go(I18nMsg::Adding(false)))) },
+        ].spacing(8)).padding(Padding { top: 12.0, right: 2.0, bottom: 0.0, left: 8.0 }));
+    } else {
+        c = c.push(button(row![container(icon(ic::BADD, 16.0, p.ico)).center_x(34), text("Thêm ngôn ngữ").size(13.5).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)].spacing(10).align_y(Alignment::Center)).width(Length::Fill).padding([9, 8]).style(flat).on_press(go(I18nMsg::Adding(true))));
+        c = c.push(container(checkbox(st.audience_open).label("Khán giả tự chọn ngôn ngữ trên điện thoại").on_toggle(|_| go(I18nMsg::ToggleAudienceOpen)).size(16).text_size(12.5)).padding(Padding { top: 14.0, right: 4.0, bottom: 0.0, left: 8.0 }));
+    }
+    crate::ui::style::scroll(c).height(Length::Fill).into()
+}
 
+/// Bảng dịch ở khung giữa.
+pub fn table(a: &App) -> Element<'_, Msg> {
+    let p = pal();
+    let st = &a.i18n;
+    let Some(tr) = &st.editing else { return Space::new().into() };
+    let code = tr.lang.clone();
+    let working = (st.busy && st.ai_target == code) || st.queue.contains(&code);
+    let (d, t) = st.done.get(&code).copied().unwrap_or((0, 0));
+    let btn = |s: &'static str, red: bool, m: I18nMsg| button(text(s).size(13).font(MEDIUM).color(if red { p.danger } else { p.ink }).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(go(m));
     let head = row![
         column![
-            text("Đa ngôn ngữ slide (i18n)").size(17).font(BOLD).color(p.ink),
-            text("Lưu riêng tại i18n/<mã>.json · Vá tạm khi xem & trình chiếu, giữ nguyên file gốc").size(12).color(p.muted),
-        ]
-        .spacing(2)
-        .width(Length::Fill),
-        button(text("×").size(18).color(p.muted)).padding([2, 10]).style(flat).on_press(Msg::I18n(I18nMsg::Close)),
-    ]
-    .align_y(Alignment::Center);
-
-    let banner: Option<Element<'_, Msg>> = if !st.error.is_empty() {
-        Some(container(text(st.error.clone()).size(12).color(p.danger)).width(Length::Fill).padding([7, 10]).style(panel(p.danger_bg, 8.0, Some(p.danger_line))).into())
-    } else if !st.status.is_empty() {
-        Some(container(text(st.status.clone()).size(12).color(p.ok)).width(Length::Fill).padding([6, 10]).style(panel(p.ok_bg, 8.0, Some(p.ok_line))).into())
+            text(tr.label.clone()).size(22).font(SEMI).color(p.ink),
+            text(format!("Đã dịch {d}/{t} đoạn. Chữ bạn gõ được lưu ngay.")).size(12.5).color(p.muted),
+        ].spacing(2).width(Length::Fill),
+        if working { Element::from(Space::new()) } else {
+            btn(if st.confirm == Some(Confirm::Translate(code.clone())) { "Ghi đè bản hiện tại?" } else if d == 0 { "Dịch bằng AI" } else { "AI dịch lại" }, false, I18nMsg::Translate(code.clone())).into()
+        },
+        btn(if st.confirm == Some(Confirm::Delete(code.clone())) { "Bấm lần nữa để xoá" } else { "Xoá" }, true, I18nMsg::Delete(code.clone())),
+    ].spacing(8).align_y(Alignment::Center);
+    let (c1, c2) = (code.clone(), code.clone());
+    let opts = row![
+        checkbox(st.active_lang.as_deref() == Some(code.as_str())).label("Trình chiếu bằng ngôn ngữ này").on_toggle(move |on| go(I18nMsg::SelectLang(on.then(|| c1.clone())))).size(16).text_size(13),
+        checkbox(st.audience_open && st.audience_allowed.contains(&code)).label("Cho khán giả chọn").on_toggle_maybe(st.audience_open.then_some(move |_| go(I18nMsg::ToggleAudienceLang(c2.clone())))).size(16).text_size(13),
+    ].spacing(22);
+    let mut c = column![head, opts].spacing(14);
+    if working {
+        c = c.push(container(text(if st.queue.contains(&code) { "Đang chờ tới lượt dịch." } else { "AI đang dịch, xong sẽ hiện ở đây." }).size(14).color(p.muted)).center_x(Length::Fill).padding(60));
     } else {
-        None
-    };
-
-    let mut body = Column::new().spacing(12);
-    let mut modal_w = 560.0_f32;
-
-    if let Some(editing) = &st.editing {
-        modal_w = 780.0;
-        let deck_slides = a.deck.as_ref().map(|d| d.slides.as_slice()).unwrap_or(&[]);
-        let cur_idx = st.edit_slide.min(deck_slides.len().saturating_sub(1));
-        let mut s_tabs = Row::new().spacing(5);
-        for (i, sl) in deck_slides.iter().enumerate() {
-            let on = i == cur_idx;
-            let short = if sl.title.trim().is_empty() { format!("Slide {}", i + 1) } else { format!("{}", i + 1) };
-            s_tabs = s_tabs.push(
-                button(text(short).size(12).font(if on { SEMI } else { MEDIUM }).color(if on { p.blue } else { p.ink }))
-                    .padding([5, 10])
-                    .style(move |_, s| {
-                        let p = pal();
-                        button::Style {
-                            background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
-                            border: Border { color: if on { p.blue } else { tint(0.0) }, width: 1.0, radius: 7.0.into() },
-                            text_color: if on { p.blue } else { p.ink },
-                            ..Default::default()
-                        }
-                    })
-                    .on_press(Msg::I18n(I18nMsg::EditSelectSlide(i))),
-            );
+        // chọn slide: chấm cam là chưa dịch đủ
+        let slides = a.deck.as_ref().map(|d| d.slides.as_slice()).unwrap_or(&[]);
+        let mut nav = Row::new().spacing(4);
+        for i in 0..slides.len() {
+            let on = i == st.edit_slide;
+            nav = nav.push(button(row![
+                text((i + 1).to_string()).size(12.5).font(if on { SEMI } else { UI }).color(if on { p.ink } else { p.muted }),
+                container(Space::new()).width(5).height(5).style(panel(if st.slide_done(i) { iced::Color::TRANSPARENT } else { p.warn }, 3.0, None)),
+            ].spacing(4).align_y(Alignment::Center)).padding([5, 9]).style(if on { rail_on } else { flat }).on_press(go(I18nMsg::EditSlide(i))));
         }
-        let mut rows = Column::new().spacing(8);
-        if let Some(sl) = deck_slides.get(cur_idx) {
-            let src_blks = st.source_blocks.get(&sl.file).map(Vec::as_slice).unwrap_or(&[]);
-            let tr_map = editing.slides.get(&sl.file).map(|s| &s.blocks);
-            if src_blks.is_empty() {
-                rows = rows.push(text("Slide này không có khối chữ nào.").size(12.5).color(p.muted2));
-            } else {
-                for b in src_blks {
-                    let bid = b.id.clone();
-                    let val = tr_map.and_then(|m| m.get(&b.id)).cloned().unwrap_or_default();
-                    let scope_lbl = if b.id.starts_with('s') {
-                        "Sơ đồ SVG"
-                    } else {
-                        match b.scope {
-                            edit::spell::TextScope::Title => "Tiêu đề",
-                            edit::spell::TextScope::Body => "Nội dung",
-                            edit::spell::TextScope::Notes => "Ghi chú",
-                        }
-                    };
-                    rows = rows.push(
-                        container(
-                            row![
-                                column![
-                                    text(format!("{scope_lbl} · {}", b.id)).size(10.5).font(BOLD).color(p.muted2),
-                                    text(b.text.clone()).size(12.5).color(p.muted),
-                                ]
-                                .spacing(2)
-                                .width(Length::FillPortion(2)),
-                                text_input("Nhập bản dịch…", &val)
-                                    .on_input(move |nv| Msg::I18n(I18nMsg::EditBlock(bid.clone(), nv)))
-                                    .padding([7, 10])
-                                    .size(12.5)
-                                    .width(Length::FillPortion(3))
-                                    .style(input),
-                            ]
-                            .spacing(10)
-                            .align_y(Alignment::Center),
-                        )
-                        .padding([8, 10])
-                        .style(panel(p.surface2, 8.0, Some(p.line))),
-                    );
-                }
-            }
+        let title = slides.get(st.edit_slide).map(|s| s.title.clone()).unwrap_or_default();
+        c = c.push(nav.wrap());
+        c = c.push(row![
+            container(super::deckview::thumb_face(a, st.edit_slide, 176.0, false)).clip(true).style(panel(p.surface, 8.0, None)),
+            column![text(format!("Slide {}", st.edit_slide + 1)).size(12.5).color(p.muted), text(title).size(15).font(SEMI).color(p.ink)].spacing(2),
+        ].spacing(14).align_y(Alignment::Center));
+        if st.slide_stale() {
+            c = c.push(container(row![
+                text("Chữ gốc của slide này đã đổi sau khi dịch.").size(12.5).color(p.warn).width(Length::Fill),
+                btn("Bản dịch vẫn đúng", false, I18nMsg::Reviewed),
+            ].align_y(Alignment::Center)).padding([6, 12]).style(panel(p.warn_bg, 8.0, None)));
         }
-        let code_file = editing.lang.clone();
-        body = body.push(
-            row![
-                button(text("← Danh sách").size(12.5)).padding([6, 12]).style(small).on_press(Msg::I18n(I18nMsg::CloseEditor)),
-                column![
-                    text(format!("Chỉnh bản dịch: {} ({})", editing.label, editing.lang.to_ascii_uppercase())).size(14).font(BOLD).color(p.ink),
-                    text(if st.edit_dirty { "Có thay đổi chưa lưu" } else { "Khớp dữ liệu đã lưu" }).size(11.5).color(if st.edit_dirty { p.blue } else { p.muted }),
-                ]
-                .spacing(1)
-                .width(Length::Fill),
-                button(text("Mở JSON").size(12)).padding([6, 10]).style(flat).on_press(Msg::I18n(I18nMsg::OpenFile(code_file))),
-                button(text("Lưu & áp dụng").size(12.5).font(SEMI)).padding([6, 14]).style(ink_pill).on_press(Msg::I18n(I18nMsg::SaveEditing)),
-            ]
-            .spacing(8)
-            .align_y(Alignment::Center),
-        );
-        body = body.push(s_tabs.wrap());
-        body = body.push(rows);
-    } else {
-        // 1. Chọn ngôn ngữ đang hiển thị
-        let mut active_row = Row::new().spacing(6);
-        let orig_on = st.active_lang.is_none();
-        active_row = active_row.push(
-            button(text("Gốc (mặc định)").size(12.5).font(if orig_on { SEMI } else { MEDIUM }).color(if orig_on { p.blue } else { p.ink }))
-                .padding([6, 12])
-                .style(move |_, s| {
-                    let p = pal();
-                    button::Style {
-                        background: Some(if orig_on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
-                        border: Border { color: if orig_on { p.blue } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
-                        text_color: if orig_on { p.blue } else { p.ink },
-                        ..Default::default()
-                    }
-                })
-                .on_press(Msg::I18n(I18nMsg::SelectLang(None))),
-        );
-        for l in &st.langs {
-            let on = st.active_lang.as_deref() == Some(l.lang.as_str());
-            let code = l.lang.clone();
-            active_row = active_row.push(
-                button(text(format!("{} ({})", l.label, l.lang.to_ascii_uppercase())).size(12.5).font(if on { SEMI } else { MEDIUM }).color(if on { p.blue } else { p.ink }))
-                    .padding([6, 12])
-                    .style(move |_, s| {
-                        let p = pal();
-                        button::Style {
-                            background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
-                            border: Border { color: if on { p.blue } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
-                            text_color: if on { p.blue } else { p.ink },
-                            ..Default::default()
-                        }
-                    })
-                    .on_press(Msg::I18n(I18nMsg::SelectLang(Some(code)))),
-            );
+        let col = |s: String| text(s).size(12.5).font(MEDIUM).color(p.muted).width(Length::FillPortion(1));
+        let mut rows = column![row![col("Bản gốc".into()), col(tr.label.clone())].spacing(16)].spacing(12);
+        for (i, l) in st.lines.iter().enumerate() {
+            rows = rows.push(row![
+                column![text(l.kind).size(11.5).color(p.muted2), text(l.source.clone()).size(13.5).color(p.ink).line_height(1.4)].spacing(2).width(Length::FillPortion(1)),
+                container(text_editor(&l.text).placeholder("Nhập bản dịch").on_action(move |x| go(I18nMsg::EditText(i, x))).size(13.5).padding([8, 10]).style(editor_plain))
+                    .width(Length::FillPortion(1)).style(panel(tint(0.045), 8.0, None)),
+            ].spacing(16));
         }
-        body = body.push(
-            column![
-                text("NGÔN NGỮ HIỂN THỊ (XEM TRƯỚC & TRÌNH CHIẾU)").size(11).font(BOLD).color(p.muted),
-                active_row.wrap(),
-            ]
-            .spacing(6),
-        );
-
-        // 1b. Tuỳ chọn cho phép khán giả tự chọn ngôn ngữ khi trình chiếu (QR / Relay)
-        let mut aud_langs_row = Row::new().spacing(6);
-        for l in &st.langs {
-            let on = st.audience_allowed.contains(&l.lang);
-            let code = l.lang.clone();
-            aud_langs_row = aud_langs_row.push(
-                button(text(format!("{}{}", if on { "✓ " } else { "" }, l.label)).size(12).color(if on { p.ok } else { p.muted }))
-                    .padding([5, 10])
-                    .style(move |_, s| {
-                        let p = pal();
-                        button::Style {
-                            background: Some(if on { p.ok_bg } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
-                            border: Border { color: if on { p.ok_line } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
-                            text_color: if on { p.ok } else { p.muted },
-                            ..Default::default()
-                        }
-                    })
-                    .on_press(Msg::I18n(I18nMsg::ToggleAudienceLang(code))),
-            );
-        }
-        body = body.push(
-            container(
-                column![
-                    row![
-                        column![
-                            text("ĐA NGÔN NGỮ KHÁN GIẢ (MÀN HÌNH QR)").size(11).font(BOLD).color(p.muted),
-                            text(if st.audience_open {
-                                "Mỗi khán giả tự chọn ngôn ngữ riêng trên điện thoại, không ảnh hưởng màn chiếu chính."
-                            } else {
-                                "Đang tạm tắt — khán giả chỉ xem ngôn ngữ gốc của bộ slide."
-                            }).size(11.5).color(p.muted2),
-                        ].spacing(2).width(Length::Fill),
-                        button(text(if st.audience_open { "Đang BẬT" } else { "Đang TẮT" }).size(12).font(SEMI))
-                            .padding([5, 12])
-                            .style(if st.audience_open { ink_pill } else { outline })
-                            .on_press(Msg::I18n(I18nMsg::ToggleAudienceOpen)),
-                    ].spacing(8).align_y(Alignment::Center),
-                    if st.langs.is_empty() {
-                        Element::from(text("Tạo ít nhất 1 gói dịch để mở cho khán giả chọn.").size(11.5).color(p.muted2))
-                    } else {
-                        aud_langs_row.wrap().into()
-                    },
-                ].spacing(7),
-            )
-            .width(Length::Fill)
-            .padding(10)
-            .style(panel(p.surface2, 10.0, Some(p.line))),
-        );
-
-        // 2. Danh sách các bản dịch hiện có
-        let mut list_col = Column::new().spacing(6);
-        if st.langs.is_empty() {
-            list_col = list_col.push(text("Chưa có gói ngôn ngữ nào trong thư mục i18n/.").size(12).color(p.muted2));
-        } else {
-            for l in &st.langs {
-                let stale = st.stale_counts.get(&l.lang).copied().unwrap_or(0);
-                let sub = if stale > 0 {
-                    format!("{} slide · {} khối chữ · ⚠ {stale} slide gốc đã sửa", l.slide_count, l.block_count)
-                } else {
-                    format!("{} slide · {} khối chữ · khớp hash gốc", l.slide_count, l.block_count)
-                };
-                let code_sel = l.lang.clone();
-                let code_edit = l.lang.clone();
-                let code_open = l.lang.clone();
-                let code_del = l.lang.clone();
-                list_col = list_col.push(
-                    container(
-                        row![
-                            column![
-                                text(format!("{} ({})", l.label, l.lang)).size(13).font(SEMI).color(p.ink),
-                                text(sub).size(11.5).color(if stale > 0 { p.blue } else { p.muted }),
-                            ]
-                            .spacing(2)
-                            .width(Length::Fill),
-                            button(text("Sửa").size(12).font(SEMI)).padding([4, 10]).style(outline).on_press(Msg::I18n(I18nMsg::EditLang(code_edit))),
-                            button(text("Dùng").size(12)).padding([4, 10]).style(small).on_press(Msg::I18n(I18nMsg::SelectLang(Some(code_sel)))),
-                            button(text("JSON").size(11.5)).padding([4, 8]).style(flat).on_press(Msg::I18n(I18nMsg::OpenFile(code_open))),
-                            button(text("Xoá").size(12).color(p.danger)).padding([4, 10]).style(small).on_press(Msg::I18n(I18nMsg::DeleteLang(code_del))),
-                        ]
-                        .spacing(6)
-                        .align_y(Alignment::Center),
-                    )
-                    .padding([8, 10])
-                    .style(panel(p.surface2, 8.0, Some(p.line))),
-                );
-            }
-        }
-        body = body.push(
-            column![
-                row![
-                    text("GÓI DỊCH ĐÃ LƯU").size(11).font(BOLD).color(p.muted).width(Length::Fill),
-                    button(text("Mở thư mục i18n").size(11.5)).padding([3, 8]).style(flat).on_press(Msg::I18n(I18nMsg::OpenFolder)),
-                ]
-                .align_y(Alignment::Center),
-                list_col,
-            ]
-            .spacing(6),
-        );
-
-        // 3. Tạo khung dịch / Dịch bằng AI nhanh
-        let mut preset_row = Row::new().spacing(5);
-        for (c, lbl) in PRESET_LANGS {
-            let code = (*c).to_string();
-            preset_row = preset_row.push(
-                button(text(*lbl).size(11.5)).padding([4, 9]).style(small).on_press(Msg::I18n(I18nMsg::TargetCode(code))),
-            );
-        }
-        body = body.push(
-            container(
-                column![
-                    text("TẠO HOẶC DỊCH NGÔN NGỮ MỚI").size(11).font(BOLD).color(p.muted),
-                    preset_row.wrap(),
-                    row![
-                        text_input("Mã (vd: en, ja)", &st.target_code).on_input(|s| Msg::I18n(I18nMsg::TargetCode(s))).width(130).padding([7, 10]).size(12.5).style(input),
-                        text_input("Tên hiển thị (vd: English)", &st.target_label).on_input(|s| Msg::I18n(I18nMsg::TargetLabel(s))).width(Length::Fill).padding([7, 10]).size(12.5).style(input),
-                    ]
-                    .spacing(8),
-                    row![
-                        checkbox(st.include_svg_text)
-                            .label("Quét chữ trong sơ đồ SVG")
-                            .size(15)
-                            .text_size(12.0)
-                            .on_toggle(|on| Msg::I18n(I18nMsg::ToggleSvgText(on))),
-                    ],
-                    {
-                        let mut btns = row![
-                            button(text("Tạo khung dịch (0 token)").size(12.5)).padding([7, 12]).style(outline).on_press(Msg::I18n(I18nMsg::CreateTemplate)),
-                            button(text(if st.busy { "Đang dịch…" } else { "✨ Dịch bằng AI nhanh" }).size(12.5).font(SEMI))
-                                .padding([7, 14])
-                                .style(ink_pill)
-                                .on_press_maybe((!st.busy).then_some(Msg::I18n(I18nMsg::TranslateAi))),
-                        ]
-                        .spacing(8);
-                        if st.busy {
-                            btns = btns.push(
-                                button(text("Dừng").size(12.5).font(SEMI).color(p.danger))
-                                    .padding([7, 12])
-                                    .style(outline)
-                                    .on_press(Msg::I18n(I18nMsg::CancelAi)),
-                            );
-                        }
-                        btns
-                    },
-                ]
-                .spacing(8),
-            )
-            .width(Length::Fill)
-            .padding(12)
-            .style(panel(p.surface2, 10.0, Some(p.line))),
-        );
+        if st.lines.is_empty() { rows = rows.push(text("Slide này không có chữ.").size(13.5).color(p.muted)) }
+        c = c.push(container(rows).padding(18).width(Length::Fill).style(panel(p.surface, 12.0, None)));
     }
-
-    let mut shell_col = column![
-        head,
-        container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
-    ].spacing(10);
-    if let Some(b) = banner {
-        shell_col = shell_col.push(b);
-    }
-    shell_col = shell_col.push(container(crate::ui::style::scroll(body)).max_height(480.0));
-    let modal = container(shell_col.width(modal_w))
-        .padding(20)
-        .style(pop(p.surface, p.line));
-
-    let bg = mouse_area(
-        container(Space::new())
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .style(fill(p.scrim)),
-    )
-    .on_press(Msg::I18n(I18nMsg::Close));
-    Some(stack![bg, container(modal).center_x(Length::Fill).center_y(Length::Fill)].into())
+    crate::ui::style::scroll(container(container(c).max_width(860)).center_x(Length::Fill).padding([24, 28])).height(Length::Fill).width(Length::Fill).into()
 }

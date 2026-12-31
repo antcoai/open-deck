@@ -5,7 +5,7 @@ use super::deckview::thumb_face;
 use super::icons as ic;
 use super::style::*;
 use crate::app::{App, DragSplit, LeftTab, Msg, RightTab};
-use crate::layout::{self, EDIT_STATUS, EDIT_TABS};
+use crate::layout::{self, EDIT_RAIL, EDIT_STATUS, EDIT_TABS};
 use iced::widget::{button, column, container, mouse_area, row, text, text_editor, tooltip, Column, Space};
 use iced::{Alignment, Color, Element, Length};
 
@@ -15,6 +15,25 @@ fn tab<'a>(label: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
         container(text(label).size(11.0).font(SEMI).color(if on { p.ink } else { p.muted2 }).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill).padding([7, 1]),
         container(Space::new()).height(2).width(Length::Fill).style(fill(if on { p.acc } else { Color::TRANSPARENT })),
     ]).width(Length::Fill).padding(0).style(|_, _| button::Style::default()).on_press(m).into()
+}
+
+/// Dải tab dọc: biểu tượng, chữ nhỏ bên dưới.
+fn rail(a: &App) -> Element<'_, Msg> {
+    let p = pal();
+    let item = |src: &'static str, label: &'static str, t: LeftTab| {
+        let on = a.ed.left == t;
+        button(column![
+            icon(src, 19.0, if on { p.ink } else { p.ico }),
+            text(label).size(11).font(if on { SEMI } else { MEDIUM }).color(if on { p.ink } else { p.muted }).wrapping(iced::widget::text::Wrapping::None),
+        ].spacing(5).align_x(Alignment::Center).width(Length::Fill)).width(Length::Fill).padding([9, 0]).style(if on { rail_on } else { flat }).on_press(Msg::EditLeft(t))
+    };
+    container(column![
+        item(ic::SLIDES, "Slide", LeftTab::Slides),
+        item(ic::BGRID, "Thành phần", LeftTab::Comps),
+        item(ic::FORM, "Biểu mẫu", LeftTab::Forms),
+        item(ic::GLOBE, "Ngôn ngữ", LeftTab::Langs),
+        item(ic::SHARE, "Chia sẻ", LeftTab::Share),
+    ].spacing(4)).width(EDIT_RAIL).height(Length::Fill).padding([8, 3]).into()
 }
 
 fn tabs<'a>(items: Vec<Element<'a, Msg>>) -> Element<'a, Msg> {
@@ -54,7 +73,7 @@ fn strip_btn(_: &iced::Theme, s: button::Status) -> button::Style {
 fn slide_list(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let d = a.deck.as_ref().unwrap();
-    let w = layout::edit_left_w(a.size.width, a.edit_left_ratio);
+    let w = layout::edit_left_w(a.size.width, a.edit_left_ratio) - EDIT_RAIL;
     let tw = (w - 16.0 - 8.0 - 22.0 - 6.0 - 12.0).max(60.0);
     let mut list = Column::new().spacing(0).padding(iced::Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 8.0 });
     if let Some(inv) = super::guide::invite_card_compact(a, super::guide::GuideContext::Edit) {
@@ -152,13 +171,15 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     let props = a.ed.right == RightTab::Props;
     let mut body = row![];
     if a.side {
-        let left = column![
-            tabs(vec![
-                tab("Slide", a.ed.left == LeftTab::Slides, Msg::EditLeft(LeftTab::Slides)),
-                tab("Thành phần", a.ed.left == LeftTab::Comps, Msg::EditLeft(LeftTab::Comps)),
-                tab("Biểu mẫu", a.ed.left == LeftTab::Forms, Msg::EditLeft(LeftTab::Forms)),
-            ]),
-            match a.ed.left { LeftTab::Slides => slide_list(a), LeftTab::Comps => comp_list(a), LeftTab::Forms => super::forms::list(a) },
+        let left = row![
+            rail(a),
+            match a.ed.left {
+                LeftTab::Slides => slide_list(a),
+                LeftTab::Comps => comp_list(a),
+                LeftTab::Forms => super::forms::list(a),
+                LeftTab::Langs => super::i18n::list(a),
+                LeftTab::Share => super::share::tab(a),
+            },
         ];
         body = body.push(row![
             container(left).width(lw - 5.0).height(Length::Fill).style(fill(p.bg)),
@@ -171,6 +192,8 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     let center: Element<Msg> = if a.ed.left == LeftTab::Forms {
         // thẻ Biểu mẫu: trình soạn gốc thay cho khung sửa slide (webview ẩn)
         container(super::forms::center(a)).width(Length::Fill).height(Length::Fill).style(fill(p.stage)).into()
+    } else if a.center_form() {
+        container(super::i18n::table(a)).width(Length::Fill).height(Length::Fill).style(fill(p.stage)).into()
     } else if props {
         // webview phủ khung sửa + bảng thuộc tính
         column![tabs_row, container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.stage)), container(notes(a)).style(fill(p.stage))].into()
