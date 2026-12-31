@@ -1325,7 +1325,12 @@ fn asset_card<'a>(a: &'a App, it: &'a VaultItem) -> Element<'a, Msg> {
 /// Giao diện đầy đủ khi mở mục **Kho & Brand Kit** từ thanh rail (`Page::Vault`).
 pub fn page_view(a: &App) -> Element<'_, Msg> {
     let p = pal();
-    container(vault_body(a, true)).padding(24).width(Length::Fill).height(Length::Fill).style(fill(p.bg)).into()
+    let mut col = Column::new().spacing(12).height(Length::Fill);
+    if let Some(inv) = super::guide::invite_banner_wide(a, super::guide::GuideContext::Vault) {
+        col = col.push(inv);
+    }
+    col = col.push(vault_body(a, true));
+    container(col).padding(24).width(Length::Fill).height(Length::Fill).style(fill(p.bg)).into()
 }
 
 pub fn layer(a: &App) -> Option<Element<'_, Msg>> {

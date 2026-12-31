@@ -77,7 +77,18 @@ pub fn kind_name(k: export::Kind) -> &'static str { match k { export::Kind::Pdf 
 pub enum WinAct { Drag, Max, Min, Close, Resize(window::Direction) }
 
 #[derive(Debug, Clone, Copy)]
-pub enum Guide { Open, Go(i32), Close }
+pub enum Guide {
+    OpenHub,
+    Start(crate::ui::guide::GuideContext),
+    Go(i32),
+    ToggleDeep,
+    TryAction(crate::ui::guide::GuideAction),
+    DismissBanner(crate::ui::guide::GuideContext),
+    DisableHints,
+    ToggleHints(bool),
+    ResetAll,
+    Close,
+}
 
 /// Sự kiện trợ lý AI (bọc cho gọn Debug).
 #[derive(Clone)]
@@ -194,8 +205,8 @@ pub struct App {
     pub edit_right_ratio: f32,
     pub notes_ratio: f32,
     pub gm: GammaUi,
-    /// bước hướng dẫn đang hiện
-    pub guide: Option<usize>,
+    /// trạng thái hướng dẫn ngữ cảnh / trung tâm hướng dẫn
+    pub guide: crate::ui::guide::GuideMode,
     /// lần đầu mở app (xem xong thì kiểm tra kết nối AI)
     pub guide_first: bool,
     /// video đang chờ bấm "Xoá" lần hai
@@ -508,7 +519,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: None, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -531,7 +542,7 @@ impl App {
         app.skills.list = app.ai.svc.skills_list();
         app.vault.items = deck::vault::Vault::new(&app.dirs.data).list();
         app.vault.installed_kits = ai::brandkit::list_installed_kits(&app.dirs.data);
-        if app.selftest.is_none() && !app.prefs.guide_done() { app.guide = Some(0); app.guide_first = true; }
+        if app.selftest.is_none() && !app.prefs.guide_seen("home") { app.guide = crate::ui::guide::GuideMode::Welcome; app.guide_first = true; }
         if app.selftest.is_none() {
             t.push(Task::perform(
                 async { tokio::task::spawn_blocking(|| capture::cleanup_orphaned_browsers(false)).await.unwrap_or_default() },
@@ -581,7 +592,7 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_open() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -1398,7 +1409,7 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_some() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_open() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
@@ -1419,8 +1430,20 @@ impl App {
     }
 
     fn key(&mut self, name: &str, mods: bool) -> Task<Msg> {
-        if self.guide.is_some() {
-            return match name { "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))), "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))), "Escape" => self.update(Msg::Guide(Guide::Close)), _ => Task::none() };
+        if self.guide.is_open() {
+            return match self.guide {
+                crate::ui::guide::GuideMode::Tour { .. } => match name {
+                    "ArrowRight" => self.update(Msg::Guide(Guide::Go(1))),
+                    "ArrowLeft" => self.update(Msg::Guide(Guide::Go(-1))),
+                    "d" | "D" => self.update(Msg::Guide(Guide::ToggleDeep)),
+                    "Escape" => self.update(Msg::Guide(Guide::Close)),
+                    _ => Task::none(),
+                },
+                _ => match name {
+                    "Escape" => self.update(Msg::Guide(Guide::Close)),
+                    _ => Task::none(),
+                },
+            };
         }
         if name == "Escape" && self.ai.conn.open { return self.update(Msg::Ac(Ac::Close)) }
         if name == "Escape" && self.settings_open { self.settings_open = false; return self.sync() }
@@ -2015,7 +2038,7 @@ impl App {
                     return Task::perform(async move { let mut v = svc.accounts_view(false).await; v["full"] = serde_json::json!(true); v }, Msg::AiAccounts);
                 }
                 // mở app (AiConnect.boot): chưa nối AI nào thì hiện hộp kết nối; nối rồi thì hỏi thử (6 giờ một lần)
-                if self.selftest.is_some() || self.ai.conn.booted || self.guide.is_some() { return Task::none() }
+                if self.selftest.is_some() || self.ai.conn.booted || self.guide.is_open() { return Task::none() }
                 self.ai.conn.booted = true;
                 self.ai.conn.can_install = v["canInstall"].as_bool().unwrap_or(false);
                 self.ai.conn.loaded = true;
@@ -2116,19 +2139,82 @@ impl App {
                 self.menu = None;
                 match self.deck_path.clone() { Some(p) => self.open(p), None => self.sync() }
             }
-            Msg::Guide(Guide::Open) => {
+            Msg::Guide(Guide::OpenHub) => {
                 self.menu = None;
-                self.guide = Some(0);
-                if self.page != Page::Start { self.page = Page::Start }
+                self.guide = crate::ui::guide::GuideMode::Hub;
+                self.sync()
+            }
+            Msg::Guide(Guide::Start(ctx)) => {
+                self.menu = None;
+                if ctx == crate::ui::guide::GuideContext::Home && self.page != Page::Start {
+                    self.page = Page::Start;
+                }
+                self.guide = crate::ui::guide::GuideMode::Tour { ctx, step: 0, deep: false };
                 self.sync()
             }
             Msg::Guide(Guide::Go(d)) => {
-                if let Some(i) = self.guide { let n = i as i32 + d; if n >= 0 && (n as usize) < crate::ui::guide::STEPS.len() { self.guide = Some(n as usize) } }
+                if let crate::ui::guide::GuideMode::Tour { ctx, step, .. } = self.guide {
+                    let n = step as i32 + d;
+                    if n >= 0 && (n as usize) < ctx.step_count() {
+                        self.guide = crate::ui::guide::GuideMode::Tour { ctx, step: n as usize, deep: false };
+                    }
+                }
                 Task::none()
             }
+            Msg::Guide(Guide::ToggleDeep) => {
+                if let crate::ui::guide::GuideMode::Tour { ctx, step, deep } = self.guide {
+                    self.guide = crate::ui::guide::GuideMode::Tour { ctx, step, deep: !deep };
+                }
+                Task::none()
+            }
+            Msg::Guide(Guide::DismissBanner(ctx)) => {
+                self.prefs.mark_guide_seen(ctx.key());
+                self.save_prefs();
+                Task::none()
+            }
+            Msg::Guide(Guide::DisableHints) => {
+                self.prefs.set_guide_hints_enabled(false);
+                self.save_prefs();
+                self.toast("Đã tắt gợi ý lần đầu. Bạn có thể bật lại trong nút ?.");
+                Task::none()
+            }
+            Msg::Guide(Guide::ToggleHints(on)) => {
+                self.prefs.set_guide_hints_enabled(on);
+                self.save_prefs();
+                Task::none()
+            }
+            Msg::Guide(Guide::ResetAll) => {
+                self.prefs.reset_guides();
+                self.save_prefs();
+                self.toast("Đã đặt lại toàn bộ hướng dẫn ngữ cảnh.");
+                Task::none()
+            }
+            Msg::Guide(Guide::TryAction(act)) => {
+                if let crate::ui::guide::GuideMode::Tour { ctx, .. } = self.guide {
+                    self.prefs.mark_guide_seen(ctx.key());
+                    self.save_prefs();
+                }
+                self.guide = crate::ui::guide::GuideMode::Closed;
+                self.guide_first = false;
+                use crate::ui::guide::GuideAction as A;
+                match act {
+                    A::OpenAiAccounts => self.update(Msg::Ac(Ac::Open)),
+                    A::OpenThemePicker => self.update(Msg::Menu(Some(Menu::Theme))),
+                    A::OpenSkills => self.update(Msg::Skill(crate::ui::skills::SkillMsg::Open)),
+                    A::OpenI18n => self.update(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
+                    A::OpenVideo => self.update(Msg::Video(crate::videoctl::VideoMsg::OpenCreate)),
+                    A::OpenCollab => self.update(Msg::Collab(crate::collabctl::CollabMsg::Open)),
+                    A::OpenVaultPage => self.update(Msg::Page(Page::Vault)),
+                    A::OpenSettings => self.update(Msg::SettingsOpen(true)),
+                }
+            }
             Msg::Guide(Guide::Close) => {
-                self.guide = None;
-                self.prefs.set_guide_done();
+                let prev = std::mem::replace(&mut self.guide, crate::ui::guide::GuideMode::Closed);
+                match prev {
+                    crate::ui::guide::GuideMode::Tour { ctx, .. } => self.prefs.mark_guide_seen(ctx.key()),
+                    crate::ui::guide::GuideMode::Welcome => self.prefs.mark_guide_seen("home"),
+                    _ => {}
+                }
                 self.save_prefs();
                 let first = std::mem::take(&mut self.guide_first);
                 let t = self.sync();
@@ -2617,10 +2703,10 @@ impl App {
             2960 => { mark("aimenu"); Task::none() }
             3000 => { self.menu = None; self.update(Msg::Ac(Ac::Open)) }
             3120 => { mark(&format!("connect loaded={}", self.ai.conn.loaded)); Task::none() }
-            3160 => Task::batch([self.update(Msg::Ac(Ac::Close)), self.update(Msg::Guide(Guide::Open))]),
-            3180 => { self.guide = Some(3); Task::none() }
+            3160 => Task::batch([self.update(Msg::Ac(Ac::Close)), self.update(Msg::Guide(Guide::Start(crate::ui::guide::GuideContext::Home)))]),
+            3180 => { self.guide = crate::ui::guide::GuideMode::Tour { ctx: crate::ui::guide::GuideContext::Home, step: 2, deep: false }; Task::none() }
             3260 => { mark("guide"); Task::none() }
-            3300 => { self.guide = Some(5); Task::none() }
+            3300 => { self.guide = crate::ui::guide::GuideMode::Tour { ctx: crate::ui::guide::GuideContext::Home, step: 4, deep: false }; Task::none() }
             3360 => { mark("guide2"); Task::none() }
             // chia sẻ qua link (script chạy kèm opendeck-relay riêng nếu có)
             3380 => Task::batch([self.update(Msg::Guide(Guide::Close)), self.update(Msg::Page(Page::Deck)), self.update(Msg::Share(crate::sharectl::Sh::Open))]),

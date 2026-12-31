@@ -20,6 +20,7 @@ pub(crate) fn is_root(e: &Element) -> bool {
     let t = e.tag_name().to_ascii_uppercase();
     e.id() == "fit"
         || e.class_list().contains("stage")
+        || e.has_attribute("data-od-slide")
         || (e.has_attribute("data-slide") && e.class_list().contains("slide"))
         || t == "BODY"
         || t == "HTML"

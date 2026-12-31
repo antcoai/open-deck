@@ -228,7 +228,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         Space::new().height(Length::Fill),
         rail_btn(ic::PALETTE, theme_lbl, a.menu == Some(Menu::Theme), expanded, r, Msg::Menu(Some(Menu::Theme))),
         rail_btn(ic::SETTINGS, "Cài đặt", a.settings_open, expanded, r, Msg::SettingsOpen(true)),
-        rail_btn(ic::BHELP, "Hướng dẫn", false, expanded, r, Msg::Guide(crate::app::Guide::Open)),
+        rail_btn(ic::BHELP, "Hướng dẫn", a.guide.is_open(), expanded, r, Msg::Guide(crate::app::Guide::OpenHub)),
     ].spacing(4).padding([10, 10]).align_x(if expanded { Alignment::Start } else { Alignment::Center });
     let body = container(col).width((rw - 5.0).max(48.0)).height(Length::Fill).style(fill(p.surface));
     body.into()
@@ -526,7 +526,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(None, "Kỹ năng AI (24) & Sandbox…", None, Msg::Skill(crate::ui::skills::SkillMsg::Open)),
             sep(),
             item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
-            item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::Open)),
+            item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::OpenHub)),
         ]),
         Menu::Export => {
             // ấn phẩm (poster, bài đăng, banner…): ảnh PNG lên đầu

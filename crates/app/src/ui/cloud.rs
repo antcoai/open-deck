@@ -197,7 +197,12 @@ pub fn page(a: &App) -> Element<'_, Msg> {
         ].spacing(2).width(Length::Fill),
         b("Mở Co-Space-Design", false, Some(Msg::Collab(crate::collabctl::CollabMsg::Open))),
     ].spacing(12).align_y(Alignment::Center)).padding([12, 16]).width(Length::Fill).style(panel(p.surface2, 12.0, Some(p.line)));
-    container(scrollable(container(container(column![collab_bar, inner].spacing(20)).max_width(900)).center_x(Length::Fill).padding([32, 24])).height(Length::Fill))
+    let mut top = Column::new().spacing(16);
+    if let Some(inv) = super::guide::invite_banner_wide(a, super::guide::GuideContext::Cloud) {
+        top = top.push(inv);
+    }
+    top = top.push(collab_bar).push(inner);
+    container(scrollable(container(container(top).max_width(900)).center_x(Length::Fill).padding([32, 24])).height(Length::Fill))
         .width(Length::Fill).height(Length::Fill).style(fill(p.bg)).into()
 }
 
