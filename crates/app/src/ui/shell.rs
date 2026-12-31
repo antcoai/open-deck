@@ -24,13 +24,14 @@ pub fn drag_bar<'a>(e: impl Into<Element<'a, Msg>>) -> Element<'a, Msg> {
 /// Ba nút thu nhỏ / phóng to / đóng ở góc phải header (cửa sổ không có thanh tiêu đề hệ thống).
 pub fn win_controls<'a>(dark: bool) -> Element<'a, Msg> {
     use crate::app::WinAct;
-    let fg = if dark { iced::Color::WHITE } else { pal().ink };
+    let fg_base = if dark { iced::Color::WHITE } else { pal().ink };
     let b = |src: &'static str, act: WinAct, close: bool| -> Element<'a, Msg> {
-        button(container(icon(src, 10.0, fg)).center_x(46).center_y(HEADER - 1.0)).padding(0).width(46).height(HEADER - 1.0)
+        button(container(icon(src, 10.0, fg_base)).center_x(46).center_y(HEADER - 1.0)).padding(0).width(46).height(HEADER - 1.0)
             .style(move |_, s| {
                 let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
                 button::Style {
-                    background: hov.then(|| (if close { rgb(0xe81123) } else if dark { iced::Color::from_rgba8(255, 255, 255, 0.1) } else { iced::Color::from_rgba8(0, 0, 0, 0.06) }).into()),
+                    background: hov.then(|| (if close { rgb(0xe81123) } else if dark { iced::Color::from_rgba8(255, 255, 255, 0.12) } else { iced::Color::from_rgba8(0, 0, 0, 0.06) }).into()),
+                    text_color: if close && hov { iced::Color::WHITE } else { fg_base },
                     ..Default::default()
                 }
             }).on_press(Msg::Win(act)).into()
@@ -60,17 +61,59 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     ].spacing(6).align_y(Alignment::Center);
     let undo = icon_btn(ic::BUNDO, "Hoàn tác (Ctrl/⌘Z)", a.ed.undo.then(|| Msg::EditCmd("undo", serde_json::Value::Null)));
     let redo = icon_btn(ic::BREDO, "Làm lại (Ctrl/⌘⇧Z)", a.ed.redo.then(|| Msg::EditCmd("redo", serde_json::Value::Null)));
+    let theme_btn = icon_btn(ic::PALETTE, "Đổi chủ đề giao diện", Some(Msg::Menu(Some(Menu::Theme))));
     let lang_lbl = a.i18n.active_lang.as_deref().map(|c| c.to_ascii_uppercase()).unwrap_or_else(|| "Ngôn ngữ".into());
-    let right = row![undo, redo, Space::new().width(4),
+    let mut right = row![undo, redo, theme_btn, Space::new().width(4),
         button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
-        button(row![icon(ic::CLOUD, 15.0, p.ink), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
-        button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
-    ].spacing(4).align_y(Alignment::Center).push(web_toggle(a)).push(play_btn(a));
+    ].spacing(4).align_y(Alignment::Center);
+    if a.collab.connected {
+        right = right.push(
+            button(text("Ghim góp ý").size(12.5).font(MEDIUM).color(p.warn).wrapping(iced::widget::text::Wrapping::None))
+                .padding([4, 9])
+                .style(outline)
+                .on_press(Msg::Collab(crate::collabctl::CollabMsg::StartPinMode)),
+        );
+    }
+    if a.import_meta.is_some() {
+        right = right.push(
+            button(text("Lưu bộ này").size(12.5).font(SEMI).wrapping(iced::widget::text::Wrapping::None))
+                .padding([4, 10])
+                .style(ink_pill)
+                .on_press(Msg::SaveImportedDeck),
+        );
+    }
+    let right = right
+        .push(button(row![icon(ic::CLOUD, 15.0, p.ink), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)))
+        .push(button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)))
+        .push(web_toggle(a))
+        .push(play_btn(a));
+    let title_el: Element<'_, Msg> = if title.is_empty() {
+        Space::new().width(Length::Fill).into()
+    } else {
+        container(
+            text(title)
+                .size(13)
+                .color(p.muted)
+                .wrapping(iced::widget::text::Wrapping::None),
+        )
+        .width(Length::Fill)
+        .clip(true)
+        .center_x(Length::Fill)
+        .padding([0, 12])
+        .into()
+    };
     column![
-        drag_bar(container(stack![
-            container(text(title).size(14).color(p.muted)).center_x(Length::Fill).center_y(HEADER - 1.0),
-            row![left, Space::new().width(Length::Fill), right, win_controls(false)].align_y(Alignment::Center).height(HEADER - 1.0),
-        ]).padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).width(Length::Fill).style(fill(p.surface))),
+        drag_bar(
+            container(
+                row![left, title_el, right, win_controls(p.dark)]
+                    .align_y(Alignment::Center)
+                    .height(HEADER - 1.0),
+            )
+            .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 })
+            .height(HEADER - 1.0)
+            .width(Length::Fill)
+            .style(fill(p.surface)),
+        ),
         container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
     ].into()
 }
@@ -95,16 +138,24 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     }
     let right: Element<Msg> = if in_deck {
         let lang_lbl = a.i18n.active_lang.as_deref().map(|c| c.to_ascii_uppercase()).unwrap_or_else(|| "Ngôn ngữ".into());
-        row![
-            button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)),
-            button(row![icon(ic::CLOUD, 15.0, p.ink), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)),
-            button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)),
-            web_toggle(a),
-            play_btn(a),
-        ].spacing(6).into()
+        let mut r = row![];
+        if a.import_meta.is_some() {
+            r = r.push(
+                button(text("Lưu bộ này").size(12.5).font(SEMI).wrapping(iced::widget::text::Wrapping::None))
+                    .padding([4, 10])
+                    .style(ink_pill)
+                    .on_press(Msg::SaveImportedDeck),
+            );
+        }
+        r.push(button(text(lang_lbl).size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(if a.i18n.active_lang.is_some() { rail_on } else { outline }).on_press(Msg::I18n(crate::i18nctl::I18nMsg::Open)))
+            .push(button(row![icon(ic::CLOUD, 15.0, p.ink), text(cloud_label(a)).size(13).wrapping(iced::widget::text::Wrapping::None)].spacing(5).align_y(Alignment::Center)).padding([4, 10]).style(outline).on_press(Msg::Cloud(crate::cloudctl::Cl::PanelOpen)))
+            .push(button(text("Chia sẻ").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([4, 10]).style(outline).on_press(Msg::Share(crate::sharectl::Sh::Open)))
+            .push(web_toggle(a))
+            .push(play_btn(a))
+            .spacing(6).into()
     } else { Space::new().into() };
     column![
-        drag_bar(container(row![left, Space::new().width(Length::Fill), right, Space::new().width(10), win_controls(false)].align_y(Alignment::Center))
+        drag_bar(container(row![left, Space::new().width(Length::Fill), right, Space::new().width(10), win_controls(p.dark)].align_y(Alignment::Center))
             .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.surface))),
         container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
     ].into()
@@ -166,6 +217,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
     let rw = a.rail_w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
     let expanded = rw >= layout::RAIL_LABEL_THRESHOLD;
     let r = a.rail_right;
+    let theme_lbl = if expanded { p.name } else { "Đổi chủ đề giao diện" };
     let col = column![
         rail_btn(ic::HOME, "Trang chủ", a.page == Page::Start, expanded, r, Msg::Page(Page::Start)),
         rail_btn(ic::SLIDES, "Slides của tôi", a.page == Page::Slides, expanded, r, Msg::Page(Page::Slides)),
@@ -174,6 +226,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         rail_btn(ic::CLOUD, "Đám mây & Cộng tác", a.page == Page::Cloud, expanded, r, Msg::Page(Page::Cloud)),
         rail_btn(ic::DATA, "Dữ liệu tương tác", a.page == Page::Data, expanded, r, Msg::Page(Page::Data)),
         Space::new().height(Length::Fill),
+        rail_btn(ic::PALETTE, theme_lbl, a.menu == Some(Menu::Theme), expanded, r, Msg::Menu(Some(Menu::Theme))),
         rail_btn(ic::SETTINGS, "Cài đặt", a.settings_open, expanded, r, Msg::SettingsOpen(true)),
         rail_btn(ic::BHELP, "Hướng dẫn", false, expanded, r, Msg::Guide(crate::app::Guide::Open)),
     ].spacing(4).padding([10, 10]).align_x(if expanded { Alignment::Start } else { Alignment::Center });
@@ -181,22 +234,166 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
     body.into()
 }
 
-fn theme_dot<'a>(bg: iced::Color, acc: iced::Color, sz: f32) -> Element<'a, Msg> {
-    row![
-        container(Space::new()).width(sz * 0.5).height(sz).style(fill(bg)),
-        container(Space::new()).width(sz * 0.5).height(sz).style(fill(acc)),
-    ].into()
+/// Thẻ mini-preview mô phỏng bố cục OpenDeck (Header + Rail + Stage + Slide + Inspector).
+fn theme_preview_card<'a>(t: ThemeId, active: bool, compact: bool) -> Element<'a, Msg> {
+    let p = pal();
+    let tp = palette(t);
+    let mh = if compact { 30.0 } else { 44.0 };
+    let slide_bg = if tp.dark { iced::Color::WHITE } else { tp.card };
+    let mini_top = container(
+        row![
+            container(Space::new()).width(18).height(3).style(panel(tp.muted2, 2.0, None)),
+            Space::new().width(Length::Fill),
+            container(Space::new()).width(10).height(4).style(panel(tp.acc, 2.0, None)),
+        ]
+        .align_y(Alignment::Center)
+        .padding([0, 4]),
+    )
+    .width(Length::Fill)
+    .height(if compact { 7.0 } else { 9.0 })
+    .style(fill(tp.surface));
+
+    let mini_rail = container(
+        column![
+            container(Space::new()).width(4).height(4).style(panel(tp.acc, 2.0, None)),
+            container(Space::new()).width(4).height(4).style(panel(tp.line2, 2.0, None)),
+            Space::new().height(Length::Fill),
+        ]
+        .spacing(3)
+        .align_x(Alignment::Center)
+        .padding([4, 0]),
+    )
+    .width(if compact { 8.0 } else { 11.0 })
+    .height(Length::Fill)
+    .style(fill(tp.bg));
+
+    let mini_slide = container(
+        column![
+            container(Space::new()).width(if compact { 14.0 } else { 22.0 }).height(if compact { 2.5 } else { 3.5 }).style(panel(tp.acc, 2.0, None)),
+            container(Space::new()).width(if compact { 10.0 } else { 16.0 }).height(2.0).style(panel(if tp.dark { rgb(0xcbd5e1) } else { tp.line2 }, 1.0, None)),
+        ]
+        .spacing(if compact { 2.0 } else { 3.0 })
+        .padding(if compact { [3, 4] } else { [5, 6] }),
+    )
+    .width(if compact { 26.0 } else { 42.0 })
+    .height(if compact { 15.0 } else { 24.0 })
+    .style(panel(slide_bg, 3.0, Some(rgba(0x000000, if tp.dark { 0.35 } else { 0.12 }))));
+
+    let mini_stage = container(mini_slide)
+        .center_x(Length::Fill)
+        .center_y(Length::Fill)
+        .style(fill(tp.stage));
+
+    let mini_insp = container(
+        column![
+            container(Space::new()).width(Length::Fill).height(if compact { 2.5 } else { 3.0 }).style(panel(tp.muted2, 2.0, None)),
+            container(Space::new()).width(Length::Fill).height(if compact { 4.0 } else { 6.0 }).style(panel(tp.surface2, 2.0, Some(tp.line))),
+            container(Space::new()).width(if compact { 10.0 } else { 18.0 }).height(if compact { 2.5 } else { 3.0 }).style(panel(tp.line2, 2.0, None)),
+        ]
+        .spacing(if compact { 2.5 } else { 4.0 })
+        .padding(if compact { [3, 3] } else { [5, 4] }),
+    )
+    .width(if compact { 18.0 } else { 28.0 })
+    .height(Length::Fill)
+    .style(fill(tp.surface));
+
+    let mock = container(
+        column![
+            mini_top,
+            container(Space::new()).width(Length::Fill).height(1).style(fill(tp.hair)),
+            row![mini_rail, mini_stage, mini_insp].height(Length::Fill),
+        ],
+    )
+    .width(Length::Fill)
+    .height(mh)
+    .clip(true)
+    .style(panel(tp.bg, 7.0, Some(if active { p.acc } else { tp.line2 })));
+
+    let label: Element<Msg> = if compact {
+        row![
+            container(Space::new()).width(8).height(8).style(panel(tp.acc, 4.0, None)),
+            text(tp.name).size(12).font(if active { SEMI } else { MEDIUM }).color(p.ink).width(Length::Fill).wrapping(iced::widget::text::Wrapping::None),
+            container(if active { Element::from(icon(ic::CHECK, 12.5, p.acc)) } else { Space::new().into() }).width(14),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center)
+        .into()
+    } else {
+        row![
+            column![
+                text(tp.name).size(12.5).font(SEMI).color(p.ink).wrapping(iced::widget::text::Wrapping::None),
+                text(tp.desc).size(11).color(p.muted).wrapping(iced::widget::text::Wrapping::None),
+            ]
+            .spacing(1)
+            .width(Length::Fill),
+            container(if active { Element::from(icon(ic::CHECK, 14.0, p.acc)) } else { Space::new().into() }).width(16),
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center)
+        .into()
+    };
+
+    button(column![mock, label].spacing(if compact { 5.0 } else { 7.0 }))
+        .width(Length::Fill)
+        .padding(if compact { 6 } else { 8 })
+        .style(move |_, s| {
+            let pp = pal();
+            let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
+            button::Style {
+                background: Some(if active { pp.acc_soft } else if hov { pp.hov } else { pp.surface2 }.into()),
+                text_color: pp.ink,
+                border: iced::Border {
+                    color: if active { pp.acc } else if hov { pp.line2 } else { pp.line },
+                    width: if active { 1.5 } else { 1.0 },
+                    radius: 10.0.into(),
+                },
+                ..Default::default()
+            }
+        })
+        .on_press(Msg::SetTheme(t))
+        .into()
 }
 
-/// Hộp thoại Cài đặt: 5 theme Sáng/Tối (mặc định Sáng ấm), vị trí & độ rộng thanh rail.
+/// Lưới 4x1 (màn rộng) hoặc 2x2 (màn hẹp / popover gọn) cho nhóm 4 theme.
+fn theme_grid<'a>(items: [ThemeId; 4], cur: ThemeId, compact: bool, cols4: bool) -> Element<'a, Msg> {
+    let gap = if compact { 6.0 } else { 8.0 };
+    if cols4 {
+        row![
+            theme_preview_card(items[0], items[0] == cur, compact),
+            theme_preview_card(items[1], items[1] == cur, compact),
+            theme_preview_card(items[2], items[2] == cur, compact),
+            theme_preview_card(items[3], items[3] == cur, compact),
+        ]
+        .spacing(gap)
+        .into()
+    } else {
+        column![
+            row![
+                theme_preview_card(items[0], items[0] == cur, compact),
+                theme_preview_card(items[1], items[1] == cur, compact),
+            ]
+            .spacing(gap),
+            row![
+                theme_preview_card(items[2], items[2] == cur, compact),
+                theme_preview_card(items[3], items[3] == cur, compact),
+            ]
+            .spacing(gap),
+        ]
+        .spacing(gap)
+        .into()
+    }
+}
+
+/// Hộp thoại Cài đặt: thư viện 8 theme (4 Sáng + 4 Tối) với mini-preview trực quan, vị trí & độ rộng rail.
 pub fn settings_layer(a: &App) -> Option<Element<'_, Msg>> {
     if !a.settings_open { return None; }
     let p = pal();
     let cur_theme = current_theme();
+    let cols4 = a.size.width >= 900.0;
     let pick_btn = |label: &'static str, on: bool, m: Msg| -> Element<Msg> {
-        button(container(text(label).size(13).font(if on { SEMI } else { MEDIUM }).color(if on { p.acc } else { p.muted })).center_x(Length::Fill))
+        button(container(text(label).size(12.5).font(if on { SEMI } else { MEDIUM }).color(if on { p.acc } else { p.muted }).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill))
             .width(Length::Fill)
-            .padding([9, 12])
+            .padding([8, 8])
             .style(move |_, st| {
                 let pp = pal();
                 button::Style {
@@ -209,31 +406,6 @@ pub fn settings_layer(a: &App) -> Option<Element<'_, Msg>> {
             .on_press(m)
             .into()
     };
-    let mut theme_list = column![].spacing(4);
-    for t in ThemeId::ALL {
-        let tp = palette(t);
-        let on = t == cur_theme;
-        let sw = container(theme_dot(tp.sw_bg, tp.sw_acc, 22.0)).clip(true).style(panel(tp.sw_bg, 6.0, Some(p.line2)));
-        let r = row![
-            sw,
-            column![
-                text(tp.name).size(13).font(SEMI).color(p.ink),
-                text(tp.desc).size(11.5).color(p.muted),
-            ].width(Length::Fill),
-            container(if on { Element::from(icon(ic::CHECK, 15.0, p.acc)) } else { Space::new().into() }).width(18),
-        ].spacing(10).align_y(Alignment::Center);
-        let st = move |_: &iced::Theme, s: button::Status| {
-            let pp = pal();
-            let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: Some(if on { pp.acc_soft } else if hov { pp.hov } else { pp.surface2 }.into()),
-                text_color: pp.ink,
-                border: iced::Border { color: if on { pp.acc } else { pp.line }, width: 1.0, radius: 9.0.into() },
-                ..Default::default()
-            }
-        };
-        theme_list = theme_list.push(button(r).width(Length::Fill).padding([7, 10]).style(st).on_press(Msg::SetTheme(t)));
-    }
     let cleanup_msg = if a.cleanup_note.is_empty() {
         "Chỉ tắt tiến trình Chrome/Edge ẩn do OpenDeck tạo ra (không ảnh hưởng trình duyệt bạn đang mở)."
     } else {
@@ -253,62 +425,75 @@ pub fn settings_layer(a: &App) -> Option<Element<'_, Msg>> {
     }
     let body = column![
         column![
-            text("CHỦ ĐỀ GIAO DIỆN (THEMES)").size(11.5).font(BOLD).color(p.muted),
-            theme_list,
-        ].spacing(6),
-        column![
-            text("VỊ TRÍ THANH ĐIỀU HƯỚNG (RAIL)").size(11.5).font(BOLD).color(p.muted),
             row![
-                pick_btn("Cạnh trái", !a.rail_right, Msg::SetRailSide(false)),
-                pick_btn("Cạnh phải", a.rail_right, Msg::SetRailSide(true)),
-            ].spacing(8),
-        ].spacing(6),
+                text("GIAO DIỆN SÁNG").size(11.0).font(BOLD).color(p.muted),
+                Space::new().width(6),
+                container(text("4").size(10.0).font(BOLD).color(p.muted2)).padding([1, 6]).style(panel(p.surface2, 999.0, Some(p.line))),
+            ].align_y(Alignment::Center),
+            theme_grid(ThemeId::LIGHT, cur_theme, false, cols4),
+        ].spacing(7),
         column![
-            text(format!("ĐỘ RỘNG THANH RAIL ({:.0}px)", a.rail_w)).size(11.5).font(BOLD).color(p.muted),
             row![
-                pick_btn("Gọn (56px)", a.rail_w < layout::RAIL_LABEL_THRESHOLD, Msg::SetRailWidth(layout::RAIL_MIN)),
-                pick_btn("Mở rộng hiện nhãn (188px)", a.rail_w >= layout::RAIL_LABEL_THRESHOLD, Msg::SetRailWidth(188.0)),
-            ].spacing(8),
-        ].spacing(6),
+                text("GIAO DIỆN TỐI").size(11.0).font(BOLD).color(p.muted),
+                Space::new().width(6),
+                container(text("4").size(10.0).font(BOLD).color(p.muted2)).padding([1, 6]).style(panel(p.surface2, 999.0, Some(p.line))),
+            ].align_y(Alignment::Center),
+            theme_grid(ThemeId::DARK, cur_theme, false, cols4),
+        ].spacing(7),
+        row![
+            column![
+                text("VỊ TRÍ THANH RAIL").size(11.0).font(BOLD).color(p.muted),
+                row![
+                    pick_btn("Cạnh trái", !a.rail_right, Msg::SetRailSide(false)),
+                    pick_btn("Cạnh phải", a.rail_right, Msg::SetRailSide(true)),
+                ].spacing(6),
+            ].spacing(6).width(Length::Fill),
+            column![
+                text(format!("ĐỘ RỘNG RAIL ({:.0}px)", a.rail_w)).size(11.0).font(BOLD).color(p.muted),
+                row![
+                    pick_btn("Gọn 56px", a.rail_w < layout::RAIL_LABEL_THRESHOLD, Msg::SetRailWidth(layout::RAIL_MIN)),
+                    pick_btn("Mở rộng", a.rail_w >= layout::RAIL_LABEL_THRESHOLD, Msg::SetRailWidth(188.0)),
+                ].spacing(6),
+            ].spacing(6).width(Length::Fill),
+        ].spacing(12),
         container(
             row![
                 column![
-                    text("TIẾN TRÌNH NỀN (CHỤP SLIDE / VIDEO)").size(11.5).font(BOLD).color(p.muted),
+                    text("TIẾN TRÌNH NỀN (CHỤP SLIDE / VIDEO)").size(11.0).font(BOLD).color(p.muted),
                     text(cleanup_msg).size(12).color(if a.cleanup_note.is_empty() { p.muted2 } else { p.ink }),
                 ].spacing(3).width(Length::Fill),
                 cleanup_btn,
             ].spacing(10).align_y(Alignment::Center)
         ).padding([10, 12]).style(panel(p.surface2, 9.0, Some(p.line))),
-    ].spacing(14).padding(Padding { top: 0.0, right: 12.0, bottom: 0.0, left: 0.0 });
+    ].spacing(14).padding(Padding { top: 0.0, right: if cols4 { 0.0 } else { 12.0 }, bottom: 0.0, left: 0.0 });
+    let mw = if cols4 { (a.size.width - 48.0).clamp(640.0, 780.0) } else { (a.size.width - 48.0).clamp(420.0, 560.0) };
+    let mh = (a.size.height - 150.0).clamp(320.0, 620.0);
     let modal = container(
         column![
             row![
                 column![
                     text("Cài đặt giao diện").size(17).font(BOLD).color(p.ink),
-                    text("Tự động lưu vào prefs.json").size(12).color(p.muted),
+                    text("Đồng bộ toàn bộ Iced & WebView2 · Tự lưu prefs.json").size(12).color(p.muted),
                 ].spacing(2).width(Length::Fill),
                 button(text("×").size(18).color(p.muted)).padding([2, 10]).style(flat).on_press(Msg::SettingsOpen(false)),
             ].align_y(Alignment::Center),
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
-            container(scrollable(body).width(Length::Fill)).max_height(500.0),
+            container(scrollable(body).width(Length::Fill)).max_height(mh),
             row![
                 button(text("Mở log").size(12.5).wrapping(iced::widget::text::Wrapping::None)).padding([7, 12]).style(outline).on_press(Msg::OpenLog),
                 Space::new().width(Length::Fill),
                 button(text("Tài khoản AI…").size(13).wrapping(iced::widget::text::Wrapping::None)).padding([7, 14]).style(outline).on_press(Msg::Ac(crate::app::Ac::Open)),
-                button(text("Đóng").size(13).font(SEMI).wrapping(iced::widget::text::Wrapping::None)).padding([7, 16]).style(ink_pill).on_press(Msg::SettingsOpen(false)),
+                button(text("Đóng").size(13).font(SEMI).color(p.on_acc).wrapping(iced::widget::text::Wrapping::None)).padding([7, 16]).style(ink_pill).on_press(Msg::SettingsOpen(false)),
             ].spacing(8),
         ]
         .spacing(14)
-        .width(480),
+        .width(mw),
     )
     .padding(20)
     .style(pop(p.surface, p.line));
 
     let bg = mouse_area(
-        container(Space::new()).width(Length::Fill).height(Length::Fill).style(|_| container::Style {
-            background: Some(iced::Color::from_rgba8(0, 0, 0, 0.35).into()),
-            ..Default::default()
-        }),
+        container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim)),
     )
     .on_press(Msg::SettingsOpen(false));
     Some(stack![bg, container(modal).center_x(Length::Fill).center_y(Length::Fill)].into())
@@ -370,6 +555,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             (440.0, c)
         }
         Menu::Ai => return ai_menu(a),
+        Menu::Theme => return theme_popover(a),
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
             item(None, "Đổi khổ…", Some("Trợ lý AI dàn lại từng trang"), Msg::Menu(Some(Menu::Format))),
@@ -402,6 +588,63 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     let layer = column![Space::new().height(HEADER + 2.0), row![Space::new().width(x), boxed]];
     // nền trong suốt bắt bấm chuột để đóng menu
     Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())
+}
+
+/// Popover chọn nhanh 8 theme (4 Sáng + 4 Tối): neo cạnh Rail ở các màn thường, hoặc góc trên phải ở màn Sửa.
+fn theme_popover(a: &App) -> Option<Element<'_, Msg>> {
+    let p = pal();
+    let cur = current_theme();
+    let head = row![
+        text("Chủ đề giao diện").size(13.5).font(BOLD).color(p.ink).width(Length::Fill),
+        button(text("Cài đặt…").size(12).font(SEMI).color(p.acc).wrapping(iced::widget::text::Wrapping::None))
+            .padding([3, 8])
+            .style(flat)
+            .on_press(Msg::SettingsOpen(true)),
+    ]
+    .align_y(Alignment::Center);
+    let body = column![
+        head,
+        container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
+        text("SÁNG").size(10.5).font(BOLD).color(p.muted2),
+        theme_grid(ThemeId::LIGHT, cur, true, false),
+        text("TỐI").size(10.5).font(BOLD).color(p.muted2),
+        theme_grid(ThemeId::DARK, cur, true, false),
+    ]
+    .spacing(7)
+    .width(344);
+    let boxed = container(body).padding(12).style(pop(p.surface, p.line));
+    let layer: Element<Msg> = if a.page == Page::Edit && a.deck.is_some() {
+        container(boxed)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::End)
+            .align_y(Alignment::Start)
+            .padding(Padding { top: HEADER + 6.0, right: 16.0, bottom: 0.0, left: 0.0 })
+            .into()
+    } else if a.rail_right {
+        container(boxed)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::End)
+            .align_y(Alignment::End)
+            .padding(Padding { top: 0.0, right: a.rail_w + 8.0, bottom: 52.0, left: 0.0 })
+            .into()
+    } else {
+        container(boxed)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .align_x(Alignment::Start)
+            .align_y(Alignment::End)
+            .padding(Padding { top: 0.0, right: 0.0, bottom: 52.0, left: a.rail_w + 8.0 })
+            .into()
+    };
+    Some(
+        stack![
+            mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)),
+            layer,
+        ]
+        .into(),
+    )
 }
 
 /// Bảng chọn AI ở trang chủ (ai-home.js .amMenu), mở ngay dưới nút chọn.

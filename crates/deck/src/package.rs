@@ -9,16 +9,22 @@ use std::path::{Path, PathBuf};
 pub const MAX_FILES: usize = 5000;
 pub const MAX_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
-pub fn is_package_file(p: &Path) -> bool {
-    matches!(p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref(), Some("zip" | "hpdeck" | "pptx" | "ppt" | "odp"))
+pub fn is_html_file(p: &Path) -> bool {
+    matches!(p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref(), Some("html" | "htm"))
 }
 
-/// Thư mục đệm cho một file zip: đổi khi file đổi (đường dẫn + cỡ + thời điểm sửa).
+pub fn is_package_file(p: &Path) -> bool {
+    matches!(p.extension().and_then(|e| e.to_str()).map(str::to_ascii_lowercase).as_deref(), Some("zip" | "hpdeck" | "pptx" | "ppt" | "odp" | "html" | "htm"))
+}
+
+/// Thư mục đệm cho một file zip/html/thư mục ngoài: đổi khi file đổi (đường dẫn + cỡ + thời điểm sửa).
 fn cache_for(zip: &Path, cache_dir: &Path) -> PathBuf {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     zip.hash(&mut h);
     if crate::pptx::is_office_slide_file(zip) {
         "pptx-v2".hash(&mut h);
+    } else {
+        "html-import-v1".hash(&mut h);
     }
     if let Ok(m) = std::fs::metadata(zip) {
         m.len().hash(&mut h);
@@ -51,20 +57,44 @@ pub fn extract_zip(zip: &Path, dest: &Path) -> Result<(), DeckError> {
     std::fs::rename(&tmp, dest).map_err(|x| DeckError::Io(dest.display().to_string(), x))
 }
 
-/// Mở thư mục gói, file `.zip`/`.hpdeck`, hoặc `.pptx`/`.ppt`/`.odp` (tự giải nén / chuẩn hoá sang gói HTML OpenDeck trong `cache_dir`).
+/// Kiểm tra thư mục chưa có file cấu hình chuẩn OpenDeck (`deck.json` hoặc `assets/config.js`, kể cả 1 cấp thư mục bọc ngoài).
+fn lacks_opendeck_config(dir: &Path) -> bool {
+    crate::find_root(dir).is_none()
+}
+
+/// Mở thư mục gói (kể cả thư mục web/HTML ngoài chuẩn), file `.html`/`.htm`, `.zip`/`.hpdeck`, hoặc `.pptx`/`.ppt`/`.odp`.
 pub fn open_package(path: &Path, cache_dir: &Path) -> Result<Deck, DeckError> {
-    if path.is_dir() { return load(path) }
+    if path.is_dir() {
+        if lacks_opendeck_config(path) && crate::import_html::dir_has_html(path) {
+            let dest = cache_for(path, cache_dir);
+            if !dest.is_dir() {
+                let tmp = dest.with_extension("part");
+                let _ = std::fs::remove_dir_all(&tmp);
+                crate::import_html::copy_dir_clean(path, &tmp)?;
+                crate::import_html::normalize_extracted_dir(&tmp, Some(path))?;
+                let _ = std::fs::remove_dir_all(&dest);
+                std::fs::rename(&tmp, &dest).map_err(|e| DeckError::Io(dest.display().to_string(), e))?;
+            }
+            return load(&dest);
+        }
+        return load(path);
+    }
     if !is_package_file(path) {
-        return Err(DeckError::Bad("Chỉ mở được thư mục gói slide, .zip / .hpdeck, hoặc PowerPoint (.pptx, .ppt, .odp).".into()))
+        return Err(DeckError::Bad("Chỉ mở được thư mục gói slide, .html/.htm, .zip / .hpdeck, hoặc PowerPoint (.pptx, .ppt, .odp).".into()))
     }
     let dest = cache_for(path, cache_dir);
     if !dest.is_dir() {
-        if crate::pptx::is_pptx_file(path) {
+        if is_html_file(path) {
+            crate::import_html::import_html_file(path, &dest)?;
+        } else if crate::pptx::is_pptx_file(path) {
             crate::pptx::import_pptx(path, &dest)?;
         } else if crate::pptx::is_office_slide_file(path) {
             crate::pptx::import_legacy_via_soffice(path, &dest)?;
         } else {
             extract_zip(path, &dest)?;
+            if lacks_opendeck_config(&dest) && crate::import_html::dir_has_html(&dest) {
+                crate::import_html::normalize_extracted_dir(&dest, Some(path))?;
+            }
         }
     }
     load(&dest)

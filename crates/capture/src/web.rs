@@ -122,6 +122,31 @@ impl Capturer {
         }
         Ok(tab)
     }
+
+    /// Mở URL cục bộ (`http://127.0.0.1:<port>/...`) để chụp DOM snapshot Tầng 2 (SPA/React/Babel/Tailwind).
+    /// Bắt buộc loopback `127.0.0.1` để đảm bảo an toàn tuyệt đối.
+    pub async fn open_local_page(&self, url: &str, w: u32, h: u32, wait_ms: u64) -> Result<WebTab> {
+        if !url.starts_with("http://127.0.0.1:") {
+            return Err(CaptureError::Script("open_local_page chỉ cho phép địa chỉ loopback 127.0.0.1.".into()));
+        }
+        let target = CreateTargetParams::builder().url("about:blank").new_window(true).build().map_err(CaptureError::Cdp)?;
+        let page = self.browser.new_page(target).await.map_err(cdp)?;
+        page.execute(SetDeviceMetricsOverrideParams::new(w as i64, h as i64, 1.0, false)).await.map_err(cdp)?;
+        let guard = tokio::spawn(async {});
+        let tab = WebTab { page, guard, width: w, height: h };
+        let mut loaded = tab.page.event_listener::<EventLoadEventFired>().await.map_err(cdp)?;
+        let nav = tab.page.execute(NavigateParams::new(url)).await.map_err(cdp)?;
+        if let Some(e) = nav.result.error_text.clone().filter(|e| !e.is_empty()) {
+            tab.close().await;
+            return Err(CaptureError::Load(e));
+        }
+        let _ = tokio::time::timeout(Duration::from_secs(20), loaded.next()).await;
+        if wait_ms > 0 {
+            tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+        }
+        let _ = tab.eval("document.fonts && document.fonts.ready ? document.fonts.ready.then(() => 1) : 1").await;
+        Ok(tab)
+    }
 }
 
 pub const UA: &str = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0 Safari/537.36";

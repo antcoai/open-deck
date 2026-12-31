@@ -30,6 +30,54 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         let sw = layout::side_w(a.size.width, a.deck_left_ratio);
         let tw = (sw - 65.0).max(80.0); // .list 8+12, .it2 4+4, số 20, khe 6, thanh cuộn
         let mut list = Column::new().spacing(10).padding(iced::Padding { top: 18.0, right: 16.0, bottom: 20.0, left: 12.0 });
+        if let Some(meta) = &a.import_meta {
+            let det = match meta.detector.as_str() {
+                "single_html_bundle_sa" => "HTML Bundle",
+                "opendeck_html_export" => "HTML OpenDeck",
+                "single_html_multi_slide" => "HTML đa slide",
+                "zip_multi_html" => "ZIP nhiều HTML",
+                "zip_web_export" => "ZIP xuất Web",
+                "headless_dom_snapshot" => "Ảnh chụp DOM",
+                "spa_needs_headless" => "SPA động",
+                _ => "HTML ngoài",
+            };
+            let mut summary = format!("{det} · {} slide", meta.slide_count);
+            if meta.deduped_assets > 0 {
+                summary.push_str(&format!(" · gộp {} ảnh", meta.deduped_assets));
+            }
+            let font_note = if a.import_fonts_busy {
+                Some("Đang tải font offline…".to_string())
+            } else if meta.fonts_status == "offline" {
+                Some(format!("Font offline ({})", meta.google_fonts.len()))
+            } else if meta.fonts_status == "online_fallback" {
+                Some("Đang dùng link font online".to_string())
+            } else {
+                None
+            };
+            let mut card = Column::new()
+                .spacing(5)
+                .push(text("BẢN NHẬP TẠM (CHƯA LƯU)").size(10.0).font(BOLD).color(p.acc))
+                .push(text(summary).size(11.5).color(p.ink));
+            if let Some(fn_s) = font_note {
+                card = card.push(text(fn_s).size(10.5).color(p.muted));
+            }
+            if a.import_headless_busy {
+                card = card.push(text("Đang dựng lại bằng trình duyệt…").size(10.5).color(p.blue));
+            }
+            let btns = row![
+                button(text("Lưu thư viện").size(11.0).font(SEMI).color(p.on_acc).wrapping(iced::widget::text::Wrapping::None))
+                    .padding([4, 8])
+                    .style(ink_pill)
+                    .on_press(Msg::SaveImportedDeck),
+                button(text("Dựng lại").size(11.0).wrapping(iced::widget::text::Wrapping::None))
+                    .padding([4, 7])
+                    .style(outline)
+                    .on_press_maybe((!a.import_headless_busy).then_some(Msg::RunImportHeadless)),
+            ]
+            .spacing(5);
+            card = card.push(btns);
+            list = list.push(container(card).width(Length::Fill).padding([8, 9]).style(panel(p.surface2, 8.0, Some(p.line))));
+        }
         for i in 0..d.slides.len() {
             let sel = i == a.idx;
             let multi = a.multi_slides.contains(&i);

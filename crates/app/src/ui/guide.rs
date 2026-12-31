@@ -56,7 +56,7 @@ fn gb<'a>(t: &'a str, pri: bool, m: Msg) -> Element<'a, Msg> {
     button(text(t).size(14).font(SEMI)).padding([9, 16]).on_press(m).style(move |_, s| {
         let p = pal();
         let hov = matches!(s, button::Status::Hovered);
-        let (bg, fg, line) = if pri { (if hov { p.acc2 } else { p.acc }, Color::WHITE, p.acc) } else { (if hov { p.hov } else { p.surface }, p.ink, p.line2) };
+        let (bg, fg, line) = if pri { (if hov { p.acc2 } else { p.acc }, p.on_acc, p.acc) } else { (if hov { p.hov } else { p.surface }, p.ink, p.line2) };
         button::Style { background: Some(bg.into()), text_color: fg, border: Border { color: line, width: 1.0, radius: 10.0.into() }, ..Default::default() }
     }).into()
 }
@@ -96,7 +96,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let lines = (s.d.chars().count() as f32 * 7.4 / (cw - 44.0)).ceil();
     let ch = 20.0 + 18.0 + 28.0 + 6.0 + lines * 22.0 + 34.0 + 38.0 + 16.0;
     let (w, h) = (a.size.width, a.size.height);
-    let shade = Color::from_rgba8(15, 23, 42, 0.55);
+    let shade = p.scrim;
     let (x, y) = match r {
         None => ((w - cw) / 2.0, (h - ch) / 2.0),
         Some(r) => {

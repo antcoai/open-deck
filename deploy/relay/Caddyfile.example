@@ -1,0 +1,8 @@
+# Copy to Caddyfile and replace with your real domain.
+# Caddy automatically provisions Let's Encrypt HTTPS certificates and proxies WebSockets/SSE.
+relay.example.com {
+    reverse_proxy opendeck-relay:8787 {
+        flush_interval -1
+    }
+    encode gzip zstd
+}

@@ -2,10 +2,12 @@
 //! Tầng 0 offline (0 token), và vá chữ xác định theo đúng vị trí byte — giữ nguyên 100% HTML,
 //! CSS, SVG, thuộc tính và chú thích `<!-- ... -->`.
 //!
-//! Phạm vi quét (đã chốt ở v1.1):
+//! Phạm vi quét (đã chốt ở v1.1 + nâng cấp Wave 14):
 //! - `Title`: `t1` = `title` trong `deck.json`/`assets/config.js`; `t2` = `<title>` HTML nếu khác `t1`.
-//! - `Body`: chữ hiển thị trong `<body>` ngoài `<aside class="notes">`, `<style>`, `<script>`, `<svg>`,
+//! - `Body`: chữ hiển thị trong `<body>` ngoài `<aside class="notes">`, `<style>`, `<script>`,
 //!   `<noscript>`, `<template>` và `<!-- comment -->`.
+//! - `SVG`: khi `ExtractOpts::include_svg_text` bật (mặc định `true`), trích chữ trong `<svg><text>` / `<tspan>`
+//!   với tiền tố ID riêng `s1, s2...` (độc lập `b*`, lọc bỏ số/toạ độ/ký hiệu thuần).
 //! - `Notes`: `n0` = `notes` trong metadata (nếu có); `n1..` = chữ trong `<aside class="notes">`.
 
 use crate::dom::{decode, js_ws};
@@ -74,6 +76,19 @@ pub struct TextPatch {
     pub block_id: String,
     pub find: String,
     pub replace: String,
+}
+
+/// Tuỳ chọn khi trích xuất & vá chữ trên slide HTML.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExtractOpts {
+    /// Quét & dịch chữ trong `<svg><text>` / `<tspan>` với mã riêng `s1..sN` (mặc định bật).
+    pub include_svg_text: bool,
+}
+
+impl Default for ExtractOpts {
+    fn default() -> Self {
+        Self { include_svg_text: true }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -204,12 +219,13 @@ fn trim_span(html: &str, mut start: usize, mut end: usize) -> Option<(usize, usi
     (start < end).then_some((start, end))
 }
 
-/// Quét byte-exact toàn bộ text node thuộc `Title (<title>)`, `Body`, `Notes (<aside class="notes">)`.
-/// Bỏ qua tuyệt đối `<!-- ... -->`, `<script>`, `<style>`, `<svg>`, `<noscript>`, `<template>`,
-/// và mọi thẻ khác trong `<head>`.
-fn scan_html_spans(html: &str, meta_title: Option<&str>) -> Vec<Span> {
+/// Quét byte-exact toàn bộ text node thuộc `Title (<title>)`, `Body`, `SVG (<text>/<tspan>)`, `Notes (<aside class="notes">)`.
+/// Bỏ qua tuyệt đối `<!-- ... -->`, `<script>`, `<style>`, `<noscript>`, `<template>`, mọi thẻ khác trong `<head>`,
+/// và mọi thẻ phi văn bản trong `<svg>` (`<defs>`, `<title>`, `<desc>`, `<path>`, ...).
+fn scan_html_spans(html: &str, meta_title: Option<&str>, opts: ExtractOpts) -> Vec<Span> {
     let mut out = Vec::new();
     let mut b_idx = 0usize;
+    let mut s_idx = 0usize;
     let mut n_idx = 0usize;
     let mut in_title = false;
     let mut title_done = false;
@@ -217,19 +233,29 @@ fn scan_html_spans(html: &str, meta_title: Option<&str>) -> Vec<Span> {
     let mut in_body = false;
     let mut seen_body = false;
     let mut skip_stack: Vec<String> = Vec::new();
+    let mut svg_depth: usize = 0;
+    let mut svg_text_depth: usize = 0;
+    let mut svg_skip_stack: Vec<String> = Vec::new();
     let mut notes_depth: usize = 0;
     let mut aside_stack: Vec<bool> = Vec::new();
     let mut text_start = 0usize;
     let mut i = 0usize;
     let meta_norm = meta_title.map(str::trim).unwrap_or("");
 
-    let mut push_text = |s: usize, e: usize, in_t: bool, in_h: bool, in_b: bool, seen_b: bool, nd: usize, skipping: bool| {
+    let mut push_text = |s: usize, e: usize, in_t: bool, in_h: bool, in_b: bool, seen_b: bool, nd: usize, skipping: bool, svgd: usize, svgt: usize, svg_skip: bool| {
         if skipping {
             return;
         }
         let Some((rs, re)) = trim_span(html, s, e) else { return };
         let decoded = decode_entities(&html[rs..re]);
         if decoded.trim_matches(js_ws).is_empty() {
+            return;
+        }
+        if svgd > 0 {
+            if opts.include_svg_text && svgt > 0 && !svg_skip && decoded.chars().any(char::is_alphabetic) {
+                s_idx += 1;
+                out.push(Span { id: format!("s{s_idx}"), scope: TextScope::Body, raw_start: rs, raw_end: re, decoded });
+            }
             return;
         }
         if in_t {
@@ -261,7 +287,7 @@ fn scan_html_spans(html: &str, meta_title: Option<&str>) -> Vec<Span> {
         };
         let lt = i + rel_lt;
         if lt > text_start {
-            push_text(text_start, lt, in_title, in_head, in_body, seen_body, notes_depth, !skip_stack.is_empty());
+            push_text(text_start, lt, in_title, in_head, in_body, seen_body, notes_depth, !skip_stack.is_empty(), svg_depth, svg_text_depth, !svg_skip_stack.is_empty());
         }
         // HTML comment: bỏ qua tuyệt đối
         if html[lt..].starts_with("<!--") {
@@ -284,13 +310,9 @@ fn scan_html_spans(html: &str, meta_title: Option<&str>) -> Vec<Span> {
         let (is_close, name, self_close) = parse_tag(tag_raw);
 
         if !skip_stack.is_empty() {
-            if !self_close && matches!(name.as_str(), "script" | "style" | "svg" | "noscript" | "template") {
-                if is_close {
-                    if let Some(pos) = skip_stack.iter().rposition(|t| t == &name) {
-                        skip_stack.truncate(pos);
-                    }
-                } else if skip_stack.last() == Some(&name) && name == "svg" {
-                    skip_stack.push(name);
+            if !self_close && matches!(name.as_str(), "script" | "style" | "noscript" | "template") && is_close {
+                if let Some(pos) = skip_stack.iter().rposition(|t| t == &name) {
+                    skip_stack.truncate(pos);
                 }
             }
             i = tag_end;
@@ -303,9 +325,49 @@ fn scan_html_spans(html: &str, meta_title: Option<&str>) -> Vec<Span> {
             continue;
         }
 
+        if svg_depth > 0 {
+            if !self_close {
+                match name.as_str() {
+                    "svg" if !is_close => svg_depth += 1,
+                    "svg" if is_close => {
+                        svg_depth = svg_depth.saturating_sub(1);
+                        if svg_depth == 0 {
+                            svg_text_depth = 0;
+                            svg_skip_stack.clear();
+                        }
+                    }
+                    "script" | "style" | "defs" | "title" | "desc" | "clippath" | "mask" | "filter" | "pattern" | "symbol" | "marker" => {
+                        if is_close {
+                            if let Some(pos) = svg_skip_stack.iter().rposition(|t| t == &name) {
+                                svg_skip_stack.truncate(pos);
+                            }
+                        } else {
+                            svg_skip_stack.push(name);
+                        }
+                    }
+                    "text" | "tspan" if svg_skip_stack.is_empty() => {
+                        if is_close {
+                            svg_text_depth = svg_text_depth.saturating_sub(1);
+                        } else {
+                            svg_text_depth += 1;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            i = tag_end;
+            text_start = tag_end;
+            continue;
+        }
+
         match name.as_str() {
-            "script" | "style" | "svg" | "noscript" | "template" if !is_close && !self_close => {
+            "script" | "style" | "noscript" | "template" if !is_close && !self_close => {
                 skip_stack.push(name);
+            }
+            "svg" if !is_close && !self_close => {
+                svg_depth = 1;
+                svg_text_depth = 0;
+                svg_skip_stack.clear();
             }
             "head" if !is_close && !self_close => in_head = true,
             "head" if is_close => in_head = false,
@@ -338,13 +400,13 @@ fn scan_html_spans(html: &str, meta_title: Option<&str>) -> Vec<Span> {
     }
 
     if text_start < html.len() {
-        push_text(text_start, html.len(), in_title, in_head, in_body, seen_body, notes_depth, !skip_stack.is_empty());
+        push_text(text_start, html.len(), in_title, in_head, in_body, seen_body, notes_depth, !skip_stack.is_empty(), svg_depth, svg_text_depth, !svg_skip_stack.is_empty());
     }
     out
 }
 
-/// Trích xuất `SlideText` gồm: `Title` (`t1` metadata + `t2` `<title>` nếu khác), `Body` (`b1..`), `Notes` (`n0` metadata + `n1..` HTML).
-pub fn extract_slide_text(slide: usize, file: &str, html: &str, meta_title: Option<&str>, meta_notes: Option<&str>) -> SlideText {
+/// Trích xuất `SlideText` với tuỳ chọn rõ ràng (`include_svg_text`).
+pub fn extract_slide_text_with(slide: usize, file: &str, html: &str, meta_title: Option<&str>, meta_notes: Option<&str>, opts: ExtractOpts) -> SlideText {
     let mut blocks = Vec::new();
     if let Some(t) = meta_title.map(str::trim).filter(|s| !s.is_empty()) {
         blocks.push(TextBlock { id: "t1".into(), scope: TextScope::Title, text: t.to_string() });
@@ -352,10 +414,15 @@ pub fn extract_slide_text(slide: usize, file: &str, html: &str, meta_title: Opti
     if let Some(n) = meta_notes.map(str::trim).filter(|s| !s.is_empty()) {
         blocks.push(TextBlock { id: "n0".into(), scope: TextScope::Notes, text: n.to_string() });
     }
-    for sp in scan_html_spans(html, meta_title) {
+    for sp in scan_html_spans(html, meta_title, opts) {
         blocks.push(TextBlock { id: sp.id, scope: sp.scope, text: sp.decoded });
     }
     SlideText { slide, file: file.to_string(), raw_bytes: html.len(), hash: crate::htmledit::hash(html), blocks }
+}
+
+/// Trích xuất `SlideText` gồm: `Title` (`t1` metadata + `t2` `<title>` nếu khác), `Body` (`b1..`), `SVG` (`s1..`), `Notes` (`n0` metadata + `n1..` HTML).
+pub fn extract_slide_text(slide: usize, file: &str, html: &str, meta_title: Option<&str>, meta_notes: Option<&str>) -> SlideText {
+    extract_slide_text_with(slide, file, html, meta_title, meta_notes, ExtractOpts::default())
 }
 
 /// Chuyển một slice `SlideText` thành văn bản siêu gọn dạng `id|text` gửi AI
@@ -398,15 +465,15 @@ pub fn compact_json(slides: &[SlideText]) -> serde_json::Value {
     serde_json::Value::Array(arr)
 }
 
-/// Vá các text block trong HTML gốc theo đúng vị trí byte.
+/// Vá các text block trong HTML gốc theo đúng vị trí byte với tuỳ chọn `ExtractOpts`.
 /// Bỏ qua `t1` và `n0` (caller xử lý metadata `deck.json`/`assets/config.js` riêng).
 /// Trả `(html_mới, số_bản_vá_thành_công, danh_sách_lỗi_bỏ_qua)`.
-pub fn apply_text_patches(html: &str, meta_title: Option<&str>, patches: &[TextPatch]) -> (String, usize, Vec<String>) {
+pub fn apply_text_patches_with(html: &str, meta_title: Option<&str>, patches: &[TextPatch], opts: ExtractOpts) -> (String, usize, Vec<String>) {
     let html_patches: Vec<&TextPatch> = patches.iter().filter(|p| p.block_id != "t1" && p.block_id != "n0").collect();
     if html_patches.is_empty() {
         return (html.to_string(), 0, Vec::new());
     }
-    let spans = scan_html_spans(html, meta_title);
+    let spans = scan_html_spans(html, meta_title, opts);
     let mut by_id: HashMap<&str, &Span> = HashMap::new();
     for sp in &spans {
         by_id.insert(sp.id.as_str(), sp);
@@ -452,6 +519,11 @@ pub fn apply_text_patches(html: &str, meta_title: Option<&str>, patches: &[TextP
         out.replace_range(s..e, &rep);
     }
     (out, applied, skipped)
+}
+
+/// Vá các text block trong HTML gốc với cấu hình mặc định (bật quét chữ `<svg><text>`/`<tspan>`).
+pub fn apply_text_patches(html: &str, meta_title: Option<&str>, patches: &[TextPatch]) -> (String, usize, Vec<String>) {
+    apply_text_patches_with(html, meta_title, patches, ExtractOpts::default())
 }
 
 /// Kiểm tra Tầng 0 offline (0 token, chạy tức thì trên máy yếu):
@@ -526,13 +598,17 @@ pub fn check_offline(slides: &[SlideText]) -> Vec<TextIssue> {
                 }
             }
 
-            // 3. Khoảng trắng trước dấu câu `. , : ; ! ?`
+            // 3. Khoảng trắng trước dấu câu `. , : ; ! ?` (bỏ qua khoảng trắng thụt lề đầu dòng ngay sau `\n`)
             let chars: Vec<(usize, char)> = t.char_indices().collect();
             for k in 1..chars.len() {
                 let (idx, ch) = chars[k];
                 let (_, prev) = chars[k - 1];
                 if prev == ' ' && matches!(ch, '.' | ',' | ':' | ';' | '!' | '?') {
-                    // Bỏ qua dấu chấm lửng hoặc mũi tên/bullet đặc biệt
+                    // Nếu toàn bộ ký tự từ sau '\n' gần nhất tới dấu câu chỉ là space/tab -> đây là thụt lề HTML, bỏ qua.
+                    let line_start = t[..idx].rfind('\n').map(|p| p + 1).unwrap_or(0);
+                    if t[line_start..idx].chars().all(|c| c == ' ' || c == '\t' || c == '\r') {
+                        continue;
+                    }
                     let ctx = snippet_around(t, chars[k - 1].0, 2);
                     let rep = ctx.replace(&format!(" {ch}"), &ch.to_string());
                     if ctx != rep && idx > 0 {
@@ -637,12 +713,24 @@ pub fn check_offline(slides: &[SlideText]) -> Vec<TextIssue> {
     issues
 }
 
+/// Tìm khoảng trắng kép thực sự nằm giữa nội dung trên cùng 1 dòng
+/// (bỏ qua hoàn toàn khoảng trắng thụt lề đầu dòng ngay sau `\n` / `\r`).
 fn find_double_space(t: &str) -> Option<usize> {
-    let b = t.as_bytes();
-    for i in 0..b.len().saturating_sub(1) {
-        if b[i] == b' ' && b[i + 1] == b' ' {
-            return Some(i);
+    let mut offset = 0usize;
+    for raw_line in t.split('\n') {
+        let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
+        let leading = line.bytes().take_while(|&b| b == b' ' || b == b'\t').count();
+        let trimmed_end = line.trim_end_matches(|c| c == ' ' || c == '\t').len();
+        if trimmed_end > leading {
+            let core = &line[leading..trimmed_end];
+            let b = core.as_bytes();
+            for i in 0..b.len().saturating_sub(1) {
+                if b[i] == b' ' && b[i + 1] == b' ' {
+                    return Some(offset + leading + i);
+                }
+            }
         }
+        offset += raw_line.len() + 1;
     }
     None
 }
@@ -769,18 +857,26 @@ mod tests {
 
     #[test]
     fn trich_xuat_dung_scope_va_bo_comment_svg_style() {
-        // Trường hợp <title> trùng metadata title → không lặp t2
+        // Khi tắt include_svg_text: bỏ qua TODO SVG
+        let st_no_svg = extract_slide_text_with(1, "slides/01.html", SAMPLE, Some("Báo cáo quý"), None, ExtractOpts { include_svg_text: false });
+        assert!(st_no_svg.blocks.iter().any(|b| b.id == "t1" && b.scope == TextScope::Title && b.text == "Báo cáo quý"));
+        assert!(!st_no_svg.blocks.iter().any(|b| b.id == "t2"));
+        assert!(st_no_svg.blocks.iter().any(|b| b.scope == TextScope::Body && b.text == "Doanh thu tăng  mạnh"));
+        assert!(st_no_svg.blocks.iter().any(|b| b.scope == TextScope::Body && b.text.contains("bán hàng & tiếp thị")));
+        assert!(st_no_svg.blocks.iter().any(|b| b.scope == TextScope::Notes && b.text.contains("mục tiêu năm nay")));
+        let all_no_svg: String = st_no_svg.blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>().join(" | ");
+        assert!(!all_no_svg.contains("HTML comment"));
+        assert!(!all_no_svg.contains("TODO trong script"));
+        assert!(!all_no_svg.contains("TODO SVG"));
+        assert!(!all_no_svg.contains("color: red"));
+
+        // Khi bật include_svg_text (mặc định): trích SVG <text> với ID riêng s1, không xô lệch b1..b3
         let st = extract_slide_text(1, "slides/01.html", SAMPLE, Some("Báo cáo quý"), None);
-        assert!(st.blocks.iter().any(|b| b.id == "t1" && b.scope == TextScope::Title && b.text == "Báo cáo quý"));
-        assert!(!st.blocks.iter().any(|b| b.id == "t2"));
-        assert!(st.blocks.iter().any(|b| b.scope == TextScope::Body && b.text == "Doanh thu tăng  mạnh"));
-        assert!(st.blocks.iter().any(|b| b.scope == TextScope::Body && b.text.contains("bán hàng & tiếp thị")));
-        assert!(st.blocks.iter().any(|b| b.scope == TextScope::Notes && b.text.contains("mục tiêu năm nay")));
-        let all: String = st.blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>().join(" | ");
-        assert!(!all.contains("HTML comment"));
-        assert!(!all.contains("TODO trong script"));
-        assert!(!all.contains("TODO SVG"));
-        assert!(!all.contains("color: red"));
+        assert_eq!(
+            st.blocks.iter().filter(|b| b.id.starts_with('b')).map(|b| b.id.as_str()).collect::<Vec<_>>(),
+            st_no_svg.blocks.iter().filter(|b| b.id.starts_with('b')).map(|b| b.id.as_str()).collect::<Vec<_>>()
+        );
+        assert!(st.blocks.iter().any(|b| b.id == "s1" && b.text == "TODO SVG"));
 
         // Trường hợp <title> khác metadata → giữ cả t1 và t2
         let st2 = extract_slide_text(1, "slides/01.html", SAMPLE, Some("Bìa mở đầu"), Some("Ghi chú ngoài"));
@@ -790,8 +886,44 @@ mod tests {
     }
 
     #[test]
+    fn svg_text_va_chinh_xac_giu_nguyen_hinh_hoc_va_loc_so() {
+        let html = r#"<body><svg viewBox="0 0 400 200"><defs><text>DEF_SKIP</text></defs><path d="M0 0 L10 10"/><text x="20" y="40">Nền tảng tích hợp</text><text x="20" y="80">100%</text><text x="20" y="120"><tspan>Hệ thống QLVB</tspan></text></svg></body>"#;
+        let st = extract_slide_text(1, "01.html", html, None, None);
+        let svg_blks: Vec<_> = st.blocks.iter().filter(|b| b.id.starts_with('s')).collect();
+        assert_eq!(svg_blks.len(), 2);
+        assert_eq!(svg_blks[0].id, "s1");
+        assert_eq!(svg_blks[0].text, "Nền tảng tích hợp");
+        assert_eq!(svg_blks[1].id, "s2");
+        assert_eq!(svg_blks[1].text, "Hệ thống QLVB");
+        let (out, applied, skipped) = apply_text_patches(
+            html,
+            None,
+            &[
+                TextPatch { block_id: "s1".into(), find: "Nền tảng tích hợp".into(), replace: "Integration Platform".into() },
+                TextPatch { block_id: "s2".into(), find: "Hệ thống QLVB".into(), replace: "DMS System".into() },
+            ],
+        );
+        assert_eq!(applied, 2);
+        assert!(skipped.is_empty());
+        assert!(out.contains(r#"<path d="M0 0 L10 10"/>"#));
+        assert!(out.contains(r#"<text x="20" y="40">Integration Platform</text>"#));
+        assert!(out.contains(r#"<text x="20" y="80">100%</text>"#));
+        assert!(out.contains(r#"<text x="20" y="120"><tspan>DMS System</tspan></text>"#));
+    }
+
+    #[test]
+    fn xuong_dong_va_thut_le_khong_bao_nham_loi_chinh_ta() {
+        let html = "<body><h1>Hệ thống điều hành\n      160 điểm cầu</h1><p>Đào tạo\nnhân sự</p><p>Chữ\n    , không lỗi thụt lề</p></body>";
+        let st = extract_slide_text(1, "01.html", html, Some("Tiêu đề"), Some("Ghi chú đủ."));
+        let issues = check_offline(&[st]);
+        assert!(!issues.iter().any(|i| i.kind == "spacing"), "unexpected spacing: {issues:?}");
+        assert!(!issues.iter().any(|i| i.kind == "punctuation"), "unexpected punctuation: {issues:?}");
+        assert!(!issues.iter().any(|i| i.kind == "duplicate"), "unexpected duplicate: {issues:?}");
+    }
+
+    #[test]
     fn kiem_tra_offline_bat_dung_va_bo_qua_comment() {
-        let s1 = extract_slide_text(1, "01.html", SAMPLE, Some("Báo cáo quý"), None);
+        let s1 = extract_slide_text_with(1, "01.html", SAMPLE, Some("Báo cáo quý"), None, ExtractOpts { include_svg_text: false });
         let s2 = extract_slide_text(2, "02.html", "<body><p>Đạt mức 45% trong quý</p></body>", Some("Tổng kết"), None);
         let issues = check_offline(&[s1, s2]);
         assert!(issues.iter().any(|i| i.kind == "spacing" && i.slide == 1));
