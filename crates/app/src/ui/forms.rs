@@ -5,7 +5,7 @@ use super::style::*;
 use crate::app::{App, Msg};
 use crate::formsctl::FEd;
 use deck::forms::{Form, FormKind, FormQuestion, QType, MAX_OPTIONS, MAX_QUESTIONS, QUIZ_SECONDS};
-use iced::widget::{button, checkbox, column, container, pick_list, row, scrollable, text, text_input, Column, Space};
+use iced::widget::{button, checkbox, column, container, pick_list, row, text, text_input, Column, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 
 #[derive(Debug, Clone, PartialEq)]
@@ -25,9 +25,9 @@ fn chip<'a>(label: String, on: bool, m: Msg) -> Element<'a, Msg> {
         .style(move |_, s| {
             let p = pal();
             button::Style {
-                background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()),
+                background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
                 text_color: if on { p.blue } else { p.ink },
-                border: Border { color: if on { p.blue } else { p.line2 }, width: 1.0, radius: 999.0.into() }, ..Default::default()
+                border: Border { color: if on { p.blue } else { tint(0.0) }, width: 1.0, radius: 999.0.into() }, ..Default::default()
             }
         }).into()
 }
@@ -72,14 +72,14 @@ pub fn list(a: &App) -> Element<'_, Msg> {
             .style(move |_, s| {
                 let p = pal();
                 button::Style {
-                    background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()),
-                    text_color: p.ink, border: Border { color: if on { p.blue } else { p.line }, width: 1.0, radius: 10.0.into() }, ..Default::default()
+                    background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
+                    text_color: p.ink, border: Border { color: if on { p.blue } else { tint(0.0) }, width: 1.0, radius: 10.0.into() }, ..Default::default()
                 }
             }));
     }
     let n_res = a.forms.results.as_ref().map(|r| r.len());
     column![
-        scrollable(c).height(Length::Fill),
+        crate::ui::style::scroll(c).height(Length::Fill),
         container(column![
             text("TẠO MỚI").size(11).font(BOLD).color(p.muted2),
             new_btn(FormKind::Survey), new_btn(FormKind::Quiz), new_btn(FormKind::Collect),
@@ -271,5 +271,5 @@ pub fn center(a: &App) -> Element<'_, Msg> {
             container(column![new_btn(FormKind::Survey), new_btn(FormKind::Quiz), new_btn(FormKind::Collect)].spacing(8)).max_width(380),
         ].spacing(14).into()
     };
-    scrollable(container(container(inner).max_width(780)).center_x(Length::Fill).padding([24, 28])).height(Length::Fill).width(Length::Fill).into()
+    crate::ui::style::scroll(container(container(inner).max_width(780)).center_x(Length::Fill).padding([24, 28])).height(Length::Fill).width(Length::Fill).into()
 }

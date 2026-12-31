@@ -3,7 +3,7 @@
 use super::style::*;
 use crate::app::{App, Msg};
 use crate::khoctl::Kho;
-use iced::widget::{button, column, container, image, mouse_area, row, scrollable, text, text_input, Column, Row, Space};
+use iced::widget::{button, column, container, image, mouse_area, row, text, text_input, Column, Row, Space};
 use iced::{Alignment, Color, Element, Length};
 
 fn field_btn<'a>(label: String, n: usize, on: bool, m: Msg) -> Element<'a, Msg> {
@@ -37,7 +37,7 @@ fn tile<'a>(a: &'a App, it: &'a remote::kho::KhoItem, w: f32) -> Element<'a, Msg
     let meta = [it.kind.as_str(), &it.fields.join(", ")].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
     let about: String = it.about.chars().take(110).collect::<String>() + if it.about.chars().count() > 110 { "…" } else { "" };
     let face = column![
-        container(pic).clip(true).style(move |_| container::Style { border: iced::Border { color: p.line, width: 1.0, radius: 10.0.into() }, ..Default::default() }),
+        container(pic).clip(true).style(move |_| container::Style { border: iced::Border { color: p.line, width: 0.0, radius: 10.0.into() }, ..Default::default() }),
         text(it.title.clone()).size(13.5).font(SEMI).color(p.ink),
         text(if busy { "Đang tải về…".to_string() } else { meta }).size(11.5).color(if busy { p.blue } else { p.muted2 }),
         text(about).size(12).color(p.muted),
@@ -103,8 +103,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let card = container(column![
         container(head).padding(iced::Padding { top: 22.0, right: 24.0, bottom: 14.0, left: 28.0 }),
         row![
-            container(scrollable(fields)).width(side).padding(iced::Padding { left: 18.0, ..Default::default() }),
-            scrollable(container(body).padding(iced::Padding { top: 0.0, right: 22.0, bottom: 22.0, left: 10.0 })).height(Length::Fill),
+            container(crate::ui::style::scroll(fields)).width(side).padding(iced::Padding { left: 18.0, ..Default::default() }),
+            crate::ui::style::scroll(container(body).padding(iced::Padding { top: 0.0, right: 22.0, bottom: 22.0, left: 10.0 })).height(Length::Fill),
         ].height(Length::Fill),
     ]).width(cw).height(a.size.height * 0.86).style(pop(p.surface, p.line));
     Some(iced::widget::stack![

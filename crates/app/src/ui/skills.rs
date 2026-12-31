@@ -8,7 +8,7 @@ use crate::app::{App, Msg};
 use ai::library::{SkillInfo, SkillSrc};
 use ai::sandbox::{DiffKind, SandboxRequest, SandboxResult, LONG_SKILL_WARN_CHARS};
 use ai::CancellationToken;
-use iced::widget::{button, column, container, image, mouse_area, pick_list, row, scrollable, stack, text, text_editor, text_input, Column, Space};
+use iced::widget::{button, column, container, image, mouse_area, pick_list, row, stack, text, text_editor, text_input, Column, Space};
 use iced::{Alignment, Border, Color, ContentFit, Element, Length};
 use std::path::PathBuf;
 
@@ -570,8 +570,8 @@ fn tab_btn<'a>(label: impl Into<String>, on: bool, m: Msg) -> Element<'a, Msg> {
             let pp = pal();
             let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
             button::Style {
-                background: Some(if on { pp.acc_soft } else if hov { pp.hov } else { pp.surface2 }.into()),
-                border: Border { color: if on { pp.acc } else { pp.line2 }, width: 1.0, radius: 8.0.into() },
+                background: Some(if on { pp.acc_soft } else if hov { pp.hov } else { tint(0.055) }.into()),
+                border: Border { color: if on { pp.acc } else { tint(0.0) }, width: 1.0, radius: 8.0.into() },
                 text_color: if on { pp.acc } else { pp.muted },
                 ..Default::default()
             }
@@ -594,8 +594,8 @@ fn skill_row<'a>(a: &'a App, s: &'a SkillInfo) -> Element<'a, Msg> {
             let pp = pal();
             let hov = matches!(st, button::Status::Hovered);
             button::Style {
-                background: Some(if s.on { pp.ok_bg } else if hov { pp.hov } else { pp.surface2 }.into()),
-                border: Border { color: if s.on { pp.ok_line } else { pp.line2 }, width: 1.0, radius: 7.0.into() },
+                background: Some(if s.on { pp.ok_bg } else if hov { pp.hov } else { tint(0.055) }.into()),
+                border: Border { color: if s.on { pp.ok_line } else { tint(0.0) }, width: 1.0, radius: 7.0.into() },
                 text_color: if s.on { pp.ok } else { pp.muted2 },
                 ..Default::default()
             }
@@ -850,7 +850,7 @@ fn sandbox_view(a: &App) -> Element<'_, Msg> {
 
     column![
         controls,
-        scrollable(body.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
+        crate::ui::style::scroll(body.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
         foot,
     ]
     .spacing(10)
@@ -986,7 +986,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
 
         column![
             toolbar,
-            scrollable(body.padding(iced::Padding { top: 4.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
+            crate::ui::style::scroll(body.padding(iced::Padding { top: 4.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
             row![
                 text(format!("Đã gắn {} / 6 kỹ năng vào khung chat", a.ai.picked_skills.len())).size(12).color(p.muted2),
                 Space::new().width(Length::Fill),

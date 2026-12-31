@@ -145,7 +145,7 @@ fn right(a: &App, rw: f32, nh: f32) -> Element<'_, Msg> {
         container(text(next_title).size(14).color(P_MUT)).padding([10, 2]),
         container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE)),
         row![label("GHI CHÚ"), Space::new().width(Length::Fill), az("A−", -2.0), az("A+", 2.0)].align_y(Alignment::Center).padding([10, 0]),
-        scrollable(notes_el).height(Length::Fill),
+        crate::ui::style::scroll(notes_el).height(Length::Fill),
     ].width(rw).into()
 }
 
@@ -175,7 +175,7 @@ fn strip(a: &App) -> Element<'_, Msg> {
     }
     column![
         container(Space::new()).height(1).width(Length::Fill).style(fill(P_LINE)),
-        container(scrollable(r).id(STRIP_ID).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(6).scroller_width(6)))).height(P_STRIP - 1.0).width(Length::Fill).style(fill(P_BAR)),
+        container(crate::ui::style::scroll(r).id(STRIP_ID).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(6).scroller_width(6)))).height(P_STRIP - 1.0).width(Length::Fill).style(fill(P_BAR)),
     ].into()
 }
 
@@ -202,7 +202,7 @@ fn grid(a: &App) -> Element<'_, Msg> {
     container(column![
         row![text("Tất cả slide").size(20).font(SEMI).color(P_TXT), Space::new().width(Length::Fill),
             button(text("Đóng (Esc)").size(14)).padding([7, 14]).style(p_tb).on_press(Msg::Show(Cmd::Grid))].align_y(Alignment::Center),
-        scrollable(g).id(GRID_ID).height(Length::Fill),
+        crate::ui::style::scroll(g).id(GRID_ID).height(Length::Fill),
     ].spacing(20)).padding(36).width(Length::Fill).height(Length::Fill).style(fill(rgba(0x141414, 0.97))).into()
 }
 
@@ -214,7 +214,7 @@ fn pop_box<'a>(x_right: f32, body: Column<'a, Msg>, w: f32) -> Element<'a, Msg> 
 
 /// Popup cao (có cuộn), tối đa 82% chiều cao cửa sổ.
 fn pop_scroll<'a>(a: &App, x_right: f32, body: Column<'a, Msg>, w: f32) -> Element<'a, Msg> {
-    let b = container(scrollable(container(body.width(w)).padding(iced::Padding { right: 8.0, ..Default::default() })).height(Length::Shrink))
+    let b = container(crate::ui::style::scroll(container(body.width(w)).padding(iced::Padding { right: 8.0, ..Default::default() })).height(Length::Shrink))
         .max_height(a.size.height * 0.82).padding(12).style(pop(P_POP, P_LINE2));
     let layer = column![Space::new().height(P_TOP + 4.0), row![Space::new().width(Length::Fill), b, Space::new().width(x_right)]];
     stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::PPop(None)), layer].into()

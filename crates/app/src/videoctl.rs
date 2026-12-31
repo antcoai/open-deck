@@ -4,13 +4,24 @@ use crate::app::{App, Msg, Page};
 use iced::Task;
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc, Mutex};
 use video::{CreateVideoReq, ExtraSubtitle, SlideScript, VideoEvent, VideoService, VoiceInfo, DEFAULT_VOICE};
 
 #[derive(Debug, Clone)]
 pub enum VideoMsg {
+    /// Đang đứng trong một bộ slide thì vào thẳng bước cấu hình, còn lại hỏi nguồn trước.
     OpenCreate,
+    Step(Option<Step>),
+    PickQuery(String),
+    /// Chọn bộ slide có sẵn làm nguồn.
+    Pick(PathBuf),
+    Idea(iced::widget::text_editor::Action),
+    /// Nhờ trợ lý dựng bộ slide mới, xong thì mở bước cấu hình video.
+    MakeNew,
+    ShowScript,
+    ShowLangs,
+    ShowKey,
     OpenEdit(String),
     Close,
     Title(String),
@@ -37,7 +48,29 @@ pub enum VideoMsg {
     Retry(String),
 }
 
+/// Các bước hỏi nguồn trước khi cấu hình video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step { Source, New, Deck }
+
+/// Bộ slide trợ lý đang dựng để làm video.
+pub struct Waiting {
+    pub path: Option<PathBuf>,
+    /// đã thấy trợ lý bắt đầu chạy
+    ran: bool,
+    /// trợ lý đã ghi nội dung vào bộ
+    pub made: bool,
+}
+
 pub struct VideoState {
+    pub step: Option<Step>,
+    pub query: String,
+    pub idea: iced::widget::text_editor::Content,
+    pub waiting: Option<Waiting>,
+    /// Bộ slide nguồn của video đang cấu hình (không nhất thiết là bộ đang mở trong app).
+    pub src: Option<(PathBuf, Arc<deck::Deck>)>,
+    pub show_script: bool,
+    pub show_langs: bool,
+    pub show_key: bool,
     pub svc: Arc<VideoService>,
     pub tx: Arc<Mutex<mpsc::Sender<VideoEvent>>>,
     pub rx: mpsc::Receiver<VideoEvent>,
@@ -83,6 +116,14 @@ impl VideoState {
             tx: Arc::new(Mutex::new(tx)),
             rx,
             open: false,
+            step: None,
+            query: String::new(),
+            idea: Default::default(),
+            waiting: None,
+            src: None,
+            show_script: false,
+            show_langs: false,
+            show_key: false,
             title: String::new(),
             voice: DEFAULT_VOICE.into(),
             voices: vec![],
@@ -106,6 +147,28 @@ impl VideoState {
             error: String::new(),
         }
     }
+}
+
+impl VideoState {
+    /// Có hộp thoại video nào đang che màn hình không.
+    pub fn shown(&self) -> bool { self.open || self.step.is_some() }
+}
+
+/// Đọc bộ slide ở `path` mà không đổi bộ đang mở trong app.
+fn load_source(a: &App, path: &Path) -> Result<(PathBuf, Arc<deck::Deck>), String> {
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    if let (Some(p), Some(d)) = (&a.deck_path, &a.deck) {
+        if *p == path { return Ok((path, d.clone())) }
+    }
+    let d = deck::open_package(&path, &a.dirs.cache.join("goi")).map_err(|e| e.to_string())?;
+    if d.slides.is_empty() { return Err("Bộ slide không có slide nào.".into()) }
+    if let Err(e) = deck::od::ensure_deck(&d) { eprintln!("od.js: {e}") }
+    Ok((path, Arc::new(d)))
+}
+
+/// Tự tải danh sách giọng nếu đã có khoá mà chưa có danh sách.
+fn auto_voices(a: &mut App) -> Task<Msg> {
+    if a.video.has_key && a.video.voices.is_empty() && !a.video.busy_voices { handle(a, VideoMsg::LoadVoices) } else { Task::none() }
 }
 
 /// Đọc tiêu đề & ghi chú đã dịch từ `i18n/<lang>.json` (nếu có) theo thứ tự `slides`.
@@ -174,65 +237,62 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
     match m {
         VideoMsg::OpenCreate => {
             a.menu = None;
-            let Some(d) = a.deck.clone() else {
-                a.toast("Mở một bộ slide trước khi tạo video.");
-                return Task::none();
-            };
-            let active_lang = a.i18n.active_lang.clone().unwrap_or_default();
-            let v = &mut a.video;
-            v.open = true;
-            v.title = d.title.clone();
-            v.voice = DEFAULT_VOICE.into();
-            v.speed = 1.0;
-            v.subtitles = true;
-            v.avail_langs = edit::i18n::list_langs(&d.root);
-            v.lang = active_lang;
-            v.sub_lang2.clear();
-            v.extra_langs.clear();
-            v.batch_per_lang = false;
-            v.busy_translate = false;
-            v.lang_scripts.clear();
-            v.has_key = v.svc.blaze.key().is_some();
-            v.has_ffmpeg = video::find_ffmpeg().is_some();
-            v.error.clear();
-            v.status.clear();
-            v.orig_slides = d.slides.iter().map(|s| (s.title.clone(), s.notes.clone())).collect();
-            v.slides = d
-                .slides
-                .iter()
-                .map(|s| {
-                    (
-                        true,
-                        SlideScript {
-                            file: s.file.clone(),
-                            title: s.title.clone(),
-                            text: s.notes.clone(),
-                            sub_text: String::new(),
-                            transition: s.transition.clone().unwrap_or_else(|| "fade".into()),
-                            transition_duration: s.transition_duration,
-                        },
-                    )
-                })
-                .collect();
-            if !v.lang.is_empty() {
-                if let Some((titles, notes)) = load_i18n_scripts(&d.root, &v.slides, &v.lang) {
-                    for (i, item) in v.slides.iter_mut().enumerate() {
-                        item.1.title = titles[i].clone();
-                        item.1.text = notes[i].clone();
-                    }
-                    v.lang_scripts.insert(v.lang.clone(), notes);
-                    v.status = format!("Đã nạp bản dịch có sẵn ({}) từ i18n/{}.json.", edit::i18n::label_for_lang(&v.lang), v.lang);
-                }
+            if matches!(a.page, Page::Deck | Page::Edit) {
+                if let (Some(p), Some(d)) = (a.deck_path.clone(), a.deck.clone()) { return configure(a, p, d) }
             }
+            a.video.query.clear();
+            a.video.error.clear();
+            a.video.step = Some(Step::Source);
             a.sync()
         }
+        VideoMsg::Step(s) => {
+            a.video.step = s;
+            a.video.error.clear();
+            a.sync()
+        }
+        VideoMsg::PickQuery(q) => { a.video.query = q; Task::none() }
+        VideoMsg::Pick(path) => match load_source(a, &path) {
+            Ok((p, d)) => configure(a, p, d),
+            Err(e) => { a.video.error = format!("Không mở được bộ slide: {e}"); Task::none() }
+        },
+        VideoMsg::Idea(act) => { a.video.idea.perform(act); a.video.error.clear(); Task::none() }
+        VideoMsg::MakeNew => {
+            let text = a.video.idea.text();
+            if text.trim().is_empty() {
+                a.video.error = "Nhập nội dung video bạn muốn làm.".into();
+                return Task::none();
+            }
+            if a.ai.running {
+                a.video.error = "Trợ lý đang làm việc ở bộ slide khác, chờ xong đã.".into();
+                return Task::none();
+            }
+            a.format = deck::format::default();
+            a.video.waiting = Some(Waiting { path: None, ran: false, made: false });
+            let t = a.ai_new_deck(format!("{}\n\nBộ slide này sẽ được xuất thành video: viết lời đọc tự nhiên vào ghi chú của từng slide.", text.trim()));
+            // chưa có tài khoản AI: hộp kết nối hiện lên trên, giữ nguyên nội dung vừa gõ
+            if a.ai.conn.open { return t }
+            a.video.step = None;
+            a.video.idea = Default::default();
+            a.toast("Trợ lý đang dựng slide. Xong sẽ mở phần tạo video.");
+            Task::batch([t, a.sync()])
+        }
+        VideoMsg::ShowScript => { a.video.show_script = !a.video.show_script; Task::none() }
+        VideoMsg::ShowLangs => { a.video.show_langs = !a.video.show_langs; Task::none() }
+        VideoMsg::ShowKey => { a.video.show_key = !a.video.show_key; Task::none() }
         VideoMsg::OpenEdit(id) => {
             a.menu = None;
             let Ok(meta) = a.video.svc.load_meta(&id) else {
                 a.toast("Không tìm thấy thông tin video này.");
                 return Task::none();
             };
+            // nguồn là bộ slide của chính video đó, không phải bộ đang mở
+            let src = load_source(a, Path::new(&meta.deck_path)).ok();
             let v = &mut a.video;
+            v.src = src;
+            v.step = None;
+            v.show_script = true;
+            v.show_langs = false;
+            v.show_key = false;
             v.open = true;
             v.title = meta.title;
             v.voice = meta.voice;
@@ -243,7 +303,7 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
             v.extra_langs = meta.extra_vtts.iter().map(|e| e.lang.clone()).collect();
             v.batch_per_lang = false;
             v.busy_translate = false;
-            v.avail_langs = a.deck.as_ref().map(|d| edit::i18n::list_langs(&d.root)).unwrap_or_default();
+            v.avail_langs = v.src.as_ref().map(|(_, d)| edit::i18n::list_langs(&d.root)).unwrap_or_default();
             v.lang_scripts.clear();
             for ex in meta.extra_vtts {
                 v.lang_scripts.insert(ex.lang, ex.slides);
@@ -251,13 +311,15 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
             v.has_key = v.svc.blaze.key().is_some();
             v.has_ffmpeg = video::find_ffmpeg().is_some();
             v.error.clear();
-            v.status = "Đã nạp kịch bản video cũ — chỉnh sửa rồi bấm Tạo video để xuất bản mới.".into();
+            v.status = "Sửa xong bấm Tạo video để xuất một bản mới, video cũ vẫn giữ nguyên.".into();
             v.orig_slides = meta.slides.iter().map(|s| (s.title.clone(), s.text.clone())).collect();
             v.slides = meta.slides.into_iter().map(|s| (true, s)).collect();
-            a.sync()
+            if v.src.is_none() { v.error = "Không tìm thấy bộ slide gốc của video này.".into() }
+            Task::batch([auto_voices(a), a.sync()])
         }
         VideoMsg::Close => {
             a.video.open = false;
+            a.video.step = None;
             a.sync()
         }
         VideoMsg::Title(s) => { a.video.title = s; Task::none() }
@@ -265,7 +327,7 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
         VideoMsg::Speed(sp) => { a.video.speed = sp; Task::none() }
         VideoMsg::Subtitles(on) => { a.video.subtitles = on; Task::none() }
         VideoMsg::Lang(code) => {
-            let root = a.deck.as_ref().map(|d| d.root.clone());
+            let root = a.video.src.as_ref().map(|(_, d)| d.root.clone());
             let v = &mut a.video;
             let cur_texts: Vec<String> = v.slides.iter().map(|(_, s)| s.text.clone()).collect();
             if v.lang.is_empty() {
@@ -309,7 +371,7 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
                 v.status = format!("Đã nạp bản dịch {} từ i18n/{code}.json.", edit::i18n::label_for_lang(&code));
             } else {
                 v.status = format!(
-                    "Chưa có ghi chú {} sẵn — bấm “✨ Dịch lời & phụ đề” hoặc “✨ Viết lời AI” để tạo nhanh.",
+                    "Chưa có ghi chú {} sẵn — bấm “Dịch lời và phụ đề” hoặc “AI viết lời đọc”.",
                     edit::i18n::label_for_lang(&code)
                 );
             }
@@ -364,7 +426,7 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
                 })
                 .collect();
             if src_lines.iter().all(|s| s.trim().is_empty()) {
-                v.error = "Chưa có lời đọc/ghi chú gốc để dịch — hãy nhập lời đọc hoặc bấm “✨ Viết lời AI” trước.".into();
+                v.error = "Chưa có lời đọc/ghi chú gốc để dịch — hãy nhập lời đọc hoặc bấm “AI viết lời đọc” trước.".into();
                 return Task::none();
             }
             let count = src_lines.len();
@@ -424,6 +486,8 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
                 Ok(()) => {
                     a.video.key_input.clear();
                     a.video.has_key = true;
+                    a.video.show_key = false;
+                    a.video.voices.clear();
                     a.video.error.clear();
                     a.video.status = "Đã lưu khoá Blaze TTS.".into();
                     handle(a, VideoMsg::LoadVoices)
@@ -454,7 +518,6 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
                     if !list.is_empty() && !list.iter().any(|v| v.id == a.video.voice) {
                         a.video.voice = list[0].id.clone();
                     }
-                    a.video.status = format!("Đã tải {} giọng đọc Blaze TTS.", list.len());
                     a.video.voices = list;
                 }
                 Err(e) => a.video.error = e,
@@ -474,8 +537,8 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
             Task::none()
         }
         VideoMsg::NarrateAi => {
-            let Some(d) = a.deck.clone() else {
-                a.video.error = "Cần mở bộ slide gốc để AI đọc nội dung.".into();
+            let Some((_, d)) = a.video.src.clone() else {
+                a.video.error = "Không tìm thấy bộ slide gốc để AI đọc nội dung.".into();
                 return Task::none();
             };
             let items: Vec<_> = a
@@ -534,8 +597,8 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
             Task::none()
         }
         VideoMsg::Start => {
-            let Some(d) = a.deck.clone() else {
-                a.video.error = "Mở bộ slide trước khi tạo video.".into();
+            let Some((deck_path, d)) = a.video.src.clone() else {
+                a.video.error = "Không tìm thấy bộ slide gốc của video này.".into();
                 return Task::none();
             };
             let v = &a.video;
@@ -549,7 +612,6 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
                 a.video.error = "Chọn ít nhất một slide để tạo video.".into();
                 return Task::none();
             }
-            let deck_path = a.deck_path.clone().unwrap_or_else(|| d.root.clone());
             let tx = v.tx.clone();
             let sub2_lines = if v.sub_lang2.is_empty() {
                 vec![]
@@ -686,8 +748,81 @@ pub fn handle(a: &mut App, m: VideoMsg) -> Task<Msg> {
     }
 }
 
+/// Mở bước cấu hình video cho bộ slide `d`.
+fn configure(a: &mut App, path: PathBuf, d: Arc<deck::Deck>) -> Task<Msg> {
+    // bản dịch đang xem chỉ áp cho bộ đang mở
+    let active_lang = if a.deck_path.as_ref() == Some(&path) { a.i18n.active_lang.clone().unwrap_or_default() } else { String::new() };
+    let v = &mut a.video;
+    v.src = Some((path, d.clone()));
+    v.step = None;
+    v.show_script = false;
+    v.show_langs = false;
+    v.show_key = false;
+    v.open = true;
+    v.title = d.title.clone();
+    v.voice = DEFAULT_VOICE.into();
+    v.speed = 1.0;
+    v.subtitles = true;
+    v.avail_langs = edit::i18n::list_langs(&d.root);
+    v.lang = active_lang;
+    v.sub_lang2.clear();
+    v.extra_langs.clear();
+    v.batch_per_lang = false;
+    v.busy_translate = false;
+    v.lang_scripts.clear();
+    v.has_key = v.svc.blaze.key().is_some();
+    v.has_ffmpeg = video::find_ffmpeg().is_some();
+    v.error.clear();
+    v.status.clear();
+    v.orig_slides = d.slides.iter().map(|s| (s.title.clone(), s.notes.clone())).collect();
+    v.slides = d
+        .slides
+        .iter()
+        .map(|s| {
+            (
+                true,
+                SlideScript {
+                    file: s.file.clone(),
+                    title: s.title.clone(),
+                    text: s.notes.clone(),
+                    sub_text: String::new(),
+                    transition: s.transition.clone().unwrap_or_else(|| "fade".into()),
+                    transition_duration: s.transition_duration,
+                },
+            )
+        })
+        .collect();
+    if !v.lang.is_empty() {
+        if let Some((titles, notes)) = load_i18n_scripts(&d.root, &v.slides, &v.lang) {
+            for (i, item) in v.slides.iter_mut().enumerate() {
+                item.1.title = titles[i].clone();
+                item.1.text = notes[i].clone();
+            }
+            v.lang_scripts.insert(v.lang.clone(), notes);
+            v.status = format!("Đã nạp bản dịch có sẵn ({}) từ i18n/{}.json.", edit::i18n::label_for_lang(&v.lang), v.lang);
+        }
+    }
+    Task::batch([auto_voices(a), a.sync()])
+}
+
 /// Rút sự kiện tiến độ video từ luồng nền trong `App::tick()`.
-pub fn tick(a: &mut App) {
+pub fn tick(a: &mut App) -> Task<Msg> {
+    let mut next = Task::none();
+    let running = a.ai.running;
+    if let Some(w) = a.video.waiting.as_mut() {
+        if running { w.ran = true }
+        if w.path.is_some() && w.path != a.deck_path {
+            // người dùng đã chuyển sang bộ khác: thôi không tự mở nữa
+            a.video.waiting = None;
+        } else if w.ran && !running {
+            // lượt chỉ hỏi lại hoặc bị lỗi thì chờ lượt sau
+            w.ran = false;
+            if w.made && w.path.is_some() && !a.video.shown() && a.page == Page::Edit {
+                a.video.waiting = None;
+                next = handle(a, VideoMsg::OpenCreate);
+            }
+        }
+    }
     let mut dirty = false;
     while let Ok(ev) = a.video.rx.try_recv() {
         dirty = true;
@@ -704,4 +839,5 @@ pub fn tick(a: &mut App) {
     if dirty {
         a.refresh_library();
     }
+    next
 }

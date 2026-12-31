@@ -8,7 +8,7 @@ use crate::app::{App, Msg};
 use ai::spell::ReviewDepth;
 use ai::CancellationToken;
 use edit::spell::{SlideText, TextIssue, TextScope};
-use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, stack, text, text_input, Row, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, stack, text, text_input, Row, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::Instant;
@@ -912,7 +912,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                     .align_y(Alignment::Center)
                     .wrap(),
                 text("Mẹo: giữ Shift+Click chọn dải · kéo chuột quét qua nhiều ô số (hoặc Ctrl/Shift+Click ảnh thu nhỏ bên trái).").size(11).color(p.muted2),
-                container(scrollable(chips.wrap())).max_height(96),
+                container(crate::ui::style::scroll(chips.wrap())).max_height(96),
             ]
             .spacing(7),
         )
@@ -1045,7 +1045,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let modal = container(
         column![
             top_col,
-            scrollable(body.padding(iced::Padding { top: 4.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
+            crate::ui::style::scroll(body.padding(iced::Padding { top: 4.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
             foot,
         ]

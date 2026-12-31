@@ -3,7 +3,7 @@
 use super::style::*;
 use crate::app::{App, DragSplit, Msg};
 use crate::layout;
-use iced::widget::{button, column, container, image, row, scrollable, text, Column, Space};
+use iced::widget::{button, column, container, image, row, text, Column, Space};
 use iced::{Alignment, Element, Length};
 
 pub const EMPTY_NOTES: &str = "Slide này chưa có ghi chú. Thêm \"notes\" trong deck.json hoặc <aside class=\"notes\"> trong slide.";
@@ -97,7 +97,7 @@ pub fn view(a: &App) -> Element<'_, Msg> {
             ].spacing(6));
         }
         body = body.push(row![
-            container(scrollable(list).height(Length::Fill)).width(sw - 5.0).height(Length::Fill).style(fill(p.bg)),
+            container(crate::ui::style::scroll(list).height(Length::Fill)).width(sw - 5.0).height(Length::Fill).style(fill(p.bg)),
             super::split_handle(a, DragSplit::DeckLeft, true),
         ]);
     }
@@ -106,7 +106,7 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     let notes_el: Element<Msg> = if notes.is_empty() {
         text(EMPTY_NOTES).size(15).font(ITALIC).color(p.muted).into()
     } else {
-        scrollable(text(notes).size(16).color(p.ink).line_height(1.5)).height(Length::Fill).into()
+        crate::ui::style::scroll(text(notes).size(16).color(p.ink).line_height(1.5)).height(Length::Fill).into()
     };
     let tray = column![
         super::split_handle(a, DragSplit::Notes, false),

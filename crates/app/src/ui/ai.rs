@@ -33,8 +33,8 @@ fn ib<'a>(src: &'static str, t: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
 fn chip_style(_t: &iced::Theme, s: button::Status) -> button::Style {
     let p = pal();
     let hov = matches!(s, button::Status::Hovered);
-    button::Style { background: Some(p.surface.into()), text_color: if hov { p.ink } else { p.muted },
-        border: Border { color: if hov { p.blue } else { p.line2 }, width: 1.0, radius: 13.0.into() }, ..Default::default() }
+    button::Style { background: Some(tint(0.055).into()), text_color: if hov { p.ink } else { p.muted },
+        border: Border { color: if hov { p.blue } else { tint(0.0) }, width: 1.0, radius: 13.0.into() }, ..Default::default() }
 }
 
 /// Markdown gọn như md() của ai.js: đoạn, danh sách, tiêu đề in đậm; bỏ dấu ** và `.
@@ -121,7 +121,7 @@ fn log(a: &App) -> Element<'_, Msg> {
             sug = sug.push(button(text(s).size(13).color(p.ink)).width(Length::Fill).padding([9, 11]).on_press(Msg::AiQuick(s.to_string()))
                 .style(|_, st| {
                     let p = pal();
-                    button::Style { background: Some(p.surface.into()), text_color: p.ink, border: Border { color: if matches!(st, button::Status::Hovered) { p.blue } else { p.line }, width: 1.0, radius: 8.0.into() }, ..Default::default() }
+                    button::Style { background: Some(tint(0.055).into()), text_color: p.ink, border: Border { color: if matches!(st, button::Status::Hovered) { p.blue } else { tint(0.0) }, width: 1.0, radius: 8.0.into() }, ..Default::default() }
                 }));
         }
         return container(column![
@@ -132,7 +132,7 @@ fn log(a: &App) -> Element<'_, Msg> {
     }
     let mut c = Column::new().spacing(12).padding(12);
     for m in &ai.msgs { c = c.push(message(m)) }
-    scrollable(c).anchor_bottom().height(Length::Fill).into()
+    crate::ui::style::scroll(c).anchor_bottom().height(Length::Fill).into()
 }
 
 fn chats(a: &App) -> Option<Element<'_, Msg>> {
@@ -349,7 +349,7 @@ pub(crate) fn slash_popup<'a>(a: &'a App, q: &str, include_spell: bool) -> Eleme
         column![
             head,
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
-            container(scrollable(m.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 2.0, left: 0.0 }))).max_height(220.0),
+            container(crate::ui::style::scroll(m.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 2.0, left: 0.0 }))).max_height(220.0),
         ]
         .spacing(4),
     )
@@ -431,7 +431,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
         let b = button(text(l).size(12)).padding([3, 10]).style(chip_style);
         quick = quick.push(if ai.running { b } else { b.on_press(Msg::AiQuick(q.to_string())) });
     }
-    c = c.push(scrollable(quick).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(0).scroller_width(0))));
+    c = c.push(crate::ui::style::scroll(quick).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(0).scroller_width(0))));
     // trang đang mở / chọn nhiều trang + file đính kèm
     let mut chips = Row::new().spacing(4);
     let mut has = false;
@@ -462,7 +462,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                 .style(move |_, s| {
                     let p = pal();
                     let hov = matches!(s, button::Status::Hovered);
-                    button::Style { background: Some(if pk_on { p.acc_soft } else { p.surface }.into()), text_color: if pk_on || hov { p.ink } else { p.muted }, border: Border { color: if pk_on || hov { p.acc } else { p.line2 }, width: 1.0, radius: 12.0.into() }, ..Default::default() }
+                    button::Style { background: Some(if pk_on { p.acc_soft } else { tint(0.055) }.into()), text_color: if pk_on || hov { p.ink } else { p.muted }, border: Border { color: if pk_on || hov { p.acc } else { tint(0.0) }, width: 1.0, radius: 12.0.into() }, ..Default::default() }
                 })
                 .on_press(Msg::ToggleAiPagePicker),
         );
@@ -499,9 +499,9 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                         .style(move |_, _| {
                             let p = pal();
                             button::Style {
-                                background: Some(if on { p.acc } else { p.surface }.into()),
+                                background: Some(if on { p.acc } else { tint(0.055) }.into()),
                                 text_color: if on { p.on_acc } else { p.ink },
-                                border: Border { color: if on { p.acc } else { p.line2 }, width: 1.0, radius: 6.0.into() },
+                                border: Border { color: if on { p.acc } else { tint(0.0) }, width: 1.0, radius: 6.0.into() },
                                 ..Default::default()
                             }
                         })
@@ -515,16 +515,16 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                 Space::new().width(Length::Fill),
                 button(text("Xong").size(11).font(SEMI).color(p.acc)).padding([1, 6]).style(flat).on_press(Msg::ToggleAiPagePicker),
             ].spacing(4).align_y(Alignment::Center);
-            c = c.push(container(column![act_row, container(scrollable(pills.wrap().vertical_spacing(4))).max_height(88.0)].spacing(5)).padding([6, 8]).style(panel(p.surface2, 8.0, Some(p.line))));
+            c = c.push(container(column![act_row, container(crate::ui::style::scroll(pills.wrap().vertical_spacing(4))).max_height(88.0)].spacing(5)).padding([6, 8]).style(panel(p.surface2, 8.0, Some(p.line))));
         }
     }
     let cur_txt = ai.input.text();
     if let Some(q) = slash_query(&cur_txt) {
         c = c.push(slash_popup(a, q, true));
     }
-    let ph = if ai.running { "Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…" } else { "Nhờ AI sửa trang này… (gõ / chọn kỹ năng, /chinh-ta)" };
+    let ph = if ai.running { "Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…" } else { "Nhờ AI sửa, gõ / chọn kỹ năng…" };
     c = c.push(text_editor(&ai.input).placeholder(ph).on_action(Msg::AiInput).size(14).height(Length::Shrink).min_height(26).max_height(180).padding([2, 4]).style(editor_plain));
-    // thanh dưới: đính kèm · kỹ năng · tài khoản · cài đặt · cuộc mới · gửi/dừng
+    // thanh dưới (kỹ năng chỉ hiện khi gõ `/`): đính kèm · kho · tài khoản · cài đặt · cuộc mới · gửi/dừng
     let opts: Vec<Opt> = ai.accounts.iter().map(|x| {
         let ok = x["status"]["loggedIn"].as_bool().unwrap_or(false) || x["status"]["pending"].as_bool().unwrap_or(false);
         Opt { id: x["id"].as_str().unwrap_or("").into(), label: format!("{}{}", x["label"].as_str().unwrap_or(""), if ok { "" } else { " · chưa kết nối" }) }
@@ -539,24 +539,8 @@ fn input_box(a: &App) -> Element<'_, Msg> {
             button::Style { background: Some(if matches!(s, button::Status::Hovered) { p.acc2 } else { p.acc }.into()), border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }
         })
         .on_press(Msg::AiSend);
-    let skill_lbl = if ai.picked_skills.is_empty() { "Kỹ năng".into() } else { format!("Kỹ năng ({})", ai.picked_skills.len()) };
-    let has_skills = !ai.picked_skills.is_empty();
-    let skill_btn = button(text(skill_lbl).size(11.5).font(SEMI).color(if has_skills { p.acc } else { p.muted }))
-        .padding([3, 8])
-        .style(move |_, s| {
-            let pp = pal();
-            let hov = matches!(s, button::Status::Hovered);
-            button::Style {
-                background: Some(if has_skills { pp.acc_soft } else { pp.surface }.into()),
-                text_color: if has_skills { pp.acc } else if hov { pp.ink } else { pp.muted },
-                border: Border { color: if has_skills || hov { pp.acc } else { pp.line2 }, width: 1.0, radius: 12.0.into() },
-                ..Default::default()
-            }
-        })
-        .on_press(Msg::Skill(crate::ui::skills::SkillMsg::Open));
     let bar = row![
         ib(ic::AICLIP, "Đính kèm ảnh, PDF, Word, PowerPoint, Excel", Some(Msg::AiFiles)),
-        skill_btn,
         button(text("Kho").size(11.5).font(SEMI).color(p.muted).wrapping(iced::widget::text::Wrapping::None))
             .padding([3, 8])
             .style(chip_style)
@@ -586,9 +570,9 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                 let pp = pal();
                 let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
                 button::Style {
-                    background: Some(if over { pp.danger_bg } else if hov { pp.hov } else { pp.surface }.into()),
+                    background: Some(if over { pp.danger_bg } else if hov { pp.hov } else { tint(0.055) }.into()),
                     text_color: if over { pp.danger } else { pp.muted },
-                    border: Border { color: if over { pp.danger_line } else { pp.line }, width: 1.0, radius: 999.0.into() },
+                    border: Border { color: if over { pp.danger_line } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
                     ..Default::default()
                 }
             })

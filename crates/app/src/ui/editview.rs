@@ -6,7 +6,7 @@ use super::icons as ic;
 use super::style::*;
 use crate::app::{App, DragSplit, LeftTab, Msg, RightTab};
 use crate::layout::{self, EDIT_STATUS, EDIT_TABS};
-use iced::widget::{button, column, container, mouse_area, row, scrollable, text, text_editor, tooltip, Column, Space};
+use iced::widget::{button, column, container, mouse_area, row, text, text_editor, tooltip, Column, Space};
 use iced::{Alignment, Color, Element, Length};
 
 fn tab<'a>(label: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
@@ -48,7 +48,7 @@ fn strip_icon<'a>(src: &'static str, tip: &'a str, m: Msg) -> Element<'a, Msg> {
 fn strip_btn(_: &iced::Theme, s: button::Status) -> button::Style {
     let p = pal();
     button::Style { background: Some(if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()), text_color: p.muted,
-        border: iced::Border { color: p.line2, width: 1.0, radius: 8.0.into() }, ..Default::default() }
+        border: iced::border::rounded(8), ..Default::default() }
 }
 
 fn slide_list(a: &App) -> Element<'_, Msg> {
@@ -81,7 +81,7 @@ fn slide_list(a: &App) -> Element<'_, Msg> {
         list = list.push(mouse_area(st).on_enter(Msg::HoverStrip(Some(i))).on_exit(Msg::HoverStrip(None)));
     }
     column![
-        scrollable(list).height(Length::Fill),
+        crate::ui::style::scroll(list).height(Length::Fill),
         container(row![
             button(container(row![text("+").size(16), text("Slide mới").size(14).font(SEMI)].spacing(6).align_y(Alignment::Center)).center_x(Length::Fill).center_y(Length::Fill))
                 .width(Length::Fill).height(36).padding(0).on_press(Msg::SlideAct("add", a.idx)).style(strip_btn),
@@ -125,7 +125,7 @@ fn comp_list(a: &App) -> Element<'_, Msg> {
         if !comp.builtin { r = r.push(button(text("×").size(14).color(p.muted2)).padding([0, 6]).style(flat).on_press(Msg::DeleteComp(comp.id.clone()))); }
         c = c.push(button(r).width(Length::Fill).padding([9, 10]).style(small).on_press(Msg::PlaceComp(comp.id.clone(), comp.name.clone())));
     }
-    scrollable(c).height(Length::Fill).into()
+    crate::ui::style::scroll(c).height(Length::Fill).into()
 }
 
 fn notes(a: &App) -> Element<'_, Msg> {

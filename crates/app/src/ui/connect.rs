@@ -2,7 +2,7 @@
 
 use super::style::*;
 use crate::app::{Ac, App, Msg};
-use iced::widget::{button, column, container, mouse_area, pick_list, row, scrollable, text, text_input, Column, Row, Space};
+use iced::widget::{button, column, container, mouse_area, pick_list, row, text, text_input, Column, Row, Space};
 use iced::{Alignment, Border, Element, Length};
 use serde_json::Value;
 
@@ -34,7 +34,8 @@ fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
         let hov = matches!(s, button::Status::Hovered);
         let dis = matches!(s, button::Status::Disabled);
         let (bg, fg, line) = if pri { (if hov { p.acc2 } else { p.acc }, p.on_acc, p.acc) } else { (if hov { p.hov } else { p.surface }, p.ink, p.line2) };
-        button::Style { background: Some(bg.into()), text_color: if dis { p.muted2 } else { fg }, border: Border { color: line, width: 1.0, radius: 10.0.into() }, ..Default::default() }
+        let plain = dis || line == p.line2; // nút phụ và nút đang tắt: nền xám nhạt, không viền
+        button::Style { background: Some(if plain { tint(if matches!(s, button::Status::Hovered) { 0.11 } else { 0.06 }) } else { bg }.into()), text_color: if dis { p.muted2 } else { fg }, border: Border { color: line, width: if plain { 0.0 } else { 1.0 }, radius: 10.0.into() }, ..Default::default() }
     });
     match m { Some(m) => w.on_press(m).into(), None => w.into() }
 }
@@ -316,7 +317,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let foot = container(if ok { b("Xong", true, Some(Msg::Ac(Ac::Close))) } else { link("Để sau", false, Msg::Ac(Ac::Close)) }).width(Length::Fill).align_x(Alignment::End);
     let body = column![top, list, foot].spacing(18);
     let w = (a.size.width * 0.94).min(600.0);
-    let card = container(scrollable(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(pl.surface, pl.line));
+    let card = container(crate::ui::style::scroll(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(pl.surface, pl.line));
     Some(iced::widget::stack![
         mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(pl.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),

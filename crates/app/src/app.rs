@@ -29,7 +29,7 @@ pub enum HomeFilter { #[default] All, Own, Recent }
 
 /// Menu thả xuống trên thanh trên.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format, Theme }
+pub enum Menu { File, Export, Add, Ai, EFile, EEdit, EView, Format, Theme, App }
 
 /// Popup trên thanh của màn người trình bày.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -164,6 +164,12 @@ pub struct App {
     pub confirm_remove: Option<PathBuf>,
     pub spec_open: bool,
     pub home_search: String,
+    /// popup "Tạo mới" đang mở
+    pub home_new: bool,
+    /// ảnh bìa từng bộ slide: (thời điểm sửa lúc chụp, ảnh)
+    pub covers: HashMap<PathBuf, (u64, image::Handle)>,
+    cover_busy: bool,
+    cover_tried: std::collections::HashSet<(PathBuf, u64)>,
     pub home_filter: HomeFilter,
     pub deck: Option<Arc<Deck>>,
     pub deck_path: Option<PathBuf>,
@@ -184,7 +190,7 @@ pub struct App {
     pub ai_files: Vec<PathBuf>,
     /// kiểu tạo ở ô Tạo slide: clone ảnh / clone web / lấy phong cách / slide từ web (None = bình thường)
     pub clone_mode: Option<crate::clonemode::CloneMode>,
-    /// bảng chọn khổ trong khung chat trang chủ đang mở
+    /// popup chọn khổ ở trang chủ đang mở
     pub format_open: bool,
     /// khổ của bộ sẽ tạo ở trang chủ (deck::format)
     pub format: &'static deck::format::Format,
@@ -293,6 +299,12 @@ pub enum Msg {
     Remove(PathBuf),
     SpecToggle,
     HomeSearch(String),
+    HomeSearchGo,
+    HomeNew,
+    /// chọn một mục trong popup "Tạo mới": đóng popup rồi chạy
+    HomeGo(Box<Msg>),
+    /// chọn kiểu clone trong popup: về trang chủ, đưa con trỏ vào ô nhập
+    HomeClone(crate::clonemode::CloneMode),
     HomeFilter(HomeFilter),
     AiEdit(text_editor::Action),
     AiAttach,
@@ -375,7 +387,8 @@ pub enum Msg {
     Gm(Gm),
     Guide(Guide),
     RevealDeck,
-    HoverDeck(Option<PathBuf>),
+    HoverDeck(PathBuf),
+    LeaveDeck(PathBuf),
     HoverStrip(Option<usize>),
     ReloadDeck,
     // màn sửa slide
@@ -520,7 +533,7 @@ impl App {
         let edit_right_ratio = prefs.edit_right_ratio();
         let notes_ratio = prefs.notes_ratio();
         let mut app = App {
-            main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_filter: HomeFilter::All,
+            main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_new: false, covers: HashMap::new(), cover_busy: false, cover_tried: Default::default(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
@@ -561,6 +574,21 @@ impl App {
         self.library = library::library(&self.prefs.recent(), &self.dirs.decks);
         self.videos = library::videos(&self.dirs.videos());
         self.maket_refresh();
+        self.start_covers();
+    }
+
+    /// Lấy ảnh bìa cho các bộ slide mới hoặc vừa sửa (mỗi phiên bản chỉ thử một lần, mỗi lúc một lượt).
+    fn start_covers(&mut self) {
+        if self.cover_busy || std::env::var_os("OPENDECK_NO_THUMBS").is_some() { return }
+        let todo: Vec<(PathBuf, u64)> = self.library.iter()
+            .filter(|d| !d.missing && d.path.is_dir() && self.covers.get(&d.path).is_none_or(|c| c.0 != d.at))
+            .map(|d| (d.path.clone(), d.at))
+            .filter(|k| !self.cover_tried.contains(k))
+            .collect();
+        if todo.is_empty() { return }
+        self.cover_tried.extend(todo.iter().cloned());
+        self.cover_busy = true;
+        jobs::covers(todo, self.dirs.cache.clone(), self.jobs_tx.clone());
     }
 
     pub(crate) fn jobs_sender(&self) -> mpsc::Sender<jobs::Event> { self.jobs_tx.clone() }
@@ -599,7 +627,11 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
-    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_open() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
+    /// Bề rộng thanh bên đang chiếm chỗ: 0 khi đang mở một bộ slide (thanh bên ẩn hẳn).
+    pub fn rail_px(&self) -> f32 {
+        if self.deck.is_some() && matches!(self.page, Page::Deck | Page::Edit) { 0.0 } else { self.rail_w }
+    }
+    fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.shown() || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_open() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
     #[allow(clippy::type_complexity)]
@@ -610,7 +642,9 @@ impl App {
         match &self.showing {
             None => {
                 let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
-                v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, self.rail_w, self.rail_right, self.deck_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
+                // khung xem trước chỉ hiện ở màn bộ slide (không có thanh bên): giữ nguyên chỗ cả khi đang ẩn,
+                // vì vừa dời vừa hiện lại thì webview vẽ lệch
+                v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, 0.0, self.rail_right, self.deck_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
                 let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && self.ed.left != LeftTab::Forms;
                 v.push((Slot::Edit, self.main, layout::edit_view_custom(w, h, self.side, self.ed.right == RightTab::Props, self.edit_left_ratio, self.edit_right_ratio, self.notes_ratio), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
@@ -618,7 +652,7 @@ impl App {
             Some(s) => {
                 let sh = &s.show;
                 let (cur, next) = layout::presenter(w, h);
-                let calm = self.ppop.is_none() && !sh.grid && !self.i18n.open && !self.video.open;
+                let calm = self.ppop.is_none() && !sh.grid && !self.i18n.open && !self.video.shown();
                 let cover = match sh.screen {
                     Some(Screen::Black) => ("black".to_string(), "Màn chiếu đang đen. Bấm B để tiếp tục.".to_string()),
                     Some(Screen::White) => ("white".into(), "Màn chiếu đang trắng. Bấm W để tiếp tục.".into()),
@@ -843,6 +877,8 @@ impl App {
                 eprintln!("Ảnh thu nhỏ: {e}");
                 if !self.thumb_error_shown { self.thumb_error_shown = true; self.toast(format!("Không làm được ảnh thu nhỏ: {e}")) }
             }
+            jobs::Event::Cover(p, at, f) => { self.covers.insert(p, (at, image::Handle::from_path(f))); }
+            jobs::Event::CoversDone => { self.cover_busy = false; self.start_covers() }
             jobs::Event::ExportProgress(k, done, total) => {
                 if let Some(x) = self.export.as_mut().filter(|x| x.state == XState::Running) {
                     x.text = format!("Đang xuất {}…  {done}/{total} slide", kind_name(k));
@@ -1052,6 +1088,12 @@ impl App {
         self.ai_send_now(text, fresh, acc_id, model_override)
     }
 
+    /// Nhờ trợ lý dựng bộ slide mới từ mô tả (không kèm tệp đang chọn ở trang chủ).
+    pub(crate) fn ai_new_deck(&mut self, text: String) -> Task<Msg> {
+        self.ai.files.clear();
+        self.ai_send(text, true)
+    }
+
     fn ai_send_now(&mut self, text: String, fresh: bool, account_id: String, model_override: Option<String>) -> Task<Msg> {
         let mut args = serde_json::json!({"text": text.trim(), "accountId": account_id, "files": self.ai.files});
         if let Some(m) = model_override.filter(|s| !s.is_empty()) {
@@ -1103,6 +1145,7 @@ impl App {
             ai::AiEvent::Changed(files) => {
                 // Nếu đang chạy lượt AI (gồm cả tạo bộ mới bằng create_deck), ghi nhận file để gợi ý HTML/SVG đẹp (0 token) & đồng bộ cộng tác
                 if self.ai.running {
+                    if let Some(w) = self.video.waiting.as_mut() { w.made = true }
                     crate::ui::vault::scan_ai_changed(self, &files);
                     crate::collabctl::record_ai_files(self, &files);
                 }
@@ -1420,10 +1463,11 @@ impl App {
     /// Phím từ cửa sổ Iced hoặc từ sân khấu trong webview.
     /// Ctrl+O mở gói, Ctrl+R tải lại, Ctrl+E sửa, Ctrl+(Shift+)Enter / F5 trình chiếu, Ctrl+Shift+S đổi màn.
     fn app_shortcut(&mut self, name: &str, ctrl: bool, shift: bool) -> Option<Task<Msg>> {
-        if self.guide.is_open() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
+        if self.guide.is_open() || self.settings_open || self.menu == Some(Menu::Theme) || self.collab.open || self.i18n.open || self.video.shown() || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open { return None }
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
+            (true, false, "k") if !showing && !self.home_new && !self.format_open && crate::ui::shell::is_home(self) => Some(iced::widget::operation::focus(crate::ui::shell::SEARCH_INPUT)),
             (true, false, "o") if !showing => Some(self.update(Msg::PickFolder)),
             (true, false, "r") if !showing && self.deck.is_some() => {
                 let p = self.deck_path.clone().or_else(|| self.prefs.recent().first().map(|r| PathBuf::from(&r.path)))?;
@@ -1463,13 +1507,15 @@ impl App {
         if name == "Escape" && self.spell.open { return crate::ui::diff_review::update(self, crate::ui::diff_review::SpellMsg::Close) }
         if name == "Escape" && self.skills.open { return crate::ui::skills::update(self, crate::ui::skills::SkillMsg::Close) }
         if name == "Escape" && self.i18n.open { return crate::i18nctl::handle(self, crate::i18nctl::I18nMsg::Close) }
-        if name == "Escape" && self.video.open { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
+        if name == "Escape" && self.video.shown() { return crate::videoctl::handle(self, crate::videoctl::VideoMsg::Close) }
         if name == "Escape" && self.ai.pending_send.is_some() { return self.update(Msg::AiCancelSend) }
         if name == "Escape" && self.share.open { return self.update(Msg::Share(crate::sharectl::Sh::Close)) }
         if name == "Escape" && self.mau.open { return self.update(Msg::Mau(crate::mauctl::Mau::Close)) }
         if name == "Escape" && self.kho.open { return self.update(Msg::Kho(crate::khoctl::Kho::Close)) }
         if name == "Escape" && self.cloud.login.is_some() { return self.update(Msg::Cloud(crate::cloudctl::Cl::LoginClose)) }
         if name == "Escape" && self.cloud.panel { return self.update(Msg::Cloud(crate::cloudctl::Cl::PanelClose)) }
+        if name == "Escape" && self.home_new { self.home_new = false; return Task::none() }
+        if name == "Escape" && self.format_open { self.format_open = false; return Task::none() }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
             if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
@@ -1616,6 +1662,9 @@ impl App {
                 if p == Page::Deck && self.deck.is_none() { return Task::none() }
                 crate::diag::log("PAGE", &format!("{:?} -> {p:?}", self.page));
                 if self.page == Page::Edit { self.save_notes() }
+                // ô tìm dùng chung cho Trang chủ và Slides; sang trang khác thì xoá
+                let decks = |x: Page| matches!(x, Page::Start | Page::Slides);
+                if !(decks(self.page) && decks(p)) { self.home_search.clear() }
                 self.page = p; self.menu = None; self.confirm_remove = None;
                 if p != Page::Deck { self.refresh_library() }
                 if p == Page::Data { let _ = self.data_update(crate::formsctl::DEd::Refresh); }
@@ -1728,7 +1777,23 @@ impl App {
                 Task::none()
             }
             Msg::SpecToggle => { self.spec_open = !self.spec_open; Task::none() }
+            Msg::HomeNew => { self.home_new = !self.home_new; Task::none() }
+            Msg::HomeGo(m) => { self.home_new = false; self.update(*m) }
+            Msg::HomeClone(m) => {
+                self.home_new = false;
+                self.clone_mode = Some(m);
+                self.format_open = false;
+                self.ai.home_err = None;
+                let go = if self.page == Page::Start { Task::none() } else { self.update(Msg::Page(Page::Start)) };
+                go.chain(iced::widget::operation::focus(crate::ui::start::AI_INPUT))
+            }
             Msg::HomeSearch(s) => { self.home_search = s; Task::none() }
+            Msg::HomeSearchGo => {
+                // Enter: mở kết quả đầu tiên
+                if self.page == Page::Videos || self.home_search.trim().is_empty() { return Task::none() }
+                let first = crate::ui::start::found(self).into_iter().find(|d| !d.missing).map(|d| d.path.clone());
+                match first { Some(p) => self.open(p), None => Task::none() }
+            }
             Msg::HomeFilter(f) => { self.home_filter = f; Task::none() }
             Msg::AiEdit(a) => { self.ai_text.perform(a); Task::none() }
             Msg::AiAttach => Task::perform(async {
@@ -1764,6 +1829,7 @@ impl App {
             Msg::CloneMode(m) => { self.clone_mode = if self.clone_mode == m { None } else { m }; self.ai.home_err = None; Task::none() }
             Msg::AiGo if self.gm.selected => self.update(Msg::Gm(Gm::Generate)),
             Msg::AiGo => {
+                self.video.waiting = None;
                 self.ai.home_err = None;
                 if self.maket_on() { return self.maket_go() }
                 let mut t = self.ai_text.text();
@@ -1967,7 +2033,7 @@ impl App {
                             self.rail_w = raw.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
                         }
                         DragSplit::DeckLeft => {
-                            let rail_off = if self.rail_right { 0.0 } else { self.rail_w };
+                            let rail_off = if self.rail_right { 0.0 } else { self.rail_px() };
                             self.deck_left_ratio = ((pt.x - rail_off) / w).clamp(layout::MIN_DECK_LEFT_RATIO, layout::MAX_DECK_LEFT_RATIO);
                         }
                         DragSplit::EditLeft => {
@@ -2147,7 +2213,9 @@ impl App {
             }
             Msg::Ac(m) => self.connect_update(m),
             Msg::Gm(m) => self.gamma_update(m),
-            Msg::HoverDeck(p) => { self.hover_deck = p; Task::none() }
+            Msg::HoverDeck(p) => { self.hover_deck = Some(p); Task::none() }
+            // "vào thẻ mới" có thể tới trước "rời thẻ cũ": chỉ bỏ khi đúng thẻ đang rê
+            Msg::LeaveDeck(p) => { if self.hover_deck.as_ref() == Some(&p) { self.hover_deck = None } Task::none() }
             Msg::HoverStrip(i) => { self.hover_strip = i; Task::none() }
             Msg::RevealDeck => {
                 self.menu = None;
@@ -2577,6 +2645,7 @@ impl App {
         while let Ok(p) = self.ai.opened_rx.try_recv() {
             // trợ lý vừa tạo bộ slide mới: mở nó ở màn sửa, thẻ Trợ lý AI
             t.push(self.open(p));
+            if let Some(w) = self.video.waiting.as_mut() { w.path = self.deck_path.clone() }
             self.ed.right = RightTab::Ai;
             t.push(self.update(Msg::EditOpen));
         }
@@ -2584,7 +2653,7 @@ impl App {
         t.push(self.cloud_tick());
         t.push(self.maket_tick());
         self.gamma_poll();
-        crate::videoctl::tick(self);
+        t.push(crate::videoctl::tick(self));
         crate::ui::diff_review::tick_status(self);
         crate::i18nctl::tick_status(self);
         t.push(crate::collabctl::tick(self));
@@ -2634,7 +2703,7 @@ impl App {
         // mốc in ra trước, bước kế tiếp chạy sau ~40 nhịp để kịp chụp màn hình
         match n {
             // trang chủ chụp kèm hàng kiểu tạo, đang chọn "Clone trang web"
-            // kèm bảng chọn khổ đang mở trong khung chat
+            // kèm popup chọn khổ đang mở
             90 => { self.clone_mode = Some(crate::clonemode::CloneMode::Web); self.ai_text = text_editor::Content::with_text("https://www.rust-lang.org lấy 2 màn đầu"); self.format_open = true; Task::none() }
             120 => { mark("home"); Task::none() }
             158 => { self.clone_mode = None; self.ai_text = text_editor::Content::new(); self.format_open = false; Task::none() }

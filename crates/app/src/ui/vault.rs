@@ -7,7 +7,7 @@ use super::style::*;
 use crate::app::{App, Msg, Page};
 use ai::DeckOps;
 use deck::vault::{self, Vault, VaultItem, VaultKind, DEFAULT_TAGS};
-use iced::widget::{button, checkbox, column, container, image, mouse_area, row, scrollable, stack, svg, text, text_editor, text_input, Column, Row, Space};
+use iced::widget::{button, checkbox, column, container, image, mouse_area, row, stack, svg, text, text_editor, text_input, Column, Row, Space};
 use iced::{Alignment, Border, Color, ContentFit, Element, Length};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -281,8 +281,8 @@ fn chip<'a>(label: impl Into<String>, on: bool, m: Msg) -> Element<'a, Msg> {
             let pp = pal();
             let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
             button::Style {
-                background: Some(if on { pp.acc_soft } else if hov { pp.hov } else { pp.surface2 }.into()),
-                border: Border { color: if on { pp.acc } else { pp.line2 }, width: 1.0, radius: 999.0.into() },
+                background: Some(if on { pp.acc_soft } else if hov { pp.hov } else { tint(0.055) }.into()),
+                border: Border { color: if on { pp.acc } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
                 text_color: if on { pp.acc } else { pp.muted },
                 ..Default::default()
             }
@@ -1578,7 +1578,7 @@ fn vault_body(a: &App, full_page: bool) -> Element<'_, Msg> {
         let sel_n = vt.suggest_checked.len();
         column![
             src_row,
-            scrollable(body.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
+            crate::ui::style::scroll(body.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
             row![
                 text(format!("Đã chọn {sel_n} mục · Tự động lọc an toàn qua guard::scan (0 token)")).size(12).color(p.muted2),
                 Space::new().width(Length::Fill),
@@ -1714,7 +1714,7 @@ fn vault_body(a: &App, full_page: bool) -> Element<'_, Msg> {
         } else if let Some(s) = &vt.status {
             wrap = wrap.push(container(text(s.as_str()).size(12.5).color(p.ok)).padding([7, 12]).width(Length::Fill).style(panel(p.surface2, 8.0, Some(p.line2))));
         }
-        wrap = wrap.push(scrollable(col.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill));
+        wrap = wrap.push(crate::ui::style::scroll(col.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill));
         wrap = wrap.push(row![
             Space::new().width(Length::Fill),
             button(text("Đóng").size(13)).padding([7, 14]).style(outline).on_press(Msg::Vault(VaultMsg::Close)),
@@ -1818,7 +1818,7 @@ fn vault_body(a: &App, full_page: bool) -> Element<'_, Msg> {
         } else if let Some(s) = &vt.status {
             wrap = wrap.push(container(text(s.as_str()).size(12.5).color(p.ok)).padding([7, 12]).width(Length::Fill).style(panel(p.surface2, 8.0, Some(p.line2))));
         }
-        wrap = wrap.push(scrollable(col.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill));
+        wrap = wrap.push(crate::ui::style::scroll(col.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill));
         if !full_page {
             wrap = wrap.push(row![
                 Space::new().width(Length::Fill),
@@ -1899,7 +1899,7 @@ fn vault_body(a: &App, full_page: bool) -> Element<'_, Msg> {
             toolbar,
             kind_row,
             tag_row.wrap(),
-            scrollable(body.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
+            crate::ui::style::scroll(body.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
             row![
                 text(format!("{} / {} tài sản", filtered.len(), vt.items.len())).size(12).color(p.muted2),
                 Space::new().width(Length::Fill),

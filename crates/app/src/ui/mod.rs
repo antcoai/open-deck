@@ -46,9 +46,9 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
         _ => start::view(a),
     };
     let p = style::pal();
-    // màn sửa không có thanh biểu tượng (editor.html); các màn khác tôn trọng rail Trái/Phải + kéo co dãn
+    // đang mở bộ slide (xem, sửa): ẩn hẳn thanh bên; các màn khác tôn trọng rail Trái/Phải + kéo co dãn
     let rail_bar = split_handle(a, crate::app::DragSplit::Rail, true);
-    let base = if a.page == Page::Edit && a.deck.is_some() {
+    let base = if a.rail_px() == 0.0 {
         column![shell::header(a), container(page).width(Length::Fill).height(Length::Fill)]
     } else if a.rail_right {
         column![shell::header(a), row![container(page).width(Length::Fill).height(Length::Fill), rail_bar, shell::rail(a)]]
@@ -57,6 +57,8 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
     };
     let mut st = stack![container(base).width(Length::Fill).height(Length::Fill).style(style::fill(p.bg))];
     if let Some(m) = shell::menu_layer(a) { st = st.push(m); }
+    if let Some(c) = start::create_layer(a) { st = st.push(c); }
+    if let Some(c) = start::format_layer(a) { st = st.push(c); }
     if let Some(x) = shell::export_layer(a) { st = st.push(x); }
     if let Some(c) = share::layer(a) { st = st.push(c); }
     if let Some(c) = cloud::layer(a) { st = st.push(c); }
@@ -101,7 +103,7 @@ pub fn split_handle<'a>(a: &App, kind: crate::app::DragSplit, vertical: bool) ->
     use iced::widget::{mouse_area, Space};
     let p = style::pal();
     let active = a.drag_split == Some(kind) || a.hover_split == Some(kind);
-    let line_c = if active { p.acc } else { p.hair };
+    let line_c = if active { p.acc } else { iced::Color::TRANSPARENT };
     let bar: Element<Msg> = if vertical {
         container(container(Space::new()).width(if active { 2 } else { 1 }).height(Length::Fill).style(style::fill(line_c)))
             .width(5)

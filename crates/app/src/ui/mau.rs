@@ -3,7 +3,7 @@
 use super::style::*;
 use crate::app::{App, Msg};
 use crate::mauctl::Mau;
-use iced::widget::{button, column, container, image, mouse_area, row, scrollable, text, Column, Row, Space};
+use iced::widget::{button, column, container, image, mouse_area, row, text, Column, Row, Space};
 use iced::{Alignment, Color, Element, Length};
 
 fn tile<'a>(m: &'a ai::mau::Mau, h: &'a image::Handle, w: f32) -> Element<'a, Msg> {
@@ -11,7 +11,7 @@ fn tile<'a>(m: &'a ai::mau::Mau, h: &'a image::Handle, w: f32) -> Element<'a, Ms
     let ih = w * 9.0 / 16.0;
     let face = column![
         container(image(h.clone()).width(w).height(ih).content_fit(iced::ContentFit::Cover)).clip(true).style(move |_| container::Style {
-            border: iced::Border { color: p.line, width: 1.0, radius: 10.0.into() }, ..Default::default()
+            border: iced::Border { color: p.line, width: 0.0, radius: 10.0.into() }, ..Default::default()
         }),
         text(m.title.clone()).size(13.5).font(SEMI).color(p.ink),
     ].spacing(8);
@@ -54,7 +54,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     body = flush(&mut line, body);
     let card = container(column![
         container(head).padding(iced::Padding { top: 22.0, right: 24.0, bottom: 8.0, left: 28.0 }),
-        scrollable(container(body).padding(iced::Padding { top: 0.0, right: 22.0, bottom: 22.0, left: 22.0 })).height(Length::Fill),
+        crate::ui::style::scroll(container(body).padding(iced::Padding { top: 0.0, right: 22.0, bottom: 22.0, left: 22.0 })).height(Length::Fill),
     ]).width(cw).height(a.size.height * 0.86).style(pop(p.surface, p.line));
     Some(iced::widget::stack![
         mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::Mau(Mau::Close)),

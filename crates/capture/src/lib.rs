@@ -687,7 +687,7 @@ fn spawn_chromium(exe: &Path, dir: &Path, no_sandbox: bool) -> Result<Child> {
         "--enable-automation",
         "--disable-dev-shm-usage",
         "--disable-breakpad",
-        // không hỏi kho mật khẩu của hệ thống (gnome-keyring, KWallet, Keychain): chờ kho này thì mọi lần mở trang đều quá giờ
+        // Không chờ kho khoá hệ thống (GNOME Keyring / Keychain): kho đang khoá thì mọi trang http treo mãi
         "--password-store=basic",
         "--use-mock-keychain",
     ]);

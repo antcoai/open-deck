@@ -5,7 +5,7 @@ use super::style::*;
 use crate::app::{App, Msg};
 use crate::i18nctl::I18nMsg;
 use edit::i18n::PRESET_LANGS;
-use iced::widget::{button, checkbox, column, container, mouse_area, row, scrollable, stack, text, text_input, Column, Row, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, row, stack, text, text_input, Column, Row, Space};
 use iced::{Alignment, Border, Element, Length};
 
 pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
@@ -51,8 +51,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                     .style(move |_, s| {
                         let p = pal();
                         button::Style {
-                            background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface2 }.into()),
-                            border: Border { color: if on { p.blue } else { p.line2 }, width: 1.0, radius: 7.0.into() },
+                            background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
+                            border: Border { color: if on { p.blue } else { tint(0.0) }, width: 1.0, radius: 7.0.into() },
                             text_color: if on { p.blue } else { p.ink },
                             ..Default::default()
                         }
@@ -132,8 +132,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 .style(move |_, s| {
                     let p = pal();
                     button::Style {
-                        background: Some(if orig_on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface2 }.into()),
-                        border: Border { color: if orig_on { p.blue } else { p.line2 }, width: 1.0, radius: 999.0.into() },
+                        background: Some(if orig_on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
+                        border: Border { color: if orig_on { p.blue } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
                         text_color: if orig_on { p.blue } else { p.ink },
                         ..Default::default()
                     }
@@ -149,8 +149,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                     .style(move |_, s| {
                         let p = pal();
                         button::Style {
-                            background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface2 }.into()),
-                            border: Border { color: if on { p.blue } else { p.line2 }, width: 1.0, radius: 999.0.into() },
+                            background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
+                            border: Border { color: if on { p.blue } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
                             text_color: if on { p.blue } else { p.ink },
                             ..Default::default()
                         }
@@ -177,8 +177,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                     .style(move |_, s| {
                         let p = pal();
                         button::Style {
-                            background: Some(if on { p.ok_bg } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()),
-                            border: Border { color: if on { p.ok_line } else { p.line2 }, width: 1.0, radius: 999.0.into() },
+                            background: Some(if on { p.ok_bg } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
+                            border: Border { color: if on { p.ok_line } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
                             text_color: if on { p.ok } else { p.muted },
                             ..Default::default()
                         }
@@ -325,7 +325,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     if let Some(b) = banner {
         shell_col = shell_col.push(b);
     }
-    shell_col = shell_col.push(container(scrollable(body)).max_height(480.0));
+    shell_col = shell_col.push(container(crate::ui::style::scroll(body)).max_height(480.0));
     let modal = container(shell_col.width(modal_w))
         .padding(20)
         .style(pop(p.surface, p.line));

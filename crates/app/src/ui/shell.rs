@@ -1,10 +1,10 @@
-//! Khung cửa sổ chính: thanh trên 36px + rail 56px, menu thả xuống (header.css, home.html).
+//! Khung cửa sổ chính: thanh trên 44px + rail 56px, menu thả xuống (header.css, home.html).
 
 use super::icons as ic;
 use super::style::*;
 use crate::app::{App, Menu, Msg, Page, XState};
 use crate::layout::{self, HEADER};
-use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text, tooltip, Column, Space};
+use iced::widget::{button, column, container, mouse_area, row, stack, text, tooltip, Column, Space};
 #[allow(unused_imports)]
 use serde_json;
 use iced::{Alignment, Element, Length, Padding};
@@ -112,10 +112,37 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
             .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 })
             .height(HEADER - 1.0)
             .width(Length::Fill)
-            .style(fill(p.surface)),
+            .style(fill(p.bg)),
         ),
-        container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
+        container(Space::new()).width(Length::Fill).height(1).style(fill(p.bg)),
     ].into()
+}
+
+/// Các trang dùng khung "nền xám + tấm nội dung": trang chủ, Slides, Videos.
+pub fn is_home(a: &App) -> bool { matches!(a.page, Page::Start | Page::Slides | Page::Videos) }
+
+/// Mã ô tìm kiếm (Ctrl+K đưa con trỏ vào đây).
+pub const SEARCH_INPUT: &str = "home-search";
+
+fn search_box(a: &App) -> Element<'_, Msg> {
+    let p = pal();
+    let w = (a.size.width * 0.34).clamp(200.0, 460.0);
+    let ph = if a.page == Page::Videos { "Tìm video" } else { "Tìm thiết kế" };
+    let field = iced::widget::text_input(ph, &a.home_search)
+        .id(SEARCH_INPUT)
+        .on_input(Msg::HomeSearch)
+        .on_submit(Msg::HomeSearchGo)
+        .size(13)
+        .padding(Padding { top: 6.0, bottom: 6.0, left: 34.0, right: 62.0 })
+        .style(search);
+    let tail: Element<Msg> = if a.home_search.is_empty() {
+        container(text("Ctrl K").size(11).font(MEDIUM).color(p.muted2).wrapping(iced::widget::text::Wrapping::None)).padding([2, 6]).style(panel(tint(0.06), 5.0, None)).into()
+    } else {
+        button(icon(ic::WCLOSE, 9.0, p.ico)).padding(6).style(flat).on_press(Msg::HomeSearch(String::new())).into()
+    };
+    let over = container(row![icon(ic::SEARCH, 15.0, p.muted2), Space::new().width(Length::Fill), tail].align_y(Alignment::Center))
+        .padding(Padding { left: 11.0, right: 6.0, ..Padding::ZERO }).width(Length::Fill).height(Length::Fill).align_y(Alignment::Center);
+    container(stack![field, over]).width(w).into()
 }
 
 /// Thanh trên của cửa sổ chính.
@@ -127,7 +154,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     let mut left = row![text("OpenDeck").size(14).font(BOLD).color(p.ink)].spacing(4).align_y(Alignment::Center);
     left = left.push(Space::new().width(4));
     if in_deck { left = left.push(icon_btn(ic::BSIDE, "Ẩn/hiện cột slide", Some(Msg::ToggleSide))); }
-    left = left.push(icon_btn(ic::BAINEW, "Về trang cá nhân", if in_deck { Some(Msg::Page(Page::Start)) } else { None }));
+    left = left.push(icon_btn(ic::BAINEW, "Về trang chủ", if in_deck { Some(Msg::Page(Page::Start)) } else { None }));
     left = left.push(icon_btn(ic::BBACKDECK, "Tới bộ slide đang mở", if has && !in_deck { Some(Msg::Page(Page::Deck)) } else { None }));
     if in_deck {
         left = left.push(menu_btn("Tệp", Msg::Menu(Some(Menu::File)), a.menu == Some(Menu::File)));
@@ -153,11 +180,24 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .push(web_toggle(a))
             .push(play_btn(a))
             .spacing(6).into()
-    } else { Space::new().into() };
+    } else {
+        // giao diện, cài đặt, hướng dẫn gom vào một nút
+        let on = a.menu == Some(Menu::App);
+        button(container(icon(ic::SETTINGS, 17.0, if on { p.ink } else { p.ico })).center(30)).padding(0).style(if on { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::App))).into()
+    };
+    // trang chủ và thư viện: ô tìm kiếm nằm giữa thanh tiêu đề
+    let on_home = is_home(a);
+    let mid: Element<Msg> = if on_home { search_box(a) } else { Space::new().into() };
+    let tail = row![right, Space::new().width(10), win_controls(p.dark)].align_y(Alignment::Center);
+    let bar = if on_home {
+        row![container(left).width(Length::Fill), mid, container(tail).width(Length::Fill).align_x(Alignment::End)]
+    } else {
+        row![left, Space::new().width(Length::Fill), tail]
+    };
     column![
-        drag_bar(container(row![left, Space::new().width(Length::Fill), right, Space::new().width(10), win_controls(p.dark)].align_y(Alignment::Center))
-            .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.surface))),
-        container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
+        drag_bar(container(bar.align_y(Alignment::Center))
+            .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.bg))),
+        container(Space::new()).width(Length::Fill).height(1).style(fill(p.bg)),
     ].into()
 }
 
@@ -166,7 +206,7 @@ fn play_btn(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let web = a.deck.as_ref().is_some_and(|d| d.is_web());
     let (label, m) = if web { ("Xem trang", Msg::WebOpen) } else { ("Trình chiếu", Msg::Start(a.idx)) };
-    button(row![icon(ic::BPLAY, 15.0, p.ink), text(label).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(m).into()
+    button(row![icon(ic::BPLAY, 15.0, p.surface), text(label).size(13).font(SEMI)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(solid).on_press(m).into()
 }
 
 /// Trang web: chọn khung xem thử Máy tính / Điện thoại (bộ khác: không hiện gì).
@@ -217,20 +257,22 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
     let rw = a.rail_w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
     let expanded = rw >= layout::RAIL_LABEL_THRESHOLD;
     let r = a.rail_right;
-    let theme_lbl = if expanded { p.name } else { "Đổi chủ đề giao diện" };
+    // nút tạo luôn ở trên cùng, tách khỏi các mục điều hướng
+    let plus = icon(ic::BADD, 16.0, p.surface);
+    let create: Element<Msg> = if expanded {
+        button(row![plus, text("Tạo mới").size(13).font(SEMI).wrapping(iced::widget::text::Wrapping::None)].spacing(8).height(Length::Fill).align_y(Alignment::Center))
+            .padding([0, 12]).width(Length::Fill).height(36).style(solid).on_press(Msg::HomeNew).into()
+    } else {
+        let b = button(container(plus).center(36)).padding(0).width(36).height(36).style(solid).on_press(Msg::HomeNew);
+        tooltip(b, container(text("Tạo mới").size(12)).padding([4, 8]).style(tip_box()), if r { tooltip::Position::Left } else { tooltip::Position::Right }).into()
+    };
     let col = column![
+        create,
+        Space::new().height(6),
         rail_btn(ic::HOME, "Trang chủ", a.page == Page::Start, expanded, r, Msg::Page(Page::Start)),
-        rail_btn(ic::SLIDES, "Slides của tôi", a.page == Page::Slides, expanded, r, Msg::Page(Page::Slides)),
-        rail_btn(ic::VIDEOS, "Videos của tôi", a.page == Page::Videos, expanded, r, Msg::Page(Page::Videos)),
-        rail_btn(ic::VAULT, "Kho & Brand Kit", a.page == Page::Vault, expanded, r, Msg::Page(Page::Vault)),
-        rail_btn(ic::CLOUD, "Đám mây & Cộng tác", a.page == Page::Cloud, expanded, r, Msg::Page(Page::Cloud)),
-        rail_btn(ic::DATA, "Dữ liệu tương tác", a.page == Page::Data, expanded, r, Msg::Page(Page::Data)),
-        Space::new().height(Length::Fill),
-        rail_btn(ic::PALETTE, theme_lbl, a.menu == Some(Menu::Theme), expanded, r, Msg::Menu(Some(Menu::Theme))),
-        rail_btn(ic::SETTINGS, "Cài đặt", a.settings_open, expanded, r, Msg::SettingsOpen(true)),
-        rail_btn(ic::BHELP, "Hướng dẫn", a.guide.is_open(), expanded, r, Msg::Guide(crate::app::Guide::OpenHub)),
+        rail_btn(ic::FOLDER, "Dự án", matches!(a.page, Page::Slides | Page::Videos), expanded, r, Msg::Page(Page::Slides)),
     ].spacing(4).padding([10, 10]).align_x(if expanded { Alignment::Start } else { Alignment::Center });
-    let body = container(col).width((rw - 5.0).max(48.0)).height(Length::Fill).style(fill(p.surface));
+    let body = container(col).width((rw - 5.0).max(48.0)).height(Length::Fill).style(fill(p.bg));
     body.into()
 }
 
@@ -478,7 +520,7 @@ pub fn settings_layer(a: &App) -> Option<Element<'_, Msg>> {
                 button(text("×").size(18).color(p.muted)).padding([2, 10]).style(flat).on_press(Msg::SettingsOpen(false)),
             ].align_y(Alignment::Center),
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
-            container(scrollable(body).width(Length::Fill)).max_height(mh),
+            container(crate::ui::style::scroll(body).width(Length::Fill)).max_height(mh),
             row![
                 button(text("Mở log").size(12.5).wrapping(iced::widget::text::Wrapping::None)).padding([7, 12]).style(outline).on_press(Msg::OpenLog),
                 Space::new().width(Length::Fill),
@@ -516,6 +558,9 @@ fn maket_item(a: &App) -> Option<Element<'_, Msg>> {
     a.maket_open().then(|| item(None, "Lưu vào kho maket", Some("Lần sau chỉ cần gõ một câu"), Msg::Maket(crate::maketctl::Mk::Save)))
 }
 
+/// Lề để hộp nổi nằm ngay dưới nút bánh răng, trái ba nút cửa sổ.
+fn under_gear() -> Padding { Padding { top: HEADER + 2.0, right: 3.0 * 46.0 + 10.0, ..Padding::ZERO } }
+
 /// Hộp menu thả xuống đang mở (vẽ đè, bấm ra ngoài để đóng).
 pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     let m = a.menu?;
@@ -531,7 +576,14 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(None, "Kiểm chính tả & Rà soát…", None, Msg::Spell(crate::ui::diff_review::SpellMsg::Open)),
             item(None, "Kỹ năng AI (24) & Sandbox…", None, Msg::Skill(crate::ui::skills::SkillMsg::Open)),
             sep(),
+            // các trang phụ trợ: không nằm trên thanh bên để trang chủ gọn
+            item(Some(ic::VAULT), "Kho & Brand Kit", None, Msg::Page(Page::Vault)),
+            item(Some(ic::CLOUD), "Đám mây & Cộng tác", None, Msg::Page(Page::Cloud)),
+            item(Some(ic::DATA), "Dữ liệu tương tác", None, Msg::Page(Page::Data)),
+            sep(),
             item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
+            item(Some(ic::PALETTE), "Đổi chủ đề giao diện…", None, Msg::Menu(Some(Menu::Theme))),
+            item(Some(ic::SETTINGS), "Cài đặt…", None, Msg::SettingsOpen(true)),
             item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::OpenHub)),
         ]),
         Menu::Export => {
@@ -562,6 +614,17 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         }
         Menu::Ai => return ai_menu(a),
         Menu::Theme => return theme_popover(a),
+        Menu::App => {
+            let c = column![
+                item(Some(ic::PALETTE), "Giao diện", Some(pal().name), Msg::Menu(Some(Menu::Theme))),
+                item(Some(ic::SETTINGS), "Cài đặt", None, Msg::SettingsOpen(true)),
+                sep(),
+                item(Some(ic::BHELP), "Hướng dẫn", None, Msg::Guide(crate::app::Guide::OpenHub)),
+            ];
+            let boxed = container(c.spacing(2).width(220)).padding(6).style(pop(pal().surface, pal().line));
+            let layer = container(boxed).width(Length::Fill).align_x(Alignment::End).padding(under_gear());
+            return Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into());
+        }
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
             maket_item(a),
@@ -597,7 +660,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())
 }
 
-/// Popover chọn nhanh 8 theme (4 Sáng + 4 Tối): neo cạnh Rail ở các màn thường, hoặc góc trên phải ở màn Sửa.
+/// Popover chọn nhanh 8 theme (4 Sáng + 4 Tối): dưới nút bánh răng ở các màn thường, dưới menu Tệp ở màn xem, góc trên phải ở màn Sửa.
 fn theme_popover(a: &App) -> Option<Element<'_, Msg>> {
     let p = pal();
     let cur = current_theme();
@@ -628,22 +691,15 @@ fn theme_popover(a: &App) -> Option<Element<'_, Msg>> {
             .align_y(Alignment::Start)
             .padding(Padding { top: HEADER + 6.0, right: 16.0, bottom: 0.0, left: 0.0 })
             .into()
-    } else if a.rail_right {
+    } else if a.rail_px() == 0.0 {
+        // màn xem bộ slide không có thanh bên: mở ngay dưới menu Tệp
         container(boxed)
             .width(Length::Fill)
             .height(Length::Fill)
-            .align_x(Alignment::End)
-            .align_y(Alignment::End)
-            .padding(Padding { top: 0.0, right: a.rail_w + 8.0, bottom: 52.0, left: 0.0 })
+            .padding(Padding { top: HEADER + 2.0, right: 0.0, bottom: 0.0, left: 190.0 })
             .into()
     } else {
-        container(boxed)
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .align_x(Alignment::Start)
-            .align_y(Alignment::End)
-            .padding(Padding { top: 0.0, right: 0.0, bottom: 52.0, left: a.rail_w + 8.0 })
-            .into()
+        container(boxed).width(Length::Fill).align_x(Alignment::End).padding(under_gear()).into()
     };
     Some(
         stack![
@@ -689,9 +745,11 @@ fn ai_menu(a: &App) -> Option<Element<'_, Msg>> {
         container(if a.gm.selected { Element::from(icon(ic::CHECK, 15.0, pl.ink)) } else { Space::new().into() }).width(18),
     ].spacing(10).align_y(Alignment::Center)).width(Length::Fill).padding([7, 10]).style(menu_item).on_press(Msg::Gm(crate::app::Gm::Select(true))));
     c = c.push(sep()).push(item(Some(ic::AIGEAR), "Cài đặt AI, mô hình mặc định…", None, Msg::Ac(crate::app::Ac::Open)));
-    let avail = a.size.width - a.rail_w;
-    let left = a.rail_w + ((avail - 820.0) / 2.0).max(24.0) + 8.0 + 112.0;
-    let top = HEADER + 56.0 + 38.0 + 24.0 + 8.0 + 92.0 + 6.0 + 40.0 + if a.error.is_some() { 60.0 } else { 0.0 };
+    // ngay dưới nút chọn AI trên thanh công cụ của khung nhập ở trang chủ
+    let m = super::start::home_metrics(a);
+    let left = m.left + (m.inner_w - m.ai_w) / 2.0 + if a.gm.selected { 8.0 } else { 172.0 };
+    let top = HEADER + m.pad_v + m.hero_h + m.gap + if m.compact_v { 56.0 } else { 68.0 } + 46.0
+        + if a.error.is_some() { 36.0 + m.gap } else { 0.0 };
     let boxed = container(c.width(360)).padding(6).style(pop(pl.surface, pl.line));
     let layer = column![Space::new().height(top), row![Space::new().width(left.min(a.size.width - 370.0).max(8.0)), boxed]];
     Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())

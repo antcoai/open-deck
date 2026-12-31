@@ -12,7 +12,7 @@ use super::style::*;
 use crate::app::{App, Guide as G, Msg, Page};
 use crate::layout::{self, HEADER, R};
 use iced::widget::text::Wrapping;
-use iced::widget::{button, checkbox, column, container, mouse_area, rich_text, row, scrollable, span, text, Column, Row, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, rich_text, row, span, text, Column, Row, Space};
 use iced::{Alignment, Border, Color, Element, Length, Padding};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -167,7 +167,7 @@ const HOME_STEPS: &[GuideStep] = &[
         at: Some("home_ai"),
         visual: None,
         title: "Tạo bài bằng AI hoặc Clone phong cách",
-        summary: "Mô tả chủ đề, số slide và tông màu ngay ở ô trung tâm. Bạn có thể **Đính kèm** PDF/Word/PPTX/Excel/Ảnh, chọn **Kỹ năng**, chọn **16 khổ thiết kế** hoặc 4 chế độ Clone/Web.",
+        summary: "Mô tả chủ đề, số slide và tông màu ngay ở ô trung tâm. Bạn có thể **Đính kèm** PDF/Word/PPTX/Excel/Ảnh, gõ **/** để chọn kỹ năng, chọn **16 khổ thiết kế**. Muốn clone ảnh hay trang web thì bấm **Tạo mới**.",
         shortcuts: &[("/", "Gọi kỹ năng"), ("Ctrl O", "Mở thư mục")],
         deep_tips: &[
             "Gợi ý prompt rõ ràng: “10 slide giới thiệu sản phẩm cho ban giám đốc, tông xanh đậm, giọng trang trọng, có bảng KPI”.",
@@ -180,32 +180,32 @@ const HOME_STEPS: &[GuideStep] = &[
         at: Some("home_dock"),
         visual: None,
         title: "Mở ngay file có sẵn (0 token)",
-        summary: "Kéo thả hoặc bấm chọn **file .html, .zip, .pptx hoặc thư mục** vào thanh công cụ này — app tự chuẩn hoá bố cục và mở xem ngay, không tốn token AI.",
+        summary: "Bấm **Mở file** hoặc kéo thả **file .html, .zip, .pptx hoặc thư mục** vào cửa sổ — app tự chuẩn hoá bố cục và mở xem ngay, không tốn token AI.",
         shortcuts: &[("Ctrl O", "Mở thư mục")],
         deep_tips: &[
             "Hỗ trợ cả **HTML tài liệu cuộn** (tách từng thẻ figure, gỡ thanh điều hướng riêng, lấy mục lục từ select, giữ font WOFF2 và tự co vừa khung 16:9).",
             "Link PDF/PPTX đính kèm cạnh file HTML nguồn được tự sao chép vào bộ nhớ đệm; nếu thiếu file sẽ tự khoá điều hướng để không gây trang 404.",
-            "Chưa có nội dung? Chọn **20 slide mẫu** hoặc **+ Tạo trống** để bắt đầu ngay mà không cần kết nối mạng.",
+            "Chưa có nội dung? Bấm **Tạo mới** rồi chọn **Bộ slide trống** hoặc **Bộ 20 slide mẫu** để bắt đầu ngay mà không cần kết nối mạng.",
         ],
         cta: None,
     },
     GuideStep {
         at: Some("home_templates"),
         visual: None,
-        title: "5 Mẫu chuẩn & Bộ nhận diện Brand Kit",
-        summary: "Khởi tạo nhanh **bộ khung 5 slide chuẩn (0 token)** cho họp, đào tạo hay gọi vốn. Chọn một **Brand Kit .odkit** ở hàng “Áp màu” để đồng bộ ngay bảng màu thương hiệu.",
+        title: "Tạo mới từ mẫu & Brand Kit",
+        summary: "Bấm **Tạo mới** ở đầu thanh bên để **clone ảnh, trang web** hoặc mở các **mẫu dựng sẵn** cho họp, đào tạo hay gọi vốn (không tốn token). Đã cài **Brand Kit .odkit** thì chọn ở hàng “Màu” để đồng bộ ngay bảng màu thương hiệu.",
         shortcuts: &[],
         deep_tips: &[
             "Bộ mẫu dựng sẵn giữ sạch cấu trúc HTML/CSS chuẩn OpenDeck — rất dễ chỉnh sửa, dịch đa ngôn ngữ và xuất PowerPoint sửa được chữ.",
-            "Vào mục **Kho & Brand Kit** để tự tạo gói màu **.odkit** bằng AI từ vài dòng mô tả hoặc hình ảnh tham khảo.",
+            "Đang mở một bộ slide, vào **Tệp → Kho & Brand Kit** để tự tạo gói màu **.odkit** bằng AI từ vài dòng mô tả hoặc hình ảnh tham khảo.",
         ],
         cta: Some(("Mở Kho & Brand Kit", GuideAction::OpenVaultPage)),
     },
     GuideStep {
-        at: Some("home_rail_foot"),
+        at: Some("app_menu"),
         visual: None,
-        title: "8 Chủ đề giao diện, Cài đặt & Trung tâm ?",
-        summary: "Góc cuối thanh điều hướng cho phép đổi nhanh **8 Theme Sáng/Tối** đồng bộ cả vùng slide WebView2, mở **Cài đặt** (đổi vị trí rail Trái/Phải, cỡ chữ ghi chú) hoặc bấm **?** xem lại hướng dẫn.",
+        title: "8 Chủ đề giao diện, Cài đặt & Hướng dẫn",
+        summary: "Nút **bánh răng** ở góc phải trên cùng gom **Giao diện**, **Cài đặt** và **Hướng dẫn**: đổi nhanh **8 Theme Sáng/Tối** đồng bộ cả vùng slide WebView2, mở **Cài đặt** (đổi vị trí rail Trái/Phải, cỡ chữ ghi chú) hoặc xem lại hướng dẫn.",
         shortcuts: &[("Esc", "Đóng hộp thoại")],
         deep_tips: &[
             "4 theme Sáng (**Paper, Ocean, Emerald, Nordic**) và 4 theme Tối (**Midnight, Graphite, Sunset, Obsidian**) đổi trực tiếp ngay cả bên trong trình sửa.",
@@ -236,7 +236,7 @@ const DECK_STEPS: &[GuideStep] = &[
         summary: "Từ đây bạn mở **Chỉnh sửa**, chuyển **Ngôn ngữ (i18n)**, **Tạo video**, **Xuất file** (PDF/PPTX/HTML/PNG), **Chia sẻ**, **Đám mây** hoặc bấm **Trình chiếu (F5)**.",
         shortcuts: &[("Ctrl E", "Chỉnh sửa"), ("F5", "Trình chiếu"), ("Ctrl R", "Tải lại")],
         deep_tips: &[
-            "Nếu là **bản nhập tạm** từ file HTML/ZIP ngoài, bấm **Lưu thư viện** ở cột trái để giữ lâu dài trong “Slides của tôi”.",
+            "Nếu là **bản nhập tạm** từ file HTML/ZIP ngoài, bấm **Lưu thư viện** ở cột trái để giữ lâu dài trong mục “Dự án”.",
             "Xuất **PDF in ấn** tự thêm lề xén 3 mm và dấu cắt cho ấn phẩm (poster, tờ gấp, danh thiếp).",
         ],
         cta: None,
@@ -300,7 +300,7 @@ const EDIT_STEPS: &[GuideStep] = &[
         shortcuts: &[],
         deep_tips: &[
             "Cuối cột Slide có hai nút tắt: **Slide mẫu dựng sẵn** và **Kho tài nguyên offline** để chèn bố cục đẹp 0 token.",
-            "Mọi dữ liệu khảo sát, đố vui và danh bạ thu được đều lưu gọn trong mục **Dữ liệu tương tác** trên thanh điều hướng.",
+            "Mọi dữ liệu khảo sát, đố vui và danh bạ thu được đều lưu gọn ở **Tệp → Dữ liệu tương tác**.",
         ],
         cta: None,
     },
@@ -359,7 +359,7 @@ const VAULT_STEPS: &[GuideStep] = &[
         at: Some("home_rail"),
         visual: None,
         title: "Điều hướng nhanh giữa Kho & Trình sửa",
-        summary: "Dùng thanh điều hướng bên cạnh để quay về **Trang chủ**, **Slides của tôi**, hoặc mở lại bảng hướng dẫn **?** bất kỳ lúc nào.",
+        summary: "Dùng thanh điều hướng bên cạnh để quay về **Trang chủ**, **Dự án**, còn bảng hướng dẫn nằm ở nút **bánh răng** góc phải trên.",
         shortcuts: &[("Esc", "Đóng modal")],
         deep_tips: &[
             "Khi đang trong trình sửa slide, bấm biểu tượng **Kho** ở cuối cột Slide để mở kho tài sản dạng modal chèn nhanh.",
@@ -435,7 +435,7 @@ const VIDEO_STEPS: &[GuideStep] = &[
         at: Some("home_rail"),
         visual: None,
         title: "Xem lại hoặc bật/tắt gợi ý mọi lúc",
-        summary: "Bấm nút **?** ở góc cuối thanh điều hướng để mở **Trung tâm Hướng dẫn**, tra phím tắt hoặc bật/tắt gợi ý lần đầu.",
+        summary: "Bấm nút **bánh răng** ở góc phải trên rồi chọn **Hướng dẫn** để mở **Trung tâm Hướng dẫn**, tra phím tắt hoặc bật/tắt gợi ý lần đầu.",
         shortcuts: &[],
         deep_tips: &[
             "Bạn cũng có thể mở **Cài đặt** để tuỳ biến theme, độ rộng thanh điều hướng và dọn tiến trình chụp nền nếu cần.",
@@ -447,7 +447,7 @@ const VIDEO_STEPS: &[GuideStep] = &[
 // ───────────── Toạ độ Spotlight động (không bao giờ lệch) ─────────────
 
 fn rail_rect(a: &App) -> (f32, f32) {
-    let rw = a.rail_w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
+    let rw = if a.rail_px() == 0.0 { 0.0 } else { a.rail_w.clamp(layout::RAIL_MIN, layout::RAIL_MAX) };
     let rx = if a.rail_right { a.size.width - rw } else { 0.0 };
     (rx, rw)
 }
@@ -456,31 +456,31 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
     let (w, h) = (a.size.width, a.size.height);
     let (rx, rw) = rail_rect(a);
     match at {
+        "home_rail" | "app_menu" if rw == 0.0 => None,
         "home_rail" => Some(R { x: rx + 2.0, y: HEADER + 4.0, w: (rw - 6.0).max(46.0), h: (h - HEADER - 8.0).max(160.0) }),
-        "home_rail_foot" => Some(R { x: rx + 4.0, y: (h - 140.0).max(HEADER), w: (rw - 10.0).max(44.0), h: 132.0 }),
-        "home_ai" | "home_dock" | "home_templates" if ctx == GuideContext::Home => {
+        "app_menu" => Some(R { x: w - 182.0, y: 4.0, w: 36.0, h: HEADER - 8.0 }),
+        "home_templates" if ctx == GuideContext::Home => Some(R { x: rx + 6.0, y: HEADER + 6.0, w: (rw - 17.0).max(44.0), h: 44.0 }),
+        "home_ai" | "home_dock" if ctx == GuideContext::Home => {
             let m = super::start::home_metrics(a);
-            let sp = if m.compact_v { 9.0 } else { 12.0 };
             let mut y = HEADER + m.pad_v;
-            if a.error.is_some() { y += 36.0 + sp; }
-            let hero_h = if m.compact_v { 28.0 } else { 32.0 };
-            y += hero_h + sp;
+            if a.error.is_some() { y += 36.0 + m.gap; }
+            y += m.hero_h + m.gap;
             let ed_h = if m.compact_v { 56.0 } else { 68.0 };
-            let boxed_h = ed_h + 52.0 + if a.format_open { 145.0 } else { 0.0 } + if !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty() { 26.0 } else { 0.0 };
-            let ai_h = boxed_h + if a.gm.selected { 0.0 } else { 33.0 };
+            let boxed_h = ed_h + 52.0 + if a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty() { 26.0 } else { 0.0 };
+            let ai_h = boxed_h;
             if at == "home_ai" {
-                return Some(R { x: m.left, y, w: m.inner_w, h: ai_h });
+                return Some(R { x: m.left + (m.inner_w - m.ai_w) / 2.0, y, w: m.ai_w, h: ai_h });
             }
-            y += ai_h + sp;
-            let dock_h = if m.avail_w >= 920.0 { 44.0 } else { 72.0 };
-            if at == "home_dock" {
-                return Some(R { x: m.left, y, w: m.inner_w, h: dock_h });
-            }
-            y += dock_h + sp;
-            let tpl_head_h = if m.narrow { 44.0 } else { 22.0 };
-            let card_h = if m.compact_v { 50.0 } else { 78.0 };
-            let tpl_h = tpl_head_h + 6.0 + if m.narrow { card_h * 2.0 + 6.0 } else { card_h };
-            Some(R { x: m.left, y: y - 5.0, w: m.inner_w, h: tpl_h + 7.0 })
+            // hàng tiêu đề "Gần đây": Xem tất cả, Mở file
+            y += ai_h + m.gap * 2.0 + 6.0;
+            let one_row = m.inner_w >= 620.0;
+            let tools_w = 218.0_f32.min(m.inner_w);
+            Some(R {
+                x: if one_row { m.left + m.inner_w - 12.0 - tools_w } else { m.left },
+                y: if one_row { y - 10.0 } else { y + 30.0 },
+                w: tools_w,
+                h: 42.0,
+            })
         }
         "deck_header" => Some(R { x: 8.0, y: 2.0, w: (w - 16.0).max(200.0), h: HEADER - 4.0 }),
         "deck_side" if a.deck.is_some() => {
@@ -546,7 +546,7 @@ fn gbtn<'a>(t: &'a str, pri: bool, m: Msg) -> Element<'a, Msg> {
             let (bg, fg, line) = if pri {
                 (if hov { p.acc2 } else { p.acc }, p.on_acc, p.acc)
             } else {
-                (if hov { p.hov } else { p.surface }, p.ink, p.line2)
+                (tint(if hov { 0.11 } else { 0.06 }), p.ink, tint(0.0))
             };
             button::Style {
                 background: Some(bg.into()),
@@ -944,7 +944,7 @@ fn hub_layer<'a>(a: &'a App) -> Element<'a, Msg> {
     .padding([12, 14])
     .style(panel(p.surface2, 12.0, Some(p.line)));
 
-    let body = scrollable(
+    let body = crate::ui::style::scroll(
         column![
             featured,
             text("TẤT CẢ CHỦ ĐỀ (6 NGỮ CẢNH)").size(10.5).font(BOLD).color(p.muted2),
@@ -1094,7 +1094,7 @@ fn tour_layer<'a>(a: &'a App, ctx: GuideContext, step: usize, deep: bool) -> Ele
     let cw: f32 = (if mid { 490.0f32 } else { 440.0f32 }).min(a.size.width - 24.0);
     let max_card_h = (a.size.height - 28.0).max(260.0);
     let card_inner = column![
-        container(scrollable(content.padding(Padding { top: 0.0, right: 8.0, bottom: 2.0, left: 0.0 })).height(Length::Shrink)).max_height((max_card_h - 104.0).max(150.0)),
+        container(crate::ui::style::scroll(content.padding(Padding { top: 0.0, right: 8.0, bottom: 2.0, left: 0.0 })).height(Length::Shrink)).max_height((max_card_h - 104.0).max(150.0)),
         dots,
         foot,
     ]

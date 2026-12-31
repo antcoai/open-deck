@@ -29,6 +29,16 @@ impl CloneMode {
         }
     }
 
+    /// Mô tả ngắn trong popup "Tạo mới".
+    pub fn desc(self) -> &'static str {
+        match self {
+            CloneMode::Image => "Dựng lại ảnh thành slide sửa được",
+            CloneMode::Web => "Dựng lại giao diện từ đường link",
+            CloneMode::Style => "Theo màu và font của mẫu",
+            CloneMode::WebContent => "Tóm tắt nội dung trang thành bài",
+        }
+    }
+
     pub fn placeholder(self) -> &'static str {
         match self {
             CloneMode::Image => "Đính kèm ảnh slide, poster hoặc mẫu muốn làm y như vậy (mỗi ảnh một slide). Có thể ghi thêm: đổi chữ thành…",
