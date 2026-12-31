@@ -690,11 +690,6 @@ pub fn menu_item(_t: &Theme, s: button::Status) -> button::Style {
     let p = pal();
     button::Style { background: hovered(s).then_some(Background::Color(p.hov)), text_color: p.ink, border: border::rounded(8), ..Default::default() }
 }
-/// Hàng danh sách bộ slide.
-pub fn row_item(_t: &Theme, s: button::Status) -> button::Style {
-    let p = pal();
-    button::Style { background: Some(Background::Color(if hovered(s) { p.surface2 } else { p.surface })), text_color: p.ink, ..Default::default() }
-}
 /// Ô ảnh thu nhỏ: viền màu nhấn khi chọn.
 pub fn thumb(sel: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
     move |_, s| {

@@ -13,6 +13,10 @@ pub enum Event {
     /// (mã lượt mở bộ slide, chỉ số slide, ảnh JPEG)
     Thumb(u64, usize, Vec<u8>),
     ThumbError(u64, String),
+    /// Ảnh bìa một bộ slide ở trang chủ: (đường dẫn bộ, thời điểm sửa, file ảnh trong đệm)
+    Cover(PathBuf, u64, PathBuf),
+    /// Xong một lượt ảnh bìa (kể cả khi có bộ không chụp được)
+    CoversDone,
     ExportProgress(export::Kind, usize, usize),
     ExportDone(export::Kind, Result<PathBuf, String>),
 }
@@ -54,6 +58,42 @@ pub fn thumbnails(gen: u64, deck: Arc<Deck>, cache: PathBuf, missing: Vec<usize>
         });
     });
     cancel
+}
+
+/// Ảnh bìa (slide đầu) của các bộ slide `(đường dẫn, thời điểm sửa)`: có trong đệm thì dùng ngay,
+/// còn thiếu thì chụp nền bằng một Chrome ẩn chung. Dùng chung đệm với ảnh thu nhỏ khi mở bộ.
+pub fn covers(items: Vec<(PathBuf, u64)>, cache: PathBuf, tx: mpsc::Sender<Event>) {
+    std::thread::spawn(move || {
+        let mut need = vec![];
+        for (path, at) in items {
+            let Ok(d) = deck::load(&path) else { continue };
+            match thumb_path(&cache, &d, 0) {
+                Some(f) if f.is_file() => { let _ = tx.send(Event::Cover(path, at, f)); }
+                Some(f) => need.push((path, at, d, f)),
+                None => {}
+            }
+        }
+        if !need.is_empty() {
+            match tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
+                Ok(rt) => rt.block_on(async {
+                    let cap = match Capturer::launch(LaunchOpts::default()).await { Ok(c) => c, Err(e) => { eprintln!("Ảnh bìa: {e}"); return } };
+                    let opts = capture::CaptureOpts { width: Some(480), format: capture::ImageFormat::Jpeg(82), ..capture::CaptureOpts::thumbnail() };
+                    for (path, at, d, f) in need {
+                        match cap.capture_slide(&d, 0, &opts).await {
+                            Ok(b) => {
+                                if let Some(dir) = f.parent() { let _ = std::fs::create_dir_all(dir); }
+                                if std::fs::write(&f, &b).is_ok() { let _ = tx.send(Event::Cover(path, at, f)); }
+                            }
+                            Err(e) => eprintln!("Ảnh bìa {}: {e}", path.display()),
+                        }
+                    }
+                    cap.close().await;
+                }),
+                Err(e) => eprintln!("Ảnh bìa: {e}"),
+            }
+        }
+        let _ = tx.send(Event::CoversDone);
+    });
 }
 
 /// Xuất bộ slide ra `out`.

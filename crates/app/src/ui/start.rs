@@ -4,7 +4,7 @@ use super::icons as ic;
 use super::style::*;
 use crate::app::{App, HomeFilter, Msg, Page};
 use crate::layout::HEADER;
-use crate::library::{when, DeckItem, VideoItem};
+use crate::library::{ago, now_ms, when, DeckItem, VideoItem};
 use iced::widget::{button, column, container, image, mouse_area, row, scrollable, stack, text, text_editor, text_input, Column, Row, Space};
 use iced::widget::text::Wrapping;
 use iced::{Alignment, Border, Color, Element, Length, Padding};
@@ -23,13 +23,30 @@ const SPEC: &str = r#"{
 pub(crate) struct HomeMetrics {
     pub pad_v: f32,
     pub pad_h: f32,
-    pub avail_w: f32,
-    pub avail_h: f32,
     pub compact_v: bool,
-    pub narrow: bool,
     pub left: f32,
     pub inner_w: f32,
+    /// chiều cao dòng tiêu đề lớn
+    pub hero_h: f32,
+    /// khoảng cách giữa các khối
+    pub gap: f32,
+    /// bề rộng khung chat AI (căn giữa trang)
+    pub ai_w: f32,
 }
+
+/// Lưới thẻ bộ slide.
+const CARD_GAP: f32 = 18.0;
+const CARD_MIN: f32 = 216.0;
+/// chừa chỗ cho thanh cuộn
+const GRID_PAD: f32 = 12.0;
+
+/// (số cột, bề rộng thẻ) cho bề ngang `w`.
+fn grid(w: f32) -> (usize, f32) {
+    let n = (((w + CARD_GAP) / (CARD_MIN + CARD_GAP)).floor() as usize).clamp(1, 4);
+    (n, ((w - CARD_GAP * (n - 1) as f32) / n as f32).floor())
+}
+
+fn max_w(a: &App) -> f32 { if a.page == Page::Videos { 1040.0 } else { 1120.0 } }
 
 pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
     let rw = a.rail_w.clamp(crate::layout::RAIL_MIN, crate::layout::RAIL_MAX);
@@ -39,31 +56,31 @@ pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
     let avail_h = (a.size.height - HEADER).max(400.0);
     let pad_v = if avail_h < 700.0 { 12.0 } else { 18.0 };
     let pad_h = if avail_w < 760.0 { 14.0 } else { 24.0 };
-    let maxw = if a.page == Page::Videos { 1040.0 } else { 980.0 };
+    let maxw = max_w(a);
     let box_avail = (content_w - 2.0 * pad_h).max(200.0);
     let inner_w = box_avail.min(maxw);
     let left = content_x + pad_h + (box_avail - inner_w) / 2.0;
     HomeMetrics {
         pad_v,
         pad_h,
-        avail_w,
-        avail_h,
         compact_v: avail_h < 700.0,
-        narrow: avail_w < 840.0,
         left,
         inner_w,
+        hero_h: if avail_h < 700.0 { 40.0 } else { 64.0 },
+        gap: if avail_h < 700.0 { 10.0 } else { 14.0 },
+        ai_w: inner_w.min(800.0),
     }
 }
 
 pub fn view(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let m = home_metrics(a);
-    let maxw = if a.page == Page::Videos { 1040.0 } else { 980.0 };
+    let maxw = max_w(a);
 
     let inner: Element<Msg> = match a.page {
         Page::Videos => videos(a),
-        Page::Slides => slides_library_page(a, m.avail_w),
-        _ => home(a, m.avail_w, m.avail_h),
+        Page::Slides => library_section(a, m.inner_w, true),
+        _ => home(a, m),
     };
 
     container(
@@ -287,7 +304,7 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
             let label = text(m.label()).size(12.5).font(if on { SEMI } else { MEDIUM }).wrapping(Wrapping::None);
             chips = chips.push(button(label).padding([4, 12]).style(if on { ink_pill } else { chip }).on_press(Msg::CloneMode(Some(m))));
         }
-        out = out.push(column![boxed, chips.wrap().vertical_spacing(5)].spacing(7));
+        out = out.push(column![boxed, container(chips.wrap().vertical_spacing(5)).center_x(Length::Fill)].spacing(10));
     }
     if let Some(e) = &a.ai.home_err {
         out = out.push(container(text(e.clone()).size(12.5).color(p.danger)).padding([7, 10]).width(Length::Fill).style(panel(p.danger_bg, 9.0, Some(p.danger_line))));
@@ -298,72 +315,6 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
     out.into()
 }
 
-/// Thanh Dock mở file, mở thư mục, xem mẫu & tạo trống (không bao giờ gãy chữ thành nhiều hàng).
-fn import_dock<'a>(a: &'a App, avail_w: f32) -> Element<'a, Msg> {
-    let p = pal();
-    let hint = row![
-        icon(ic::BOPEN, 16.0, p.acc),
-        text("Kéo thả .html, .zip, .pptx hoặc thư mục vào đây").size(12.5).color(p.muted),
-    ].spacing(7).align_y(Alignment::Center);
-
-    let open_file_btn = button(text("Mở file (.html, .zip, .pptx)").size(12.0).font(SEMI).color(p.blue).wrapping(Wrapping::None))
-        .padding([5, 11])
-        .style(|_, s| {
-            let pp = pal();
-            let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: Some(if hov { pp.hov } else { pp.blue_soft }.into()),
-                text_color: pp.blue,
-                border: Border { color: pp.blue, width: 1.0, radius: 8.0.into() },
-                ..Default::default()
-            }
-        })
-        .on_press(Msg::PickFile);
-
-    let blank_label = if a.format.is_slides() {
-        "+ Tạo trống".to_string()
-    } else {
-        format!("+ {} trống", a.format.name)
-    };
-
-    let mut btns = Row::new().spacing(6).align_y(Alignment::Center);
-    btns = btns.push(open_file_btn);
-    btns = btns.push(
-        button(text("Mở thư mục").size(12.0).font(MEDIUM).color(p.ink).wrapping(Wrapping::None))
-            .padding([5, 10])
-            .style(outline)
-            .on_press(Msg::PickFolder),
-    );
-    btns = btns.push(
-        button(text("20 slide mẫu").size(12.0).font(MEDIUM).color(p.ink).wrapping(Wrapping::None))
-            .padding([5, 10])
-            .style(outline)
-            .on_press(Msg::Mau(crate::mauctl::Mau::NewDeck)),
-    );
-    btns = btns.push(
-        button(text(blank_label).size(12.0).font(MEDIUM).color(p.ink).wrapping(Wrapping::None))
-            .padding([5, 10])
-            .style(outline)
-            .on_press(Msg::NewBlank(a.format.id)),
-    );
-
-    let inner: Element<Msg> = if avail_w >= 920.0 {
-        row![hint, Space::new().width(Length::Fill), btns.wrap().vertical_spacing(5)]
-            .spacing(10)
-            .align_y(Alignment::Center)
-            .into()
-    } else {
-        column![hint, btns.wrap().vertical_spacing(6)].spacing(7).into()
-    };
-
-    container(inner)
-        .width(Length::Fill)
-        .padding([8, 12])
-        .style(panel(p.surface, 12.0, Some(p.line)))
-        .into()
-}
-
-/// Kết quả một lần tạo bằng Gamma (.gmOut).
 fn gamma_job(j: &gamma::JobView) -> Element<'_, Msg> {
     use crate::app::Gm;
     let p = pal();
@@ -381,223 +332,213 @@ fn gamma_job(j: &gamma::JobView) -> Element<'_, Msg> {
     container(column![head, acts.wrap()].spacing(8)).padding([10, 14]).width(Length::Fill).style(panel(bg, 12.0, Some(line))).into()
 }
 
-fn deck_row<'a>(a: &'a App, d: &'a DeckItem) -> Element<'a, Msg> {
+/// Cắt tên dài cho vừa một dòng của thẻ (ước lượng theo bề rộng chữ trung bình).
+fn one_line(s: &str, w: f32, size: f32) -> String {
+    let max = ((w / (size * 0.56)) as usize).max(6);
+    if s.chars().count() <= max { return s.to_string() }
+    let cut: String = s.chars().take(max - 1).collect();
+    format!("{}…", cut.trim_end())
+}
+
+/// Thẻ bộ slide: ảnh bìa 16:9, tên, số trang và lần sửa gần nhất. Rê chuột hiện nút xoá.
+fn deck_card<'a>(a: &'a App, d: &'a DeckItem, w: f32, now: u64) -> Element<'a, Msg> {
     let p = pal();
-    let label = d.badge_label();
-    let (bfg, bbg) = match label {
-        "PPTX" => (p.acc, p.acc_soft),
-        "ZIP" => (p.ok, p.ok_bg),
-        _ => (p.blue, p.blue_soft),
+    let h = (w * 9.0 / 16.0).round();
+    let hover = a.hover_deck.as_ref() == Some(&d.path);
+    let fmt = d.format.and_then(deck::format::find);
+
+    let cover: Element<Msg> = match a.covers.get(&d.path) {
+        Some((_, img)) => container(
+            image(img.clone()).width(Length::Fill).height(Length::Fill)
+                // khổ đứng, băng rôn…: hiện trọn trang thay vì cắt
+                .content_fit(if fmt.is_some() { iced::ContentFit::Contain } else { iced::ContentFit::Cover })
+                .border_radius(if fmt.is_some() { 0.0 } else { 11.0 }),
+        ).padding(if fmt.is_some() { 10 } else { 0 }).into(),
+        None => container(match fmt {
+            Some(f) => format_shape(f, 40.0, false),
+            None => icon(ic::SLIDES, 30.0, p.muted2).into(),
+        }).center(Length::Fill).into(),
     };
-    let badge: Element<Msg> = match d.format.and_then(deck::format::find) {
-        Some(f) if !d.zip => container(format_shape(f, 24.0, true)).center_x(42).center_y(26).into(),
-        _ => container(text(label).size(10.5).font(BOLD).color(bfg).wrapping(Wrapping::None))
-            .center_x(42).center_y(26)
-            .style(panel(bbg, 5.0, None))
-            .into(),
-    };
-    let sub = if d.missing {
-        "Không còn trên máy".to_string()
-    } else if d.at > 0 {
-        let src = if d.own { "Thư viện" } else { "Mở gần đây" };
-        format!("{src} · Sửa lần cuối {}", when(d.at))
-    } else {
-        String::new()
-    };
-    let asking = a.confirm_remove.as_ref() == Some(&d.path);
-    let right: Element<Msg> = if asking {
+    let cover = button(cover).width(w).height(h).padding(1).style(move |_, _| {
+        let pp = pal();
+        button::Style {
+            background: Some(pp.surface2.into()),
+            border: Border { color: if hover { pp.acc } else { pp.line }, width: 1.0, radius: 12.0.into() },
+            ..Default::default()
+        }
+    });
+    let mut over = stack![if d.missing { cover } else { cover.on_press(Msg::Open(d.path.clone())) }];
+    let kind = d.badge_label();
+    if kind != "HTML" {
+        over = over.push(container(
+            container(text(kind).size(11).font(SEMI).color(Color::WHITE).wrapping(Wrapping::None)).padding([2, 7]).style(panel(rgba(0x000000, 0.62), 6.0, None)),
+        ).width(w).height(h).align_y(Alignment::End).padding(8));
+    }
+    if hover {
+        over = over.push(container(
+            button(icon(ic::VEDEL, 15.0, p.ink)).padding(7).style(small).on_press(Msg::AskRemove(Some(d.path.clone()))),
+        ).width(w).align_x(Alignment::End).padding(8));
+    }
+
+    let info: Element<Msg> = if a.confirm_remove.as_ref() == Some(&d.path) {
         row![
-            text(if d.own { "Vào thùng rác?" } else { "Bỏ khỏi DS?" }).size(12).color(p.danger).wrapping(Wrapping::None),
-            button(text("Có").size(12).wrapping(Wrapping::None)).padding([2, 8]).style(small).on_press(Msg::Remove(d.path.clone())),
-            button(text("Không").size(12).wrapping(Wrapping::None)).padding([2, 8]).style(small).on_press(Msg::AskRemove(None)),
+            text(if d.own { "Chuyển vào thùng rác?" } else { "Bỏ khỏi danh sách?" }).size(12.5).color(p.danger).wrapping(Wrapping::None).width(Length::Fill),
+            button(text("Có").size(12).wrapping(Wrapping::None)).padding([4, 9]).style(small).on_press(Msg::Remove(d.path.clone())),
+            button(text("Không").size(12).wrapping(Wrapping::None)).padding([4, 9]).style(small).on_press(Msg::AskRemove(None)),
         ].spacing(5).align_y(Alignment::Center).into()
     } else {
-        let count_lbl = match d.format.and_then(deck::format::find) {
+        let count = match fmt {
             Some(f) => format!("{} · {} trang", f.name, d.count),
             None => format!("{} slide", d.count),
         };
-        row![
-            text(count_lbl).size(12).color(p.muted2).wrapping(Wrapping::None),
-            if a.hover_deck.as_ref() == Some(&d.path) {
-                Element::from(button(text("×").size(15).color(p.muted2)).padding([1, 8]).style(flat).on_press(Msg::AskRemove(Some(d.path.clone()))))
-            } else { Space::new().width(26).into() },
-        ].spacing(6).align_y(Alignment::Center).into()
-    };
-    let body = row![
-        badge,
+        let sub = if d.missing { "Không còn trên máy".to_string() } else if d.at > 0 { format!("{count} · {}", ago(d.at, now)) } else { count };
         column![
-            text(d.title.clone()).size(13.5).font(SEMI).color(if d.missing { p.muted2 } else { p.ink }),
-            text(sub).size(11.5).color(p.muted2),
-        ].spacing(1).width(Length::Fill),
-        right,
-    ].spacing(12).align_y(Alignment::Center);
-    let b = button(body).width(Length::Fill).padding([9, 12]).style(row_item);
-    let b: Element<Msg> = if d.missing { b.into() } else { b.on_press(Msg::Open(d.path.clone())).into() };
-    mouse_area(b).on_enter(Msg::HoverDeck(Some(d.path.clone()))).on_exit(Msg::HoverDeck(None)).into()
+            text(one_line(&d.title, w, 14.0)).size(14).font(SEMI).color(if d.missing { p.muted2 } else { p.ink }).wrapping(Wrapping::None),
+            text(one_line(&sub, w * 1.12, 12.5)).size(12.5).color(p.muted).wrapping(Wrapping::None),
+        ].spacing(2).into()
+    };
+    let card = column![over, container(info).width(w).height(42).padding([0, 2]).clip(true)].spacing(9).width(w);
+    mouse_area(card).on_enter(Msg::HoverDeck(d.path.clone())).on_exit(Msg::LeaveDeck(d.path.clone())).into()
 }
 
 fn empty_onboarding<'a>(narrow: bool) -> Element<'a, Msg> {
     let p = pal();
-    let step = |num: &'static str, title: &'static str, desc: &'static str, accent: Color| -> Element<'a, Msg> {
+    let step = |num: &'static str, title: &'static str, desc: &'static str| -> Element<'a, Msg> {
         container(
             column![
                 row![
-                    container(text(num).size(11).font(BOLD).color(Color::WHITE)).center(20).style(panel(accent, 10.0, None)),
-                    text(title).size(12.5).font(SEMI).color(p.ink),
+                    container(text(num).size(12).font(BOLD).color(p.acc)).center(24).style(panel(p.acc_soft, 12.0, None)),
+                    text(title).size(14).font(SEMI).color(p.ink),
                 ].spacing(7).align_y(Alignment::Center),
-                text(desc).size(11.5).color(p.muted),
-            ].spacing(5),
+                text(desc).size(13).color(p.muted),
+            ].spacing(8),
         )
         .width(Length::Fill)
-        .padding([10, 12])
-        .style(panel(p.surface2, 10.0, Some(p.line)))
+        .padding([16, 18])
+        .style(panel(p.surface, 12.0, Some(p.line)))
         .into()
     };
-    let s1 = step("1", "Gõ ý tưởng cho AI", "Tạo bài thuyết trình, poster, trang web trong vài giây.", p.acc);
-    let s2 = step("2", "Mở HTML, ZIP, PPTX", "Kéo thả file AI bên ngoài — giữ nguyên phong cách gốc.", p.blue);
-    let s3 = step("3", "Mẫu chuẩn 0 token", "Chọn bố cục dựng sẵn, đổi màu Brand Kit 1 chạm.", p.ok);
+    let s1 = step("1", "Gõ ý tưởng cho AI", "Mô tả nội dung bạn cần trình bày ở ô trên.");
+    let s2 = step("2", "Mở file có sẵn", "Kéo thả HTML, ZIP, PPTX vào đây hoặc bấm Mở file.");
+    let s3 = step("3", "Bắt đầu từ mẫu", "Bấm Tạo mới để chọn một bố cục dựng sẵn.");
     if narrow {
-        column![s1, s2, s3].spacing(8).padding(12).into()
+        column![s1, s2, s3].spacing(10).into()
     } else {
-        row![s1, s2, s3].spacing(10).padding(12).into()
+        row![s1, s2, s3].spacing(CARD_GAP).into()
     }
 }
 
-fn filter_pill<'a>(label: &'static str, on: bool, f: HomeFilter) -> Element<'a, Msg> {
+fn filter_tab<'a>(a: &App, label: &'static str, f: HomeFilter) -> Element<'a, Msg> {
     let p = pal();
-    button(text(label).size(11.5).font(if on { SEMI } else { MEDIUM }).color(if on { p.blue } else { p.muted }).wrapping(Wrapping::None))
-        .padding([3, 9])
-        .style(move |_, s| {
-            let pp = pal();
-            let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: Some(if on { pp.blue_soft } else if hov { pp.hov } else { pp.surface2 }.into()),
-                border: Border { color: if on { pp.blue } else { pp.line2 }, width: 1.0, radius: 999.0.into() },
-                text_color: if on { pp.blue } else { pp.muted },
-                ..Default::default()
-            }
-        })
+    let on = a.home_filter == f;
+    button(text(label).size(13).font(if on { SEMI } else { MEDIUM }).color(if on { p.ink } else { p.muted }).wrapping(Wrapping::None))
+        .padding([6, 11])
+        .style(if on { rail_on } else { flat })
         .on_press(Msg::HomeFilter(f))
         .into()
 }
 
-/// Khung "Bộ slide của tôi" cố định đầu, danh sách 1 cột cuộn internal chiếm toàn bộ chiều cao còn lại.
-fn library_card<'a>(a: &'a App, avail_w: f32, full_page: bool) -> Element<'a, Msg> {
+/// Bảng "Tạo mới" (mặc định ẩn): bộ trống, slide mẫu, mở thư mục và các mẫu chuẩn.
+fn create_panel(a: &App, w: f32) -> Element<'_, Msg> {
     let p = pal();
-    let narrow = avail_w < 840.0;
-    let q = a.home_search.trim().to_lowercase();
-    let filtered: Vec<&DeckItem> = a.library.iter().filter(|d| {
-        let ok_tab = match a.home_filter {
-            HomeFilter::All => true,
-            HomeFilter::Own => d.own,
-            HomeFilter::Recent => !d.own,
-        };
-        let ok_q = q.is_empty() || d.title.to_lowercase().contains(&q);
-        ok_tab && ok_q
-    }).collect();
-
-    let title_grp = row![
-        text(if full_page { "Tất cả bộ slide" } else { "Bộ slide của tôi" }).size(13.5).font(BOLD).color(p.ink).wrapping(Wrapping::None),
-        container(text(format!("{} bộ", filtered.len())).size(11).font(SEMI).color(p.muted).wrapping(Wrapping::None))
-            .padding([2, 8])
-            .style(panel(p.surface2, 999.0, None)),
+    let act = |label: String, m: Msg| button(text(label).size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(m);
+    let blank = if a.format.is_slides() { "Bộ slide trống".to_string() } else { format!("{} trống", a.format.name) };
+    let acts = row![
+        act(blank, Msg::NewBlank(a.format.id)),
+        act("Bộ 20 slide mẫu".into(), Msg::Mau(crate::mauctl::Mau::NewDeck)),
+        act("Mở thư mục…".into(), Msg::PickFolder),
+        button(text(if a.spec_open { "Ẩn cấu trúc gói" } else { "Cấu trúc gói slide" }).size(13).color(p.muted).wrapping(Wrapping::None)).padding([7, 10]).style(flat).on_press(Msg::SpecToggle),
     ].spacing(8).align_y(Alignment::Center);
+    let mut col = column![acts.wrap().vertical_spacing(6)].spacing(14);
 
-    let mut controls = Row::new().spacing(5).align_y(Alignment::Center);
-    controls = controls.push(
-        text_input("Tìm nhanh bộ slide…", &a.home_search)
-            .on_input(Msg::HomeSearch)
-            .size(12.0)
-            .padding([4, 9])
-            .width(if narrow { 145.0 } else { 195.0 })
-            .style(input),
-    );
-    controls = controls.push(filter_pill("Tất cả", a.home_filter == HomeFilter::All, HomeFilter::All));
-    controls = controls.push(filter_pill("Của tôi", a.home_filter == HomeFilter::Own, HomeFilter::Own));
-    controls = controls.push(filter_pill("Gần đây", a.home_filter == HomeFilter::Recent, HomeFilter::Recent));
-    controls = controls.push(
-        button(text(if a.spec_open { "× Chuẩn gói" } else { "? Chuẩn gói" }).size(11.5).color(if a.spec_open { p.acc } else { p.muted }).wrapping(Wrapping::None))
-            .padding([3, 8])
-            .style(if a.spec_open { rail_on } else { flat })
-            .on_press(Msg::SpecToggle),
-    );
-
-    let head: Element<Msg> = if avail_w >= 860.0 {
-        row![title_grp, Space::new().width(Length::Fill), controls.wrap().vertical_spacing(5)]
-            .spacing(10)
-            .align_y(Alignment::Center)
-            .into()
-    } else {
-        column![title_grp, controls.wrap().vertical_spacing(5)].spacing(6).into()
-    };
-
-    let mut card_col = Column::new()
-        .push(container(head).padding(Padding { top: 10.0, right: 12.0, bottom: 8.0, left: 14.0 }))
-        .push(container(Space::new()).height(1).width(Length::Fill).style(fill(p.line)));
-
-    if a.spec_open {
-        card_col = card_col.push(
-            container(
-                column![
-                    text("Hỗ trợ thư mục/ZIP có deck.json hoặc assets/config.js, PowerPoint (.pptx, .ppt, .odp), và mọi file .html / .zip do AI bên ngoài tạo.").size(12).color(p.muted),
-                    container(text(SPEC).size(11.5).font(iced::Font::MONOSPACE).color(p.ink)).padding(8).width(Length::Fill).style(panel(p.surface2, 8.0, Some(p.line))),
-                ].spacing(6),
-            )
-            .width(Length::Fill)
-            .padding([8, 14])
-            .style(fill(p.surface2)),
-        ).push(container(Space::new()).height(1).width(Length::Fill).style(fill(p.line)));
-    }
-
-    let body: Element<Msg> = if a.library.is_empty() {
-        container(scrollable(empty_onboarding(narrow)).height(Length::Fill)).width(Length::Fill).height(Length::Fill).into()
-    } else if filtered.is_empty() {
-        container(
-            column![
-                text("Không tìm thấy bộ slide nào khớp bộ lọc hiện tại.").size(13).color(p.muted),
-                button(text("Xoá tìm kiếm / bộ lọc").size(12).font(SEMI).color(p.blue).wrapping(Wrapping::None))
-                    .padding([4, 10])
-                    .style(outline)
-                    .on_press(Msg::HomeSearch(String::new())),
-            ].spacing(8).align_x(Alignment::Center),
-        )
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .center_x(Length::Fill)
-        .center_y(Length::Fill)
-        .padding(16)
-        .into()
-    } else {
-        let mut list = Column::new().padding(Padding { top: 2.0, right: 14.0, bottom: 8.0, left: 2.0 });
-        for (i, d) in filtered.iter().enumerate() {
-            if i > 0 {
-                list = list.push(container(Space::new()).height(1).width(Length::Fill).style(fill(p.hair)));
-            }
-            list = list.push(deck_row(a, d));
+    if a.format.is_slides() {
+        // "Bộ trống" đã có nút riêng ở hàng trên
+        let iw = w - 34.0;
+        let n = if iw >= 760.0 { 4 } else { 2 };
+        let cw = ((iw - 10.0 * (n - 1) as f32) / n as f32).floor();
+        let mut cards = Row::new().spacing(10);
+        for t in deck::templates::TEMPLATES.iter().filter(|t| t.id != "bo-trong") {
+            let acc = rgb(u32::from_str_radix(t.accent_hex.trim_start_matches('#'), 16).unwrap_or(0x2563eb));
+            cards = cards.push(
+                button(row![
+                    container(Space::new()).width(4).height(34).style(panel(acc, 2.0, None)),
+                    column![
+                        text(t.name).size(13).font(SEMI).color(p.ink).wrapping(Wrapping::None),
+                        text(format!("{} slide", t.slide_count)).size(12).color(p.muted).wrapping(Wrapping::None),
+                    ].spacing(1),
+                ].spacing(10).align_y(Alignment::Center))
+                .width(cw).padding([9, 11]).style(outline).on_press(Msg::CreateFromTemplate(t.id)),
+            );
         }
-        container(scrollable(list).height(Length::Fill))
-            .width(Length::Fill)
-            .height(Length::Fill)
-            .clip(true)
-            .into()
-    };
-
-    card_col = card_col.push(body);
-    container(card_col.height(Length::Fill))
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .padding(1)
-        .clip(true)
-        .style(panel(p.surface, 14.0, Some(p.line)))
-        .into()
+        let mut kits = Row::new().spacing(4).align_y(Alignment::Center);
+        if !a.vault.installed_kits.is_empty() {
+            let kit = |label: String, on: bool, id: Option<String>| button(text(label).size(12.5).font(if on { SEMI } else { MEDIUM }).color(if on { p.ink } else { p.muted }).wrapping(Wrapping::None))
+                .padding([4, 10]).style(if on { rail_on } else { flat }).on_press(Msg::PickTemplateBrand(id));
+            kits = kits.push(text("Màu:").size(12.5).color(p.muted)).push(kit("Mặc định".into(), a.selected_brand_kit.is_none(), None));
+            for bk in a.vault.installed_kits.iter().take(4) {
+                kits = kits.push(kit(bk.manifest.name.clone(), a.selected_brand_kit.as_deref() == Some(bk.manifest.id.as_str()), Some(bk.manifest.id.clone())));
+            }
+        }
+        col = col.push(column![
+            row![text("Bắt đầu từ mẫu").size(13).font(SEMI).color(p.ink).wrapping(Wrapping::None), Space::new().width(Length::Fill), kits].align_y(Alignment::Center),
+            cards.wrap().vertical_spacing(10),
+        ].spacing(8));
+    }
+    if a.spec_open {
+        col = col.push(column![
+            text("Hỗ trợ thư mục/ZIP có deck.json hoặc assets/config.js, PowerPoint (.pptx, .ppt, .odp), và mọi file .html / .zip do AI bên ngoài tạo.").size(12.5).color(p.muted),
+            container(text(SPEC).size(12).font(iced::Font::MONOSPACE).color(p.ink)).padding(10).width(Length::Fill).style(panel(p.surface2, 8.0, Some(p.line))),
+        ].spacing(6));
+    }
+    container(col).width(Length::Fill).padding(16).style(panel(p.surface, 14.0, Some(p.line))).into()
 }
 
-fn home(a: &App, avail_w: f32, avail_h: f32) -> Element<'_, Msg> {
+/// "Bộ slide của tôi": tiêu đề, lọc, tìm, mở/tạo và lưới thẻ cuộn bên trong phần cao còn lại.
+fn library_section(a: &App, w: f32, full_page: bool) -> Element<'_, Msg> {
     let p = pal();
-    let narrow = avail_w < 840.0;
-    let compact_v = avail_h < 700.0;
-    let mut col = Column::new().spacing(if compact_v { 9.0 } else { 12.0 }).height(Length::Fill);
+    let q = a.home_search.trim().to_lowercase();
+    let list: Vec<&DeckItem> = a.library.iter().filter(|d| {
+        (match a.home_filter { HomeFilter::All => true, HomeFilter::Own => d.own, HomeFilter::Recent => !d.own })
+            && (q.is_empty() || d.title.to_lowercase().contains(&q))
+    }).collect();
 
+    let title = text(if full_page { "Slides của tôi" } else { "Bộ slide của tôi" }).size(if full_page { 24.0 } else { 18.0 }).font(BOLD).color(p.ink).wrapping(Wrapping::None);
+    let tabs = row![filter_tab(a, "Tất cả", HomeFilter::All), filter_tab(a, "Của tôi", HomeFilter::Own), filter_tab(a, "Mở gần đây", HomeFilter::Recent)].spacing(2);
+    let tools = row![
+        text_input("Tìm bộ slide…", &a.home_search).on_input(Msg::HomeSearch).size(13).padding([7, 11]).width(190).style(input),
+        button(text("Mở file").size(13).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)).padding([7, 13]).style(outline).on_press(Msg::PickFile),
+        button(row![text("Tạo mới").size(13).font(SEMI).color(p.ink).wrapping(Wrapping::None), icon(ic::CHEV, 13.0, p.ico)].spacing(5).align_y(Alignment::Center))
+            .padding([7, 13]).style(if a.home_new { rail_on } else { outline }).on_press(Msg::HomeNew),
+    ].spacing(8).align_y(Alignment::Center);
+    let head: Element<Msg> = if w >= 780.0 {
+        row![title, tabs, Space::new().width(Length::Fill), tools].spacing(14).align_y(Alignment::Center).into()
+    } else {
+        column![row![title, Space::new().width(Length::Fill), tabs].align_y(Alignment::Center), tools].spacing(8).into()
+    };
+
+    let mut inner = Column::new().spacing(CARD_GAP).padding(Padding { top: 2.0, right: GRID_PAD, bottom: 16.0, left: 0.0 });
+    if a.home_new { inner = inner.push(create_panel(a, w - GRID_PAD)); }
+    if a.library.is_empty() {
+        inner = inner.push(empty_onboarding(w < 780.0));
+    } else if list.is_empty() {
+        inner = inner.push(container(column![
+            text("Không tìm thấy bộ slide nào.").size(14).color(p.muted),
+            button(text("Xoá tìm kiếm").size(13).font(MEDIUM).wrapping(Wrapping::None)).padding([6, 12]).style(outline).on_press(Msg::HomeSearch(String::new())),
+        ].spacing(10).align_x(Alignment::Center)).center_x(Length::Fill).padding(40));
+    } else {
+        let (n, cw) = grid(w - GRID_PAD);
+        let now = now_ms();
+        for r in list.chunks(n) {
+            inner = inner.push(Row::with_children(r.iter().map(|d| deck_card(a, d, cw, now))).spacing(CARD_GAP));
+        }
+    }
+    let head = container(head).padding(Padding { right: GRID_PAD, ..Padding::ZERO });
+    column![head, scrollable(inner).direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new().width(6).scroller_width(6))).width(Length::Fill).height(Length::Fill)].spacing(14).height(Length::Fill).into()
+}
+
+fn home(a: &App, m: HomeMetrics) -> Element<'_, Msg> {
+    let p = pal();
+    let mut col = Column::new().spacing(m.gap).height(Length::Fill);
     if let Some(e) = &a.error {
         col = col.push(
             container(text(e.clone()).size(12.5).color(p.danger))
@@ -606,150 +547,15 @@ fn home(a: &App, avail_w: f32, avail_h: f32) -> Element<'_, Msg> {
                 .style(panel(p.danger_bg, 9.0, Some(p.danger_line))),
         );
     }
-
-    // 1. Hero nhỏ gọn
     let head = if a.gm.selected || a.format.is_slides() {
         "Bạn muốn trình bày về điều gì?".to_string()
     } else {
         format!("{} về điều gì?", a.format.name)
     };
-    let mut hero = Row::new().spacing(10).align_y(Alignment::Center);
-    hero = hero.push(text(head).size(if compact_v { 21.0 } else { 24.0 }).font(BOLD).color(p.ink));
-    if !narrow {
-        hero = hero.push(Space::new().width(Length::Fill));
-        hero = hero.push(
-            container(text("AI · HTML · ZIP · PPTX · Đa ngôn ngữ").size(11.0).font(MEDIUM).color(p.muted).wrapping(Wrapping::None))
-                .padding([4, 10])
-                .style(panel(p.surface2, 999.0, Some(p.line))),
-        );
-    }
-    col = col.push(hero);
-
-    // 2. AI Studio Box + clone mode chips
-    col = col.push(ai_box(a, compact_v));
-
-    // 3. Thanh Dock mở file / mở thư mục / mẫu / tạo trống
-    col = col.push(import_dock(a, avail_w));
-
-    // 4. Tạo nhanh từ mẫu chuẩn (0 token)
-    if a.format.is_slides() {
-        let mut bk_row = Row::new().spacing(5).align_y(Alignment::Center);
-        bk_row = bk_row.push(text("Áp màu:").size(11.5).color(p.muted).wrapping(Wrapping::None));
-        let is_def = a.selected_brand_kit.is_none();
-        bk_row = bk_row.push(
-            button(text("Mặc định").size(11.5).color(if is_def { p.on_acc } else { p.ink }).wrapping(Wrapping::None))
-                .padding([2, 9])
-                .style(move |_, _| {
-                    let pp = pal();
-                    button::Style {
-                        background: Some(if is_def { pp.acc } else { pp.surface2 }.into()),
-                        border: Border { color: if is_def { pp.acc } else { pp.line2 }, width: 1.0, radius: 999.0.into() },
-                        ..Default::default()
-                    }
-                })
-                .on_press(Msg::PickTemplateBrand(None)),
-        );
-        for bk in a.vault.installed_kits.iter().take(4) {
-            let sel = a.selected_brand_kit.as_deref() == Some(bk.manifest.id.as_str());
-            let bid = bk.manifest.id.clone();
-            bk_row = bk_row.push(
-                button(text(bk.manifest.name.clone()).size(11.5).color(if sel { p.on_acc } else { p.ink }).wrapping(Wrapping::None))
-                    .padding([2, 9])
-                    .style(move |_, _| {
-                        let pp = pal();
-                        button::Style {
-                            background: Some(if sel { pp.acc } else { pp.surface2 }.into()),
-                            border: Border { color: if sel { pp.acc } else { pp.line2 }, width: 1.0, radius: 999.0.into() },
-                            ..Default::default()
-                        }
-                    })
-                    .on_press(Msg::PickTemplateBrand(Some(bid))),
-            );
-        }
-
-        let tpl_head: Element<Msg> = if narrow {
-            column![
-                text("Tạo nhanh từ mẫu chuẩn (0 token)").size(12.5).font(SEMI).color(p.ink),
-                bk_row.wrap().vertical_spacing(4),
-            ].spacing(4).into()
-        } else {
-            row![
-                text("Tạo nhanh từ mẫu chuẩn (0 token)").size(12.5).font(SEMI).color(p.ink).wrapping(Wrapping::None),
-                Space::new().width(Length::Fill),
-                bk_row.wrap().vertical_spacing(4),
-            ].spacing(8).align_y(Alignment::Center).into()
-        };
-
-        let card_h = if compact_v { 50.0 } else { 78.0 };
-        let narrow_card_w = ((avail_w - 24.0) / 3.0).floor().max(156.0);
-        let mut tpl_row = Row::new().spacing(8);
-        for t in deck::templates::TEMPLATES {
-            let acc = rgb(u32::from_str_radix(t.accent_hex.trim_start_matches('#'), 16).unwrap_or(0x2563eb));
-            let mut inner_t = Column::new().spacing(3)
-                .push(row![
-                    container(Space::new()).width(18).height(4).style(panel(acc, 2.0, None)),
-                    Space::new().width(Length::Fill),
-                    text(format!("{} slide", t.slide_count)).size(10.5).color(p.muted2).wrapping(Wrapping::None),
-                ].align_y(Alignment::Center))
-                .push(text(t.name).size(12.5).font(SEMI).color(p.ink));
-            if !compact_v {
-                inner_t = inner_t.push(text(t.subtitle).size(11.0).color(p.muted));
-            }
-            let btn = button(inner_t)
-                .height(card_h)
-                .padding([7, 10])
-                .style(outline)
-                .on_press(Msg::CreateFromTemplate(t.id));
-            tpl_row = tpl_row.push(if narrow { btn.width(narrow_card_w) } else { btn.width(Length::Fill) });
-        }
-        let tpl_cards: Element<Msg> = if narrow { tpl_row.wrap().vertical_spacing(6).into() } else { tpl_row.into() };
-        col = col.push(column![tpl_head, tpl_cards].spacing(6));
-    }
-
-    // 5. Khung "Bộ slide của tôi" chiếm trọn chiều cao còn lại & cuộn internal
-    col = col.push(library_card(a, avail_w, false));
-    col.into()
-}
-
-/// Trang riêng "Slides của tôi" (`Page::Slides`) — toàn bộ không gian cho thư viện 1 màn hình.
-fn slides_library_page(a: &App, avail_w: f32) -> Element<'_, Msg> {
-    let p = pal();
-    let mut acts = Row::new().spacing(6).align_y(Alignment::Center);
-    acts = acts.push(
-        button(text("Mở file (.html, .zip, .pptx)").size(12.0).font(SEMI).color(p.blue).wrapping(Wrapping::None))
-            .padding([6, 12])
-            .style(|_, s| {
-                let pp = pal();
-                let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
-                button::Style {
-                    background: Some(if hov { pp.hov } else { pp.blue_soft }.into()),
-                    text_color: pp.blue,
-                    border: Border { color: pp.blue, width: 1.0, radius: 8.0.into() },
-                    ..Default::default()
-                }
-            })
-            .on_press(Msg::PickFile),
-    );
-    acts = acts.push(
-        button(text("Mở thư mục").size(12.0).font(MEDIUM).color(p.ink).wrapping(Wrapping::None))
-            .padding([6, 11])
-            .style(outline)
-            .on_press(Msg::PickFolder),
-    );
-    acts = acts.push(
-        button(text("+ Tạo trống").size(12.0).font(MEDIUM).color(p.ink).wrapping(Wrapping::None))
-            .padding([6, 11])
-            .style(outline)
-            .on_press(Msg::NewBlank(a.format.id)),
-    );
-    let head = if avail_w >= 760.0 {
-        row![text("Slides của tôi").size(24).font(BOLD).color(p.ink).wrapping(Wrapping::None), Space::new().width(Length::Fill), acts.wrap().vertical_spacing(5)]
-            .spacing(10)
-            .align_y(Alignment::Center)
-    } else {
-        row![column![text("Slides của tôi").size(22).font(BOLD).color(p.ink), acts.wrap().vertical_spacing(5)].spacing(8)]
-    };
-    column![head, library_card(a, avail_w, true)].spacing(12).height(Length::Fill).into()
+    col = col.push(container(text(head).size(if m.compact_v { 23.0 } else { 30.0 }).font(BOLD).color(p.ink)).center_x(Length::Fill).center_y(m.hero_h));
+    col = col.push(container(container(ai_box(a, m.compact_v)).width(m.ai_w)).center_x(Length::Fill));
+    col = col.push(Space::new().height(if m.compact_v { 0.0 } else { 6.0 }));
+    col.push(library_section(a, m.inner_w, false)).into()
 }
 
 fn duration(s: f64) -> String { let s = s.round() as u64; format!("{}:{:02}", s / 60, s % 60) }
@@ -822,4 +628,27 @@ fn videos(a: &App) -> Element<'_, Msg> {
         col = col.push(inv);
     }
     col.push(body).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn grid_fits_width() {
+        for w in [200.0, 320.0, 480.0, 700.0, 960.0, 1108.0, 1400.0] {
+            let (n, cw) = grid(w);
+            assert!((1..=4).contains(&n));
+            assert!(cw * n as f32 + CARD_GAP * (n - 1) as f32 <= w, "tràn ở {w}");
+        }
+        assert_eq!(grid(1108.0).0, 4);
+        assert_eq!(grid(320.0).0, 1);
+    }
+
+    #[test]
+    fn long_titles_are_shortened() {
+        assert_eq!(one_line("Ngắn", 260.0, 14.0), "Ngắn");
+        let t = one_line(&"Hội nghị tổng kết ".repeat(8), 260.0, 14.0);
+        assert!(t.ends_with('…') && t.chars().count() <= 33);
+    }
 }

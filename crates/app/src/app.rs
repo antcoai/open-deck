@@ -164,6 +164,12 @@ pub struct App {
     pub confirm_remove: Option<PathBuf>,
     pub spec_open: bool,
     pub home_search: String,
+    /// bảng "Tạo mới" ở trang chủ đang mở
+    pub home_new: bool,
+    /// ảnh bìa từng bộ slide: (thời điểm sửa lúc chụp, ảnh)
+    pub covers: HashMap<PathBuf, (u64, image::Handle)>,
+    cover_busy: bool,
+    cover_tried: std::collections::HashSet<(PathBuf, u64)>,
     pub home_filter: HomeFilter,
     pub deck: Option<Arc<Deck>>,
     pub deck_path: Option<PathBuf>,
@@ -292,6 +298,7 @@ pub enum Msg {
     Remove(PathBuf),
     SpecToggle,
     HomeSearch(String),
+    HomeNew,
     HomeFilter(HomeFilter),
     AiEdit(text_editor::Action),
     AiAttach,
@@ -374,7 +381,8 @@ pub enum Msg {
     Gm(Gm),
     Guide(Guide),
     RevealDeck,
-    HoverDeck(Option<PathBuf>),
+    HoverDeck(PathBuf),
+    LeaveDeck(PathBuf),
     HoverStrip(Option<usize>),
     ReloadDeck,
     // màn sửa slide
@@ -516,7 +524,7 @@ impl App {
         let edit_right_ratio = prefs.edit_right_ratio();
         let notes_ratio = prefs.notes_ratio();
         let mut app = App {
-            main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_filter: HomeFilter::All,
+            main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_new: false, covers: HashMap::new(), cover_busy: false, cover_tried: Default::default(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
@@ -556,6 +564,21 @@ impl App {
     pub fn refresh_library(&mut self) {
         self.library = library::library(&self.prefs.recent(), &self.dirs.decks);
         self.videos = library::videos(&self.dirs.videos());
+        self.start_covers();
+    }
+
+    /// Lấy ảnh bìa cho các bộ slide mới hoặc vừa sửa (mỗi phiên bản chỉ thử một lần, mỗi lúc một lượt).
+    fn start_covers(&mut self) {
+        if self.cover_busy || std::env::var_os("OPENDECK_NO_THUMBS").is_some() { return }
+        let todo: Vec<(PathBuf, u64)> = self.library.iter()
+            .filter(|d| !d.missing && d.path.is_dir() && self.covers.get(&d.path).is_none_or(|c| c.0 != d.at))
+            .map(|d| (d.path.clone(), d.at))
+            .filter(|k| !self.cover_tried.contains(k))
+            .collect();
+        if todo.is_empty() { return }
+        self.cover_tried.extend(todo.iter().cloned());
+        self.cover_busy = true;
+        jobs::covers(todo, self.dirs.cache.clone(), self.jobs_tx.clone());
     }
 
     pub(crate) fn save_prefs(&self) {
@@ -836,6 +859,8 @@ impl App {
                 eprintln!("Ảnh thu nhỏ: {e}");
                 if !self.thumb_error_shown { self.thumb_error_shown = true; self.toast(format!("Không làm được ảnh thu nhỏ: {e}")) }
             }
+            jobs::Event::Cover(p, at, f) => { self.covers.insert(p, (at, image::Handle::from_path(f))); }
+            jobs::Event::CoversDone => { self.cover_busy = false; self.start_covers() }
             jobs::Event::ExportProgress(k, done, total) => {
                 if let Some(x) = self.export.as_mut().filter(|x| x.state == XState::Running) {
                     x.text = format!("Đang xuất {}…  {done}/{total} slide", kind_name(k));
@@ -1717,6 +1742,7 @@ impl App {
                 Task::none()
             }
             Msg::SpecToggle => { self.spec_open = !self.spec_open; Task::none() }
+            Msg::HomeNew => { self.home_new = !self.home_new; Task::none() }
             Msg::HomeSearch(s) => { self.home_search = s; Task::none() }
             Msg::HomeFilter(f) => { self.home_filter = f; Task::none() }
             Msg::AiEdit(a) => { self.ai_text.perform(a); Task::none() }
@@ -2128,7 +2154,9 @@ impl App {
             }
             Msg::Ac(m) => self.connect_update(m),
             Msg::Gm(m) => self.gamma_update(m),
-            Msg::HoverDeck(p) => { self.hover_deck = p; Task::none() }
+            Msg::HoverDeck(p) => { self.hover_deck = Some(p); Task::none() }
+            // "vào thẻ mới" có thể tới trước "rời thẻ cũ": chỉ bỏ khi đúng thẻ đang rê
+            Msg::LeaveDeck(p) => { if self.hover_deck.as_ref() == Some(&p) { self.hover_deck = None } Task::none() }
             Msg::HoverStrip(i) => { self.hover_strip = i; Task::none() }
             Msg::RevealDeck => {
                 self.menu = None;

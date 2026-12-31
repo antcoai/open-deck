@@ -160,6 +160,23 @@ pub fn when(ms: u64) -> String {
     format!("{:02}:{:02} {:02}/{:02}/{:02}", rem / 3600, rem / 60 % 60, d, m, y % 100)
 }
 
+/// Thời gian sửa gần đây dễ đọc: "Vừa xong", "5 phút trước", "3 giờ trước", "2 ngày trước", rồi tới ngày "11/12/2026".
+pub fn ago(ms: u64, now_ms: u64) -> String {
+    if ms == 0 { return String::new() }
+    match now_ms.saturating_sub(ms) / 60_000 {
+        0 => "Vừa xong".into(),
+        m @ 1..=59 => format!("{m} phút trước"),
+        m @ 60..=1439 => format!("{} giờ trước", m / 60),
+        m @ 1440..=10079 => format!("{} ngày trước", m / 1440),
+        _ => {
+            let (y, m, d) = civil(((ms / 1000) as i64 + local_offset_secs()).div_euclid(86400));
+            format!("{d:02}/{m:02}/{y}")
+        }
+    }
+}
+
+pub fn now_ms() -> u64 { std::time::SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0) }
+
 fn local_offset_secs() -> i64 {
     // múi giờ máy; không có thì UTC+7
     std::env::var("OPENDECK_TZ_OFFSET").ok().and_then(|v| v.parse().ok()).unwrap_or_else(|| {
@@ -194,6 +211,19 @@ mod tests {
         std::env::set_var("OPENDECK_TZ_OFFSET", "25200");
         assert_eq!(when(1797031064952), "06:17 12/12/26");
         assert_eq!(when(0), "");
+    }
+
+    #[test]
+    fn ago_reads_naturally() {
+        std::env::set_var("OPENDECK_TZ_OFFSET", "25200");
+        let now = 1797031064952;
+        let min = 60_000;
+        assert_eq!(ago(0, now), "");
+        assert_eq!(ago(now + 5_000, now), "Vừa xong");
+        assert_eq!(ago(now - 59 * min, now), "59 phút trước");
+        assert_eq!(ago(now - 60 * min, now), "1 giờ trước");
+        assert_eq!(ago(now - 25 * 60 * min, now), "1 ngày trước");
+        assert_eq!(ago(now - 7 * 1440 * min, now), "05/12/2026");
     }
 
     #[test]
