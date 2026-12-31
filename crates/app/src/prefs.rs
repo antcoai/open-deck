@@ -110,6 +110,35 @@ impl Prefs {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
         self.raw.insert("guideDone".into(), json!(now));
     }
+    /// Đã xem hướng dẫn theo ngữ cảnh màn hình (`home` giữ tương thích ngược với `guideDone`).
+    pub fn guide_seen(&self, ctx: &str) -> bool {
+        if self.raw.get("guideSeen").and_then(Value::as_object).is_some_and(|m| m.contains_key(ctx)) {
+            return true;
+        }
+        ctx == "home" && self.guide_done()
+    }
+    pub fn mark_guide_seen(&mut self, ctx: &str) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+        let map = self.raw.entry("guideSeen").or_insert_with(|| json!({}));
+        if !map.is_object() { *map = json!({}); }
+        if let Some(m) = map.as_object_mut() {
+            m.insert(ctx.into(), json!(now));
+        }
+        if ctx == "home" {
+            self.set_guide_done();
+        }
+    }
+    pub fn reset_guides(&mut self) {
+        self.raw.remove("guideSeen");
+        self.raw.remove("guideDone");
+        self.raw.insert("guideHintsEnabled".into(), json!(true));
+    }
+    pub fn guide_hints_enabled(&self) -> bool {
+        self.raw.get("guideHintsEnabled").and_then(Value::as_bool).unwrap_or(true)
+    }
+    pub fn set_guide_hints_enabled(&mut self, on: bool) {
+        self.raw.insert("guideHintsEnabled".into(), json!(on));
+    }
     pub fn bool(&self, k: &str) -> bool { self.raw.get(k).and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_bool(&mut self, k: &str, v: bool) { self.raw.insert(k.into(), json!(v)); }
     /// Máy chủ phòng: địa chỉ, token quản trị, phòng đang dùng.
@@ -271,5 +300,31 @@ mod tests {
         let s = std::fs::read_to_string(&f).unwrap();
         assert!(s.contains("\"lạ\""));
         assert_eq!(Prefs::load(&f).recent().len(), MAX_RECENT);
+    }
+
+    #[test]
+    fn guide_seen_preserves_legacy_and_resets() {
+        let d = std::env::temp_dir().join(format!("od-prefs-guide-{}", std::process::id()));
+        let f = d.join("prefs.json");
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(&f, r#"{"guideDone":123456}"#).unwrap();
+        let mut p = Prefs::load(&f);
+        assert!(p.guide_seen("home"));
+        assert!(!p.guide_seen("edit"));
+        assert!(p.guide_hints_enabled());
+        p.mark_guide_seen("edit");
+        p.set_guide_hints_enabled(false);
+        assert!(p.guide_seen("edit"));
+        assert!(!p.guide_hints_enabled());
+        p.save(&f).unwrap();
+        let mut p2 = Prefs::load(&f);
+        assert!(p2.guide_seen("home"));
+        assert!(p2.guide_seen("edit"));
+        assert!(!p2.guide_hints_enabled());
+        p2.reset_guides();
+        assert!(!p2.guide_seen("home"));
+        assert!(!p2.guide_seen("edit"));
+        assert!(p2.guide_hints_enabled());
+        let _ = std::fs::remove_dir_all(&d);
     }
 }

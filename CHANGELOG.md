@@ -4,7 +4,41 @@ Mọi thay đổi đáng chú ý của **OpenDeck** (`antcoai/open-deck`, worksp
 
 ---
 
-## [Unreleased] — Wave 13 (Parity & Cleanup)
+## [0.2.1] - 2026-12-31 (Wave 15)
+
+### Added
+- **Hệ thống Hướng dẫn Ngữ cảnh 2 lớp & Trung tâm `?` (`crates/app/src/prefs.rs`, `crates/app/src/ui/guide.rs`, `start.rs`, `app.rs`, `shell.rs`, `deckview.rs`, `editview.rs`, `vault.rs`, `cloud.rs`):**
+  - Thêm `guideSeen`, `guideHintsEnabled`, `reset_guides()` (giữ tương thích ngược `guideDone` cũ) kèm unit test.
+  - Thẻ **Chào đón** lần đầu ở Trang chủ; thẻ mời gọn không che WebView2 ở đỉnh cột trái `Deck`/`Edit`; dải mời lịch sự ở `Vault`/`Cloud`/`Videos`.
+  - Phủ đủ **6 ngữ cảnh** (`Trang chủ`, `Trình chiếu`, `Trình sửa`, `Kho & Kit`, `Đám mây`, `Videos`) với **Spotlight khớp toạ độ động** (`home_metrics`, `a.rail_w`/`rail_right`, `EDIT_STATUS = 26px`), sơ đồ mini trực quan, keycap phím tắt, ngăn mở rộng **Tìm hiểu sâu** (phím `D`), nút **Thử ngay** và **Trung tâm Hướng dẫn (`?`)**.
+- **Chuẩn hoá & tích hợp HTML Document-Scroll (`crates/deck/src/import_html.rs`, `crates/bridge/src/editor/canvas.rs`, `crates/app/src/ui/deckview.rs`):**
+  - Thêm detector `single_html_document_slides` tách **con trực tiếp** `<main>` (bảo toàn `<section class="case-panel">` con trong `<figure>`), trích tiêu đề mục lục từ `<select id="pages">`, gỡ `<header>`/`<nav>`/`.toolbar` và `<script>` cuộn.
+  - Tự nhận khổ `16:9` gốc theo `main { max-width: Npx }` (`1440×810` / `1472×828`), xuất `compat.css` tràn viền `16:9` (`object-fit: contain` chống cắt chân ảnh dưới `.slide-label`) + `doc-fit.js` ngưỡng kép (`≥ 0.82` co vừa khít, `< 0.82` giữ `0.85` + cuộn dọc nhẹ, ép vừa ở `body.final`).
+  - Tự sao chép file PDF/PPTX tồn tại cạnh file gốc vào `assets/docs/`; link thiếu file tự khoá an toàn (`od-missing-doc-link`, gạch chân đứt, không gây trang 404).
+  - Đổi `loading="lazy"` → `"eager"`, nhận `data-od-slide` trong `canvas.rs::is_root()` và thêm unit test.
+
+### Fixed
+- Đổi chữ nút `chip` đang chọn ở `crates/app/src/ui/data.rs` từ `Color::WHITE` sang `p.on_acc` để đảm bảo độ tương phản trên theme `Obsidian`.
+
+### Docs
+- Cập nhật đồng bộ `README.md`, `CHANGELOG.md` và `CLAUDE.md` cho `v0.2.1` (cách cài 1 lệnh macOS, 8 theme, hướng dẫn ngữ cảnh và tương thích HTML/ZIP/Document-Scroll).
+
+---
+
+## [0.2.0] - 2026-12-31 (Waves 13–14 — PR #16, #17, #18)
+
+### Added (Wave 14 — PR #17 `a6bc4f2`, PR #18 `29f313d`)
+- **Tương thích ngược HTML/ZIP/thư mục ngoài (`crates/deck/src/import_html.rs`, `package.rs`, `crates/capture/src/web.rs`, `crates/replica/src/import_headless.rs`):** 5 bộ nhận diện ban đầu (`var S/A`, bản xuất OpenDeck HTML, HTML đa slide/Reveal, ZIP/thư mục nhiều HTML & web export, SPA động), nhúng & khử trùng Base64 FNV-1a, bóc HUD 2 lớp, `find_root()` an toàn cho ZIP wrapper, `open_local_page()` & `import_headless()`.
+- **Trang chủ 1-viewport & Khử trùng Windows (`crates/app/src/ui/start.rs`, `crates/app/src/library.rs`):** bố cục gọn 1 màn hình với thanh dock 4 nút (`Mở file`, `Mở thư mục`, `20 slide mẫu`, `+ Tạo trống`), danh sách deck cuộn nội bộ, trang `Slides của tôi`, và `norm_path_key()` gỡ tiền tố `\\?\` Windows.
+- **Hệ 8 Theme đồng bộ Iced ↔ WebView2 (`crates/app/src/ui/style.rs`, `web.rs`, `edit.html`, `stage.html`, `shell.rs`, `editview.rs`):** 4 Sáng (`Paper`, `Ocean`, `Emerald`, `Nordic`) + 4 Tối (`Midnight`, `Graphite`, `Sunset`, `Obsidian`), `on_acc`, `warn*`, `scrim`, `dot`, `pick_style`, `window.__odApplyTheme`, nền dot-grid, Cài đặt `4×1` không scrollbar, nút đổi nhanh Theme (`Menu::Theme`).
+- **Timeout AI phân tầng, tự chia lô `i18n` & marquee `<br>` (`crates/ai`, `crates/edit`, `i18nctl.rs`, `ui/i18n.rs`, `ui/diff_review.rs`):** `180s`/`300s`, `split_translation_batches()` (`≤ 8` slide / `≤ 8.000` ký tự) giữ `"shared"` toàn cục kèm đồng hồ đếm giây & nút **Dừng**, hỗ trợ chữ `<svg><text>` (`s*`), lọc cảnh báo giả ranh giới `<br>`, giữ dòng `<br>` & marquee dừng `1.5s` cuối phải.
+- **Đóng gói macOS thân thiện (`scripts/goi/dong-goi.sh`, `scripts/install-mac.sh`, `.github/workflows/phat-hanh.yml`):** symlink `/Applications` + `HUONG-DAN-MAC.txt` trong DMG, script cài 1 lệnh bằng `curl` tránh cờ quarantine trình duyệt, và hook ký số Developer ID / `notarytool` tuỳ chọn.
+
+### Fixed (Wave 14)
+- Sửa lỗi Z-order `Cài đặt → Tài khoản AI…`: đóng `settings_open` trong `Ac::Open`, đưa `connect::layer` lên trên cùng trong `ui/mod.rs` và ưu tiên `Escape`.
+- Sửa bố cục `edit_header` dạng flex không chồng lấn nút Palette/Undo/Redo và nới khoảng cách tab cột trái.
+
+### Added (Wave 13 Parity & Cleanup — PR #16 `a48e46c`)
 
 Hoàn tất 100% parity từ bản tham chiếu độc lập `opendeck-dev` và dọn sạch cảnh báo biên dịch trên toàn workspace 13 crates.
 

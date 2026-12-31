@@ -6,17 +6,17 @@
 
 | Crate | Vai trò |
 |---|---|
-| `app` | Giao diện Iced, nhiều cửa sổ. Slide hiển thị trong webview wry. |
-| `bridge` | WASM chạy trong trang slide, đặt ở `window.__od`. |
-| `deck` | Đọc và ghi gói slide. |
+| `app` | Giao diện Iced (8 theme động + WebView2 live sync, hướng dẫn ngữ cảnh 2 lớp & Hub `?`), nhiều cửa sổ. Slide hiển thị trong webview wry. |
+| `bridge` | WASM chạy trong trang slide, đặt ở `window.__od` (18 hiệu ứng GPU, kéo/resize cảm ứng, `pins.rs`, `data-od-slide`). |
+| `deck` | Đọc và ghi gói slide, 16 khổ `format`, `import_html` (6 bộ nhận diện gồm Document-Scroll), `pptx` v2, `vault`, `templates`. |
 | `present` | Logic trình chiếu. |
 | `remote` | Máy chủ cho điện thoại và QR. Module `remote::relay` dùng để nối máy chủ phòng. |
-| `relay` | Máy chủ phòng `opendeck-relay`. Xem `crates/relay/README.md`. |
-| `edit` | Sửa slide. |
-| `ai` | Trợ lý AI. |
+| `relay` | Máy chủ phòng `opendeck-relay` (kèm `deploy/relay/`). Xem `crates/relay/README.md`. |
+| `edit` | Sửa slide byte-exact, kiểm chính tả (`<br>`/`s*` SVG) và đa ngôn ngữ `i18n`. |
+| `ai` | Trợ lý AI (timeout `180s`/`300s`, tự chia lô `i18n`, 24 skills + Sandbox, Smart Router, Co-pilot). |
 | `gamma` | Tạo slide bằng Gamma. |
-| `capture`, `export` | Chụp ảnh slide (Chrome/Edge auto-fallback, `DevToolsActivePort`, dọn tiến trình mồ côi đa nền tảng) và xuất file. |
-| `replica` | Nhân bản / tái dựng giao diện trang web thành slide HTML. |
+| `capture`, `export` | Chụp ảnh slide (Chrome/Edge auto-fallback, `DevToolsActivePort`, `open_local_page`, dọn tiến trình mồ côi đa nền tảng) và xuất file. |
+| `replica` | Nhân bản / tái dựng giao diện trang web & DOM Snapshot SPA động (`import_headless`) thành slide HTML. |
 | `video` | Video Studio 1080p: Blaze TTS, phụ đề WebVTT đa/song ngữ, đồng hồ ảo `clock.js`, `ffmpeg`. |
 
 ## Build và test

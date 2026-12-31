@@ -18,18 +18,52 @@ const SPEC: &str = r#"{
   ]
 }"#;
 
-pub fn view(a: &App) -> Element<'_, Msg> {
-    let p = pal();
-    let avail_w = (a.size.width - a.rail_w - 40.0).max(320.0);
+/// Số đo hình học dùng chung giữa `start.rs` và Spotlight trong `guide.rs` để không bao giờ lệch khung.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct HomeMetrics {
+    pub pad_v: f32,
+    pub pad_h: f32,
+    pub avail_w: f32,
+    pub avail_h: f32,
+    pub compact_v: bool,
+    pub narrow: bool,
+    pub left: f32,
+    pub inner_w: f32,
+}
+
+pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
+    let rw = a.rail_w.clamp(crate::layout::RAIL_MIN, crate::layout::RAIL_MAX);
+    let content_x = if a.rail_right { 0.0 } else { rw };
+    let content_w = (a.size.width - rw).max(320.0);
+    let avail_w = (a.size.width - rw - 40.0).max(320.0);
     let avail_h = (a.size.height - HEADER).max(400.0);
     let pad_v = if avail_h < 700.0 { 12.0 } else { 18.0 };
     let pad_h = if avail_w < 760.0 { 14.0 } else { 24.0 };
     let maxw = if a.page == Page::Videos { 1040.0 } else { 980.0 };
+    let box_avail = (content_w - 2.0 * pad_h).max(200.0);
+    let inner_w = box_avail.min(maxw);
+    let left = content_x + pad_h + (box_avail - inner_w) / 2.0;
+    HomeMetrics {
+        pad_v,
+        pad_h,
+        avail_w,
+        avail_h,
+        compact_v: avail_h < 700.0,
+        narrow: avail_w < 840.0,
+        left,
+        inner_w,
+    }
+}
+
+pub fn view(a: &App) -> Element<'_, Msg> {
+    let p = pal();
+    let m = home_metrics(a);
+    let maxw = if a.page == Page::Videos { 1040.0 } else { 980.0 };
 
     let inner: Element<Msg> = match a.page {
         Page::Videos => videos(a),
-        Page::Slides => slides_library_page(a, avail_w),
-        _ => home(a, avail_w, avail_h),
+        Page::Slides => slides_library_page(a, m.avail_w),
+        _ => home(a, m.avail_w, m.avail_h),
     };
 
     container(
@@ -42,7 +76,7 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         .center_x(Length::Fill)
         .width(Length::Fill)
         .height(Length::Fill)
-        .padding(Padding { top: pad_v, right: pad_h, bottom: pad_v, left: pad_h }),
+        .padding(Padding { top: m.pad_v, right: m.pad_h, bottom: m.pad_v, left: m.pad_h }),
     )
     .width(Length::Fill)
     .height(Length::Fill)
@@ -783,5 +817,9 @@ fn videos(a: &App) -> Element<'_, Msg> {
         }
         container(scrollable(grid).height(Length::Fill)).width(Length::Fill).height(Length::Fill).into()
     };
-    column![head, body].spacing(12).height(Length::Fill).into()
+    let mut col = column![head].spacing(12).height(Length::Fill);
+    if let Some(inv) = super::guide::invite_banner_wide(a, super::guide::GuideContext::Videos) {
+        col = col.push(inv);
+    }
+    col.push(body).into()
 }

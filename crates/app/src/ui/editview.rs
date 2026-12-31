@@ -57,6 +57,9 @@ fn slide_list(a: &App) -> Element<'_, Msg> {
     let w = layout::edit_left_w(a.size.width, a.edit_left_ratio);
     let tw = (w - 16.0 - 8.0 - 22.0 - 6.0 - 12.0).max(60.0);
     let mut list = Column::new().spacing(0).padding(iced::Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 8.0 });
+    if let Some(inv) = super::guide::invite_card_compact(a, super::guide::GuideContext::Edit) {
+        list = list.push(container(inv).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 8.0, left: 0.0 }));
+    }
     for i in 0..d.slides.len() {
         let cur = i == a.idx;
         let multi = a.multi_slides.contains(&i);
