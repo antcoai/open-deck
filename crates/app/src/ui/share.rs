@@ -3,7 +3,7 @@
 use super::style::*;
 use crate::app::{App, Msg};
 use crate::sharectl::{dur, Sh, Ttl};
-use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, svg, text, text_input, Column, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, svg, text, text_input, Column, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 
 pub(super) fn b<'a>(t: &'a str, pri: bool, m: Option<Msg>) -> Element<'a, Msg> {
@@ -212,7 +212,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         body = body.push(row![b("Làm mới", false, Some(Msg::Share(Sh::Refresh))), danger("Quên link này", Some(Msg::Share(Sh::Deleted(Ok(())))))].spacing(8));
     }
     let w = (a.size.width * 0.94).min(720.0);
-    let card = container(scrollable(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(p.surface, p.line));
+    let card = container(crate::ui::style::scroll(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(p.surface, p.line));
     Some(iced::widget::stack![
         mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),

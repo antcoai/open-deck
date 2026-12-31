@@ -10,8 +10,8 @@ impl R {
     pub fn bottom(&self) -> f32 { self.y + self.h }
 }
 
-/// Thanh trên của cửa sổ chính (header.css)
-pub const HEADER: f32 = 36.0;
+/// Thanh trên của cửa sổ chính
+pub const HEADER: f32 = 44.0;
 /// Rail biểu tượng bên trái (--rail)
 pub const RAIL: f32 = 56.0;
 pub const RAIL_MIN: f32 = 56.0;

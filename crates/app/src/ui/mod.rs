@@ -102,7 +102,7 @@ pub fn split_handle<'a>(a: &App, kind: crate::app::DragSplit, vertical: bool) ->
     use iced::widget::{mouse_area, Space};
     let p = style::pal();
     let active = a.drag_split == Some(kind) || a.hover_split == Some(kind);
-    let line_c = if active { p.acc } else { p.hair };
+    let line_c = if active { p.acc } else if vertical && matches!(kind, crate::app::DragSplit::Rail) && shell::is_home(a) { p.bg } else { p.hair };
     let bar: Element<Msg> = if vertical {
         container(container(Space::new()).width(if active { 2 } else { 1 }).height(Length::Fill).style(style::fill(line_c)))
             .width(5)

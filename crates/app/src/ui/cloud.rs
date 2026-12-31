@@ -4,7 +4,7 @@ use super::share::{b, card as sbox, danger, label, note, size};
 use super::style::*;
 use crate::app::{App, Msg};
 use crate::cloudctl::{ago, Cl};
-use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, text, text_input, Column, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, text, text_input, Column, Space};
 use iced::{Alignment, Color, Element, Length};
 
 const PALETTE: [u32; 8] = [0x4f46e5, 0x0891b2, 0x059669, 0xd97706, 0xdb2777, 0x7c3aed, 0x2563eb, 0xdc2626];
@@ -108,7 +108,7 @@ pub fn login_layer(a: &App) -> Option<Element<'_, Msg>> {
     ].align_y(Alignment::Center);
     let body = column![head, form, wide(go, ready.then_some(Msg::Cloud(Cl::Login))), foot].spacing(18);
     let w = (a.size.width * 0.94).min(380.0);
-    let card = container(scrollable(container(body).padding([24, 26])).height(Length::Shrink)).width(w).max_height(a.size.height * 0.94).style(pop(p.surface, p.line));
+    let card = container(crate::ui::style::scroll(container(body).padding([24, 26])).height(Length::Shrink)).width(w).max_height(a.size.height * 0.94).style(pop(p.surface, p.line));
     Some(iced::widget::stack![
         mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),
@@ -202,7 +202,7 @@ pub fn page(a: &App) -> Element<'_, Msg> {
         top = top.push(inv);
     }
     top = top.push(collab_bar).push(inner);
-    container(scrollable(container(container(top).max_width(900)).center_x(Length::Fill).padding([32, 24])).height(Length::Fill))
+    container(crate::ui::style::scroll(container(container(top).max_width(900)).center_x(Length::Fill).padding([32, 24])).height(Length::Fill))
         .width(Length::Fill).height(Length::Fill).style(fill(p.bg)).into()
 }
 
@@ -312,7 +312,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         ].spacing(10)));
     }
     let w = (a.size.width * 0.94).min(680.0);
-    let card = container(scrollable(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(p.surface, p.line));
+    let card = container(crate::ui::style::scroll(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(p.surface, p.line));
     Some(iced::widget::stack![
         mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),

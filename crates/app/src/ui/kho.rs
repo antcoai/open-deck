@@ -3,7 +3,7 @@
 use super::style::*;
 use crate::app::{App, Msg};
 use crate::khoctl::Kho;
-use iced::widget::{button, column, container, image, mouse_area, row, scrollable, text, text_input, Column, Row, Space};
+use iced::widget::{button, column, container, image, mouse_area, row, text, text_input, Column, Row, Space};
 use iced::{Alignment, Color, Element, Length};
 
 fn field_btn<'a>(label: String, n: usize, on: bool, m: Msg) -> Element<'a, Msg> {
@@ -103,8 +103,8 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let card = container(column![
         container(head).padding(iced::Padding { top: 22.0, right: 24.0, bottom: 14.0, left: 28.0 }),
         row![
-            container(scrollable(fields)).width(side).padding(iced::Padding { left: 18.0, ..Default::default() }),
-            scrollable(container(body).padding(iced::Padding { top: 0.0, right: 22.0, bottom: 22.0, left: 10.0 })).height(Length::Fill),
+            container(crate::ui::style::scroll(fields)).width(side).padding(iced::Padding { left: 18.0, ..Default::default() }),
+            crate::ui::style::scroll(container(body).padding(iced::Padding { top: 0.0, right: 22.0, bottom: 22.0, left: 10.0 })).height(Length::Fill),
         ].height(Length::Fill),
     ]).width(cw).height(a.size.height * 0.86).style(pop(p.surface, p.line));
     Some(iced::widget::stack![

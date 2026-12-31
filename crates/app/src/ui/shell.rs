@@ -1,10 +1,10 @@
-//! Khung cửa sổ chính: thanh trên 36px + rail 56px, menu thả xuống (header.css, home.html).
+//! Khung cửa sổ chính: thanh trên 44px + rail 56px, menu thả xuống (header.css, home.html).
 
 use super::icons as ic;
 use super::style::*;
 use crate::app::{App, Menu, Msg, Page, XState};
 use crate::layout::{self, HEADER};
-use iced::widget::{button, column, container, mouse_area, row, scrollable, stack, text, tooltip, Column, Space};
+use iced::widget::{button, column, container, mouse_area, row, stack, text, tooltip, Column, Space};
 #[allow(unused_imports)]
 use serde_json;
 use iced::{Alignment, Element, Length, Padding};
@@ -118,6 +118,33 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     ].into()
 }
 
+/// Các trang dùng khung "nền xám + tấm nội dung": trang chủ, Slides, Videos.
+pub fn is_home(a: &App) -> bool { matches!(a.page, Page::Start | Page::Slides | Page::Videos) }
+
+/// Mã ô tìm kiếm (Ctrl+K đưa con trỏ vào đây).
+pub const SEARCH_INPUT: &str = "home-search";
+
+fn search_box(a: &App) -> Element<'_, Msg> {
+    let p = pal();
+    let w = (a.size.width * 0.34).clamp(200.0, 460.0);
+    let ph = if a.page == Page::Videos { "Tìm video" } else { "Tìm bộ slide" };
+    let field = iced::widget::text_input(ph, &a.home_search)
+        .id(SEARCH_INPUT)
+        .on_input(Msg::HomeSearch)
+        .on_submit(Msg::HomeSearchGo)
+        .size(13)
+        .padding(Padding { top: 6.0, bottom: 6.0, left: 34.0, right: 62.0 })
+        .style(search);
+    let tail: Element<Msg> = if a.home_search.is_empty() {
+        container(text("Ctrl K").size(11).font(MEDIUM).color(p.muted2).wrapping(iced::widget::text::Wrapping::None)).padding([2, 6]).style(panel(p.surface2, 5.0, Some(p.line))).into()
+    } else {
+        button(icon(ic::WCLOSE, 9.0, p.ico)).padding(6).style(flat).on_press(Msg::HomeSearch(String::new())).into()
+    };
+    let over = container(row![icon(ic::SEARCH, 15.0, p.muted2), Space::new().width(Length::Fill), tail].align_y(Alignment::Center))
+        .padding(Padding { left: 11.0, right: 6.0, ..Padding::ZERO }).width(Length::Fill).height(Length::Fill).align_y(Alignment::Center);
+    container(stack![field, over]).width(w).into()
+}
+
 /// Thanh trên của cửa sổ chính.
 pub fn header(a: &App) -> Element<'_, Msg> {
     if a.page == Page::Edit && a.deck.is_some() { return edit_header(a) }
@@ -154,10 +181,19 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .push(play_btn(a))
             .spacing(6).into()
     } else { Space::new().into() };
+    // trang chủ và thư viện: ô tìm kiếm nằm giữa thanh tiêu đề
+    let on_home = is_home(a);
+    let mid: Element<Msg> = if on_home { search_box(a) } else { Space::new().into() };
+    let tail = row![right, Space::new().width(10), win_controls(p.dark)].align_y(Alignment::Center);
+    let bar = if on_home {
+        row![container(left).width(Length::Fill), mid, container(tail).width(Length::Fill).align_x(Alignment::End)]
+    } else {
+        row![left, Space::new().width(Length::Fill), tail]
+    };
     column![
-        drag_bar(container(row![left, Space::new().width(Length::Fill), right, Space::new().width(10), win_controls(p.dark)].align_y(Alignment::Center))
-            .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.surface))),
-        container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
+        drag_bar(container(bar.align_y(Alignment::Center))
+            .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.bg))),
+        container(Space::new()).width(Length::Fill).height(1).style(fill(if on_home { p.bg } else { p.hair })),
     ].into()
 }
 
@@ -227,7 +263,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         rail_btn(ic::SETTINGS, "Cài đặt", a.settings_open, expanded, r, Msg::SettingsOpen(true)),
         rail_btn(ic::BHELP, "Hướng dẫn", a.guide.is_open(), expanded, r, Msg::Guide(crate::app::Guide::OpenHub)),
     ].spacing(4).padding([10, 10]).align_x(if expanded { Alignment::Start } else { Alignment::Center });
-    let body = container(col).width((rw - 5.0).max(48.0)).height(Length::Fill).style(fill(p.surface));
+    let body = container(col).width((rw - 5.0).max(48.0)).height(Length::Fill).style(fill(p.bg));
     body.into()
 }
 
@@ -475,7 +511,7 @@ pub fn settings_layer(a: &App) -> Option<Element<'_, Msg>> {
                 button(text("×").size(18).color(p.muted)).padding([2, 10]).style(flat).on_press(Msg::SettingsOpen(false)),
             ].align_y(Alignment::Center),
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
-            container(scrollable(body).width(Length::Fill)).max_height(mh),
+            container(crate::ui::style::scroll(body).width(Length::Fill)).max_height(mh),
             row![
                 button(text("Mở log").size(12.5).wrapping(iced::widget::text::Wrapping::None)).padding([7, 12]).style(outline).on_press(Msg::OpenLog),
                 Space::new().width(Length::Fill),

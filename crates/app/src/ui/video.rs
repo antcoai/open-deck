@@ -4,7 +4,7 @@ use super::style::*;
 use crate::app::{App, Msg};
 use crate::videoctl::VideoMsg;
 use iced::widget::text::Wrapping;
-use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, scrollable, stack, text, text_input, Column, Row, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, row, stack, text, text_input, Column, Row, Space};
 use iced::{Alignment, Border, Element, Length};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -340,7 +340,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
             head,
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
             container(
-                scrollable(
+                crate::ui::style::scroll(
                     container(body)
                         .width(Length::Fill)
                         .padding(iced::Padding { top: 2.0, right: 16.0, bottom: 4.0, left: 0.0 }),

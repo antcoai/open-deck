@@ -132,7 +132,7 @@ fn log(a: &App) -> Element<'_, Msg> {
     }
     let mut c = Column::new().spacing(12).padding(12);
     for m in &ai.msgs { c = c.push(message(m)) }
-    scrollable(c).anchor_bottom().height(Length::Fill).into()
+    crate::ui::style::scroll(c).anchor_bottom().height(Length::Fill).into()
 }
 
 fn chats(a: &App) -> Option<Element<'_, Msg>> {
@@ -349,7 +349,7 @@ pub(crate) fn slash_popup<'a>(a: &'a App, q: &str, include_spell: bool) -> Eleme
         column![
             head,
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
-            container(scrollable(m.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 2.0, left: 0.0 }))).max_height(220.0),
+            container(crate::ui::style::scroll(m.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 2.0, left: 0.0 }))).max_height(220.0),
         ]
         .spacing(4),
     )
@@ -431,7 +431,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
         let b = button(text(l).size(12)).padding([3, 10]).style(chip_style);
         quick = quick.push(if ai.running { b } else { b.on_press(Msg::AiQuick(q.to_string())) });
     }
-    c = c.push(scrollable(quick).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(0).scroller_width(0))));
+    c = c.push(crate::ui::style::scroll(quick).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(0).scroller_width(0))));
     // trang đang mở / chọn nhiều trang + file đính kèm
     let mut chips = Row::new().spacing(4);
     let mut has = false;
@@ -515,7 +515,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                 Space::new().width(Length::Fill),
                 button(text("Xong").size(11).font(SEMI).color(p.acc)).padding([1, 6]).style(flat).on_press(Msg::ToggleAiPagePicker),
             ].spacing(4).align_y(Alignment::Center);
-            c = c.push(container(column![act_row, container(scrollable(pills.wrap().vertical_spacing(4))).max_height(88.0)].spacing(5)).padding([6, 8]).style(panel(p.surface2, 8.0, Some(p.line))));
+            c = c.push(container(column![act_row, container(crate::ui::style::scroll(pills.wrap().vertical_spacing(4))).max_height(88.0)].spacing(5)).padding([6, 8]).style(panel(p.surface2, 8.0, Some(p.line))));
         }
     }
     let cur_txt = ai.input.text();

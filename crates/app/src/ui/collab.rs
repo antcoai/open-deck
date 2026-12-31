@@ -5,7 +5,7 @@
 use super::style::*;
 use crate::app::{App, Msg};
 use crate::collabctl::CollabMsg;
-use iced::widget::{button, checkbox, column, container, mouse_area, row, scrollable, stack, text, text_input, Column, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, row, stack, text, text_input, Column, Space};
 use iced::{Alignment, Color, Element, Length};
 
 /// Huy hiệu nhỏ góc dưới-trái của ảnh thu nhỏ slide (tránh đè `✓` góc trên-trái và nút hover góc trên-phải).
@@ -280,7 +280,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
         column![
             head,
             container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
-            container(scrollable(body)).max_height(520.0),
+            container(crate::ui::style::scroll(body)).max_height(520.0),
         ]
         .spacing(12)
         .width(660),

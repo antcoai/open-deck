@@ -12,7 +12,7 @@ use super::style::*;
 use crate::app::{App, Guide as G, Msg, Page};
 use crate::layout::{self, HEADER, R};
 use iced::widget::text::Wrapping;
-use iced::widget::{button, checkbox, column, container, mouse_area, rich_text, row, scrollable, span, text, Column, Row, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, rich_text, row, span, text, Column, Row, Space};
 use iced::{Alignment, Border, Color, Element, Length, Padding};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -469,10 +469,10 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
             if at == "home_ai" {
                 return Some(R { x: m.left + (m.inner_w - m.ai_w) / 2.0, y, w: m.ai_w, h: ai_h });
             }
-            // hàng tiêu đề "Bộ slide của tôi": ô tìm, Mở file, Tạo mới
-            y += ai_h + m.gap * 2.0 + if m.compact_v { 0.0 } else { 6.0 };
-            let one_row = m.inner_w >= 780.0;
-            let tools_w = 400.0_f32.min(m.inner_w);
+            // hàng tiêu đề "Bộ slide của tôi": Mở file, Tạo mới
+            y += ai_h + m.gap * 2.0 + 6.0;
+            let one_row = m.inner_w >= 620.0;
+            let tools_w = 218.0_f32.min(m.inner_w);
             Some(R {
                 x: if one_row { m.left + m.inner_w - 12.0 - tools_w } else { m.left },
                 y: if one_row { y - 10.0 } else { y + 30.0 },
@@ -942,7 +942,7 @@ fn hub_layer<'a>(a: &'a App) -> Element<'a, Msg> {
     .padding([12, 14])
     .style(panel(p.surface2, 12.0, Some(p.line)));
 
-    let body = scrollable(
+    let body = crate::ui::style::scroll(
         column![
             featured,
             text("TẤT CẢ CHỦ ĐỀ (6 NGỮ CẢNH)").size(10.5).font(BOLD).color(p.muted2),
@@ -1092,7 +1092,7 @@ fn tour_layer<'a>(a: &'a App, ctx: GuideContext, step: usize, deep: bool) -> Ele
     let cw: f32 = (if mid { 490.0f32 } else { 440.0f32 }).min(a.size.width - 24.0);
     let max_card_h = (a.size.height - 28.0).max(260.0);
     let card_inner = column![
-        container(scrollable(content.padding(Padding { top: 0.0, right: 8.0, bottom: 2.0, left: 0.0 })).height(Length::Shrink)).max_height((max_card_h - 104.0).max(150.0)),
+        container(crate::ui::style::scroll(content.padding(Padding { top: 0.0, right: 8.0, bottom: 2.0, left: 0.0 })).height(Length::Shrink)).max_height((max_card_h - 104.0).max(150.0)),
         dots,
         foot,
     ]

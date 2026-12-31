@@ -5,7 +5,7 @@ use super::style::*;
 use crate::app::{App, Msg};
 use crate::i18nctl::I18nMsg;
 use edit::i18n::PRESET_LANGS;
-use iced::widget::{button, checkbox, column, container, mouse_area, row, scrollable, stack, text, text_input, Column, Row, Space};
+use iced::widget::{button, checkbox, column, container, mouse_area, row, stack, text, text_input, Column, Row, Space};
 use iced::{Alignment, Border, Element, Length};
 
 pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
@@ -325,7 +325,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     if let Some(b) = banner {
         shell_col = shell_col.push(b);
     }
-    shell_col = shell_col.push(container(scrollable(body)).max_height(480.0));
+    shell_col = shell_col.push(container(crate::ui::style::scroll(body)).max_height(480.0));
     let modal = container(shell_col.width(modal_w))
         .padding(20)
         .style(pop(p.surface, p.line));

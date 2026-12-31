@@ -8,7 +8,7 @@ use crate::app::{App, Msg};
 use ai::library::{SkillInfo, SkillSrc};
 use ai::sandbox::{DiffKind, SandboxRequest, SandboxResult, LONG_SKILL_WARN_CHARS};
 use ai::CancellationToken;
-use iced::widget::{button, column, container, image, mouse_area, pick_list, row, scrollable, stack, text, text_editor, text_input, Column, Space};
+use iced::widget::{button, column, container, image, mouse_area, pick_list, row, stack, text, text_editor, text_input, Column, Space};
 use iced::{Alignment, Border, Color, ContentFit, Element, Length};
 use std::path::PathBuf;
 
@@ -850,7 +850,7 @@ fn sandbox_view(a: &App) -> Element<'_, Msg> {
 
     column![
         controls,
-        scrollable(body.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
+        crate::ui::style::scroll(body.padding(iced::Padding { top: 2.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
         foot,
     ]
     .spacing(10)
@@ -986,7 +986,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
 
         column![
             toolbar,
-            scrollable(body.padding(iced::Padding { top: 4.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
+            crate::ui::style::scroll(body.padding(iced::Padding { top: 4.0, right: 6.0, bottom: 4.0, left: 0.0 })).height(Length::Fill),
             row![
                 text(format!("Đã gắn {} / 6 kỹ năng vào khung chat", a.ai.picked_skills.len())).size(12).color(p.muted2),
                 Space::new().width(Length::Fill),

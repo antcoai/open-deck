@@ -298,6 +298,7 @@ pub enum Msg {
     Remove(PathBuf),
     SpecToggle,
     HomeSearch(String),
+    HomeSearchGo,
     HomeNew,
     /// chọn một mục trong popup "Tạo mới": đóng popup rồi chạy
     HomeGo(Box<Msg>),
@@ -1442,6 +1443,7 @@ impl App {
         let showing = self.showing.is_some();
         let lower = name.to_lowercase();
         match (ctrl, shift, lower.as_str()) {
+            (true, false, "k") if !showing && !self.home_new && crate::ui::shell::is_home(self) => Some(iced::widget::operation::focus(crate::ui::shell::SEARCH_INPUT)),
             (true, false, "o") if !showing => Some(self.update(Msg::PickFolder)),
             (true, false, "r") if !showing && self.deck.is_some() => {
                 let p = self.deck_path.clone().or_else(|| self.prefs.recent().first().map(|r| PathBuf::from(&r.path)))?;
@@ -1635,6 +1637,9 @@ impl App {
                 if p == Page::Deck && self.deck.is_none() { return Task::none() }
                 crate::diag::log("PAGE", &format!("{:?} -> {p:?}", self.page));
                 if self.page == Page::Edit { self.save_notes() }
+                // ô tìm dùng chung cho Trang chủ và Slides; sang trang khác thì xoá
+                let decks = |x: Page| matches!(x, Page::Start | Page::Slides);
+                if !(decks(self.page) && decks(p)) { self.home_search.clear() }
                 self.page = p; self.menu = None; self.confirm_remove = None;
                 if p != Page::Deck { self.refresh_library() }
                 if p == Page::Data { let _ = self.data_update(crate::formsctl::DEd::Refresh); }
@@ -1758,6 +1763,12 @@ impl App {
                 go.chain(iced::widget::operation::focus(crate::ui::start::AI_INPUT))
             }
             Msg::HomeSearch(s) => { self.home_search = s; Task::none() }
+            Msg::HomeSearchGo => {
+                // Enter: mở kết quả đầu tiên
+                if self.page == Page::Videos || self.home_search.trim().is_empty() { return Task::none() }
+                let first = crate::ui::start::found(self).into_iter().find(|d| !d.missing).map(|d| d.path.clone());
+                match first { Some(p) => self.open(p), None => Task::none() }
+            }
             Msg::HomeFilter(f) => { self.home_filter = f; Task::none() }
             Msg::AiEdit(a) => { self.ai_text.perform(a); Task::none() }
             Msg::AiAttach => Task::perform(async {

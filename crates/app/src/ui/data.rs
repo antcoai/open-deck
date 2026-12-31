@@ -6,7 +6,7 @@ use crate::app::{App, Msg};
 use crate::formsctl::DEd;
 use crate::library::when;
 use deck::forms::{FormKind, QType};
-use iced::widget::{button, column, container, row, scrollable, text, text_input, Column, Row, Space};
+use iced::widget::{button, column, container, row, text, text_input, Column, Row, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 use remote::FormRun;
 use std::path::PathBuf;
@@ -224,9 +224,9 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         None => container(text("Chọn một mục bên trái để xem chi tiết.").size(13.5).color(p.muted)).padding([30, 10]).into(),
     };
     let body = row![
-        scrollable(container(list).padding(iced::Padding { top: 0.0, right: 10.0, bottom: 20.0, left: 0.0 })).width(340).height(Length::Fill),
+        crate::ui::style::scroll(container(list).padding(iced::Padding { top: 0.0, right: 10.0, bottom: 20.0, left: 0.0 })).width(340).height(Length::Fill),
         container(Space::new()).width(1).height(Length::Fill).style(fill(p.hair)),
-        scrollable(container(right).padding([0, 22]).width(Length::Fill)).width(Length::Fill).height(Length::Fill),
+        crate::ui::style::scroll(container(right).padding([0, 22]).width(Length::Fill)).width(Length::Fill).height(Length::Fill),
     ].spacing(14);
     container(column![top, body].spacing(18)).padding([28, 30]).width(Length::Fill).height(Length::Fill).style(fill(p.bg)).into()
 }

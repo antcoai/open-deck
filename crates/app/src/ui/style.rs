@@ -138,28 +138,28 @@ pub const fn palette(id: ThemeId) -> Palette {
     match id {
         ThemeId::Paper => Palette {
             id,
-            name: "Sáng ấm",
-            desc: "Giấy ấm · Cam san hô",
+            name: "Sáng",
+            desc: "Trung tính · Cam san hô",
             dark: false,
             acc: rgb(0xc43e1c),
             acc2: rgb(0xd9532f),
             acc_soft: rgb(0xfdf0ec),
             on_acc: Color::WHITE,
-            bg: rgb(0xf8f7f5),
+            bg: rgb(0xf3f3f5),
             card: rgb(0xffffff),
             surface: rgb(0xffffff),
-            surface2: rgb(0xf4f2ef),
-            stage: rgb(0xeae8e4),
-            tray: rgb(0xf2f0ec),
-            tray_line: rgb(0xdfdcd6),
-            hair: rgb(0xeae8e4),
-            line: rgb(0xe4e1dc),
-            line2: rgb(0xcfcbc4),
-            hov: rgb(0xefede9),
+            surface2: rgb(0xf5f5f6),
+            stage: rgb(0xebebee),
+            tray: rgb(0xf3f3f5),
+            tray_line: rgb(0xdcdce1),
+            hair: rgb(0xe6e6ea),
+            line: rgb(0xe4e4e8),
+            line2: rgb(0xd0d0d7),
+            hov: rgb(0xededf0),
             ink: rgb(0x18181b),
-            ico: rgb(0x57534e),
-            muted: rgb(0x57534e),
-            muted2: rgb(0x78716c),
+            ico: rgb(0x52525b),
+            muted: rgb(0x52525b),
+            muted2: rgb(0x6f6f79),
             sel: rgba(0xc43e1c, 0.11),
             blue: rgb(0x2563eb),
             blue_soft: rgb(0xeef3fe),
@@ -174,7 +174,7 @@ pub const fn palette(id: ThemeId) -> Palette {
             warn_line: rgb(0xfde68a),
             scrim: rgba(0x0f172a, 0.42),
             dot: rgba(0x18181b, 0.08),
-            sw_bg: rgb(0xfffaf7),
+            sw_bg: rgb(0xf7f7f9),
             sw_acc: rgb(0xc43e1c),
         },
         ThemeId::Ocean => Palette {
@@ -592,18 +592,18 @@ pub const P_ACC2: Color = rgb(0x6b9bff);
 pub const P_OK: Color = rgb(0x4caf7d);
 pub const P_POP: Color = rgb(0x2a2a2a);
 
-/// Phông giao diện: Noto Sans (OFL), nhúng sẵn các độ đậm để chữ nửa đậm không rơi sang phông khác.
-pub const UI: Font = Font::with_name("Noto Sans");
+/// Phông giao diện: Inter (Google Fonts, OFL), nhúng sẵn các độ đậm để chữ nửa đậm không rơi sang phông khác.
+pub const UI: Font = Font::with_name("Inter");
 pub const BOLD: Font = Font { weight: iced::font::Weight::Bold, ..UI };
 pub const SEMI: Font = Font { weight: iced::font::Weight::Semibold, ..UI };
 pub const MEDIUM: Font = Font { weight: iced::font::Weight::Medium, ..UI };
 pub const ITALIC: Font = Font { style: iced::font::Style::Italic, ..UI };
 pub const FONTS: [&[u8]; 5] = [
-    include_bytes!("../../assets/fonts/NotoSans-Regular.ttf"),
-    include_bytes!("../../assets/fonts/NotoSans-Italic.ttf"),
-    include_bytes!("../../assets/fonts/NotoSans-Medium.ttf"),
-    include_bytes!("../../assets/fonts/NotoSans-SemiBold.ttf"),
-    include_bytes!("../../assets/fonts/NotoSans-Bold.ttf"),
+    include_bytes!("../../assets/fonts/Inter-Regular.ttf"),
+    include_bytes!("../../assets/fonts/Inter-Italic.ttf"),
+    include_bytes!("../../assets/fonts/Inter-Medium.ttf"),
+    include_bytes!("../../assets/fonts/Inter-SemiBold.ttf"),
+    include_bytes!("../../assets/fonts/Inter-Bold.ttf"),
 ];
 
 pub fn fill(c: Color) -> impl Fn(&Theme) -> container::Style {
@@ -630,8 +630,8 @@ pub fn card() -> impl Fn(&Theme) -> container::Style {
         let p = pal();
         container::Style {
             background: Some(Background::Color(p.surface)),
-            border: Border { radius: 20.0.into(), width: 1.0, color: p.line },
-            shadow: Shadow { color: rgba(0x000000, if p.dark { 0.35 } else { 0.06 }), offset: Vector::new(0.0, 8.0), blur_radius: 28.0 },
+            border: Border { radius: 14.0.into(), width: 1.0, color: p.line },
+            shadow: Shadow { color: rgba(0x000000, if p.dark { 0.35 } else { 0.05 }), offset: Vector::new(0.0, 4.0), blur_radius: 20.0 },
             ..Default::default()
         }
     }
@@ -652,7 +652,7 @@ pub fn flat_muted(_t: &Theme, s: button::Status) -> button::Style {
 /// Mục đang chọn trên rail / header.
 pub fn rail_on(_t: &Theme, _s: button::Status) -> button::Style {
     let p = pal();
-    button::Style { background: Some(Background::Color(p.sel)), text_color: p.ink, border: border::rounded(8), ..Default::default() }
+    button::Style { background: Some(Background::Color(Color { a: if p.dark { 0.12 } else { 0.075 }, ..p.ink })), text_color: p.ink, border: border::rounded(8), ..Default::default() }
 }
 /// Nút viền mảnh ("Trình chiếu").
 pub fn outline(_t: &Theme, s: button::Status) -> button::Style {
@@ -664,14 +664,24 @@ pub fn outline(_t: &Theme, s: button::Status) -> button::Style {
         ..Default::default()
     }
 }
-/// Nút chính theo màu accent của theme, bo tròn hẳn ("Tạo slide").
+/// Nút chính theo màu accent của theme, ("Tạo slide"). Mỗi màn chỉ nên có một nút này.
 pub fn ink_pill(_t: &Theme, s: button::Status) -> button::Style {
     let p = pal();
     let off = matches!(s, button::Status::Disabled);
     button::Style {
         background: Some(Background::Color(if off { p.line2 } else if hovered(s) { p.acc2 } else { p.acc })),
         text_color: if off { p.muted2 } else { p.on_acc },
-        border: border::rounded(999),
+        border: border::rounded(8),
+        ..Default::default()
+    }
+}
+/// Nút đặc màu chữ ("Tạo mới"): nổi bật nhưng nhường màu nhấn cho nút chính.
+pub fn solid(_t: &Theme, s: button::Status) -> button::Style {
+    let p = pal();
+    button::Style {
+        background: Some(Background::Color(Color { a: if hovered(s) { 0.84 } else { 1.0 }, ..p.ink })),
+        text_color: p.surface,
+        border: border::rounded(8),
         ..Default::default()
     }
 }
@@ -762,6 +772,36 @@ pub fn input(_t: &Theme, s: text_input::Status) -> text_input::Style {
     text_input::Style {
         background: Background::Color(p.surface2),
         border: Border { color: if focus { p.acc } else { p.line2 }, width: 1.0, radius: 8.0.into() },
+        icon: p.ico,
+        placeholder: p.muted2,
+        value: p.ink,
+        selection: p.sel,
+    }
+}
+/// Khung cuộn dùng chung: thanh cuộn mảnh, nền trong, đậm lên khi rê (thay kiểu mặc định của Iced).
+pub fn scroll<'a, M: 'a>(e: impl Into<iced::Element<'a, M>>) -> iced::widget::Scrollable<'a, M> {
+    use iced::widget::scrollable::{Direction, Scrollbar};
+    iced::widget::scrollable(e).direction(Direction::Vertical(Scrollbar::new().width(8).scroller_width(6).margin(1))).style(scroll_style)
+}
+fn scroll_style(t: &Theme, s: iced::widget::scrollable::Status) -> iced::widget::scrollable::Style {
+    use iced::widget::scrollable::{default, Status};
+    // xám giữa: rõ trên cả nền sáng lẫn nền tối (màn người trình bày luôn tối)
+    let hot = matches!(s, Status::Hovered { is_vertical_scrollbar_hovered: true, .. } | Status::Dragged { .. });
+    let mut st = default(t, s);
+    for r in [&mut st.vertical_rail, &mut st.horizontal_rail] {
+        r.background = None;
+        r.scroller.background = Background::Color(rgba(0x85858f, if hot { 0.85 } else { 0.5 }));
+        r.scroller.border = border::rounded(3);
+    }
+    st
+}
+/// Ô tìm kiếm trên thanh tiêu đề.
+pub fn search(_t: &Theme, s: text_input::Status) -> text_input::Style {
+    let p = pal();
+    let line = match s { text_input::Status::Focused { .. } => p.acc, text_input::Status::Hovered => p.line2, _ => p.line };
+    text_input::Style {
+        background: Background::Color(p.surface),
+        border: Border { color: line, width: 1.0, radius: 8.0.into() },
         icon: p.ico,
         placeholder: p.muted2,
         value: p.ink,

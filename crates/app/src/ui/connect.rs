@@ -2,7 +2,7 @@
 
 use super::style::*;
 use crate::app::{Ac, App, Msg};
-use iced::widget::{button, column, container, mouse_area, pick_list, row, scrollable, text, text_input, Column, Row, Space};
+use iced::widget::{button, column, container, mouse_area, pick_list, row, text, text_input, Column, Row, Space};
 use iced::{Alignment, Border, Element, Length};
 use serde_json::Value;
 
@@ -316,7 +316,7 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
     let foot = container(if ok { b("Xong", true, Some(Msg::Ac(Ac::Close))) } else { link("Để sau", false, Msg::Ac(Ac::Close)) }).width(Length::Fill).align_x(Alignment::End);
     let body = column![top, list, foot].spacing(18);
     let w = (a.size.width * 0.94).min(600.0);
-    let card = container(scrollable(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(pl.surface, pl.line));
+    let card = container(crate::ui::style::scroll(container(body).padding(24)).height(Length::Shrink)).width(w).max_height(a.size.height * 0.92).style(pop(pl.surface, pl.line));
     Some(iced::widget::stack![
         mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(pl.scrim))).on_press(Msg::Ignore),
         container(card).center(Length::Fill),
