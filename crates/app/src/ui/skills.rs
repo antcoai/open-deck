@@ -570,8 +570,8 @@ fn tab_btn<'a>(label: impl Into<String>, on: bool, m: Msg) -> Element<'a, Msg> {
             let pp = pal();
             let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
             button::Style {
-                background: Some(if on { pp.acc_soft } else if hov { pp.hov } else { pp.surface2 }.into()),
-                border: Border { color: if on { pp.acc } else { pp.line2 }, width: 1.0, radius: 8.0.into() },
+                background: Some(if on { pp.acc_soft } else if hov { pp.hov } else { tint(0.055) }.into()),
+                border: Border { color: if on { pp.acc } else { tint(0.0) }, width: 1.0, radius: 8.0.into() },
                 text_color: if on { pp.acc } else { pp.muted },
                 ..Default::default()
             }
@@ -594,8 +594,8 @@ fn skill_row<'a>(a: &'a App, s: &'a SkillInfo) -> Element<'a, Msg> {
             let pp = pal();
             let hov = matches!(st, button::Status::Hovered);
             button::Style {
-                background: Some(if s.on { pp.ok_bg } else if hov { pp.hov } else { pp.surface2 }.into()),
-                border: Border { color: if s.on { pp.ok_line } else { pp.line2 }, width: 1.0, radius: 7.0.into() },
+                background: Some(if s.on { pp.ok_bg } else if hov { pp.hov } else { tint(0.055) }.into()),
+                border: Border { color: if s.on { pp.ok_line } else { tint(0.0) }, width: 1.0, radius: 7.0.into() },
                 text_color: if s.on { pp.ok } else { pp.muted2 },
                 ..Default::default()
             }

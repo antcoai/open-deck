@@ -37,7 +37,7 @@ fn tile<'a>(a: &'a App, it: &'a remote::kho::KhoItem, w: f32) -> Element<'a, Msg
     let meta = [it.kind.as_str(), &it.fields.join(", ")].iter().filter(|s| !s.is_empty()).cloned().collect::<Vec<_>>().join(" · ");
     let about: String = it.about.chars().take(110).collect::<String>() + if it.about.chars().count() > 110 { "…" } else { "" };
     let face = column![
-        container(pic).clip(true).style(move |_| container::Style { border: iced::Border { color: p.line, width: 1.0, radius: 10.0.into() }, ..Default::default() }),
+        container(pic).clip(true).style(move |_| container::Style { border: iced::Border { color: p.line, width: 0.0, radius: 10.0.into() }, ..Default::default() }),
         text(it.title.clone()).size(13.5).font(SEMI).color(p.ink),
         text(if busy { "Đang tải về…".to_string() } else { meta }).size(11.5).color(if busy { p.blue } else { p.muted2 }),
         text(about).size(12).color(p.muted),

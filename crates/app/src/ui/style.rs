@@ -609,19 +609,31 @@ pub const FONTS: [&[u8]; 5] = [
 pub fn fill(c: Color) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style { background: Some(Background::Color(c)), ..Default::default() }
 }
+/// Màu chữ pha loãng: nền cho nút, ô nhập… hợp với mọi chủ đề mà không cần viền.
+pub fn tint(a: f32) -> Color { let p = pal(); Color { a: if p.dark { a * 1.5 } else { a }, ..p.ink } }
+
+/// Khối nền. Viền trung tính (`line`, `line2`) không vẽ thành nét: khối trùng màu nền thì tách bằng bóng rất nhẹ.
+/// Viền có ý nghĩa (màu nhấn, báo lỗi…) vẫn giữ.
 pub fn panel(bg: Color, radius: f32, line: Option<Color>) -> impl Fn(&Theme) -> container::Style {
-    move |_| container::Style {
-        background: Some(Background::Color(bg)),
-        border: Border { radius: radius.into(), width: if line.is_some() { 1.0 } else { 0.0 }, color: line.unwrap_or(Color::TRANSPARENT) },
-        ..Default::default()
+    move |_| {
+        let p = pal();
+        let neutral = line.is_some_and(|c| c == p.line || c == p.line2);
+        let line = if neutral { None } else { line };
+        let raised = neutral && bg == p.surface;
+        container::Style {
+            background: Some(Background::Color(if raised && p.dark { p.surface2 } else { bg })),
+            border: Border { radius: radius.into(), width: if line.is_some() { 1.0 } else { 0.0 }, color: line.unwrap_or(Color::TRANSPARENT) },
+            shadow: if raised && !p.dark { Shadow { color: rgba(0x101828, 0.10), offset: Vector::new(0.0, 1.0), blur_radius: 5.0 } } else { Shadow::default() },
+            ..Default::default()
+        }
     }
 }
-/// Hộp nổi (menu, popup): bo 12, viền mảnh, bóng đổ.
+/// Hộp nổi (menu, popup): bo 12, bóng đổ; nền tối thêm viền mảnh vì bóng không thấy rõ.
 pub fn pop(bg: Color, line: Color) -> impl Fn(&Theme) -> container::Style {
     move |_| container::Style {
         background: Some(Background::Color(bg)),
-        border: Border { radius: 12.0.into(), width: 1.0, color: line },
-        shadow: Shadow { color: rgba(0x101828, if pal().dark { 0.45 } else { 0.16 }), offset: Vector::new(0.0, 12.0), blur_radius: 32.0 },
+        border: Border { radius: 12.0.into(), width: if pal().dark { 1.0 } else { 0.0 }, color: line },
+        shadow: Shadow { color: rgba(0x101828, if pal().dark { 0.45 } else { 0.20 }), offset: Vector::new(0.0, 12.0), blur_radius: 36.0 },
         ..Default::default()
     }
 }
@@ -629,9 +641,9 @@ pub fn card() -> impl Fn(&Theme) -> container::Style {
     move |_| {
         let p = pal();
         container::Style {
-            background: Some(Background::Color(p.surface)),
-            border: Border { radius: 14.0.into(), width: 1.0, color: p.line },
-            shadow: Shadow { color: rgba(0x000000, if p.dark { 0.35 } else { 0.05 }), offset: Vector::new(0.0, 4.0), blur_radius: 20.0 },
+            background: Some(Background::Color(if p.dark { p.surface2 } else { p.surface })),
+            border: Border { radius: 14.0.into(), width: 0.0, color: Color::TRANSPARENT },
+            shadow: Shadow { color: rgba(0x000000, if p.dark { 0.35 } else { 0.11 }), offset: Vector::new(0.0, 4.0), blur_radius: 24.0 },
             ..Default::default()
         }
     }
@@ -654,13 +666,13 @@ pub fn rail_on(_t: &Theme, _s: button::Status) -> button::Style {
     let p = pal();
     button::Style { background: Some(Background::Color(Color { a: if p.dark { 0.12 } else { 0.075 }, ..p.ink })), text_color: p.ink, border: border::rounded(8), ..Default::default() }
 }
-/// Nút viền mảnh ("Trình chiếu").
+/// Nút phụ: nền xám nhạt, không viền ("Mở file").
 pub fn outline(_t: &Theme, s: button::Status) -> button::Style {
     let p = pal();
     button::Style {
-        background: Some(Background::Color(if hovered(s) { p.hov } else { p.surface })),
+        background: Some(Background::Color(tint(if hovered(s) { 0.11 } else { 0.06 }))),
         text_color: p.ink,
-        border: Border { color: p.line2, width: 1.0, radius: 8.0.into() },
+        border: border::rounded(8),
         ..Default::default()
     }
 }
@@ -685,13 +697,24 @@ pub fn solid(_t: &Theme, s: button::Status) -> button::Style {
         ..Default::default()
     }
 }
-/// Nút nhỏ có viền ("Tải về", "Chỉnh sửa").
+/// Nút nhỏ ("Tải về", "Chỉnh sửa").
 pub fn small(_t: &Theme, s: button::Status) -> button::Style {
+    let p = pal();
+    button::Style {
+        background: Some(Background::Color(tint(if hovered(s) { 0.11 } else { 0.06 }))),
+        text_color: p.ink,
+        border: border::rounded(8),
+        ..Default::default()
+    }
+}
+/// Nút nổi trên ảnh (xoá thẻ): nền đặc và bóng để rõ trên mọi ảnh.
+pub fn on_image(_t: &Theme, s: button::Status) -> button::Style {
     let p = pal();
     button::Style {
         background: Some(Background::Color(if hovered(s) { p.hov } else { p.surface })),
         text_color: p.ink,
-        border: Border { color: p.line2, width: 1.0, radius: 8.0.into() },
+        border: border::rounded(8),
+        shadow: Shadow { color: rgba(0x000000, 0.28), offset: Vector::new(0.0, 1.0), blur_radius: 6.0 },
         ..Default::default()
     }
 }
@@ -706,7 +729,7 @@ pub fn thumb(sel: bool) -> impl Fn(&Theme, button::Status) -> button::Style {
         let p = pal();
         button::Style {
             background: Some(Background::Color(p.surface)),
-            border: Border { color: if sel { p.acc } else if hovered(s) { p.line2 } else { p.line }, width: if sel { 2.0 } else { 1.0 }, radius: 4.0.into() },
+            border: Border { color: if sel { p.acc } else if hovered(s) { p.line2 } else { Color::TRANSPARENT }, width: if sel { 2.0 } else { 1.0 }, radius: 4.0.into() },
             ..Default::default()
         }
     }
@@ -770,8 +793,8 @@ pub fn input(_t: &Theme, s: text_input::Status) -> text_input::Style {
     let p = pal();
     let focus = matches!(s, text_input::Status::Focused { .. });
     text_input::Style {
-        background: Background::Color(p.surface2),
-        border: Border { color: if focus { p.acc } else { p.line2 }, width: 1.0, radius: 8.0.into() },
+        background: Background::Color(tint(0.05)),
+        border: Border { color: if focus { p.acc } else { Color::TRANSPARENT }, width: 1.0, radius: 8.0.into() },
         icon: p.ico,
         placeholder: p.muted2,
         value: p.ink,
@@ -798,9 +821,9 @@ fn scroll_style(t: &Theme, s: iced::widget::scrollable::Status) -> iced::widget:
 /// Ô tìm kiếm trên thanh tiêu đề.
 pub fn search(_t: &Theme, s: text_input::Status) -> text_input::Style {
     let p = pal();
-    let line = match s { text_input::Status::Focused { .. } => p.acc, text_input::Status::Hovered => p.line2, _ => p.line };
+    let line = match s { text_input::Status::Focused { .. } => p.acc, text_input::Status::Hovered => tint(0.12), _ => Color::TRANSPARENT };
     text_input::Style {
-        background: Background::Color(p.surface),
+        background: Background::Color(if matches!(s, text_input::Status::Focused { .. }) { p.surface } else { tint(0.055) }),
         border: Border { color: line, width: 1.0, radius: 8.0.into() },
         icon: p.ico,
         placeholder: p.muted2,
@@ -837,7 +860,7 @@ pub fn menu_style(_t: &Theme) -> overlay::menu::Style {
     let p = pal();
     overlay::menu::Style {
         background: Background::Color(p.surface),
-        border: Border { color: p.line2, width: 1.0, radius: 10.0.into() },
+        border: Border { color: p.line2, width: if p.dark { 1.0 } else { 0.0 }, radius: 10.0.into() },
         text_color: p.ink,
         selected_text_color: p.acc,
         selected_background: Background::Color(p.acc_soft),
@@ -853,8 +876,8 @@ pub fn menu_style(_t: &Theme) -> overlay::menu::Style {
 pub fn pick_style(t: &Theme, st: pick_list::Status) -> pick_list::Style {
     let p = pal();
     let mut x = pick_list::default(t, st);
-    x.background = Background::Color(if matches!(st, pick_list::Status::Hovered) { p.hov } else { p.surface2 });
-    x.border = Border { color: if matches!(st, pick_list::Status::Opened { .. }) { p.acc } else { p.line2 }, width: 1.0, radius: 8.0.into() };
+    x.background = Background::Color(if matches!(st, pick_list::Status::Hovered) { tint(0.11) } else { tint(0.06) });
+    x.border = Border { color: if matches!(st, pick_list::Status::Opened { .. }) { p.acc } else { Color::TRANSPARENT }, width: 1.0, radius: 8.0.into() };
     x.text_color = p.ink;
     x.placeholder_color = p.muted2;
     x.handle_color = p.ico;
@@ -870,9 +893,9 @@ pub fn format_tile(sel: bool) -> impl Fn(&Theme, button::Status) -> button::Styl
     move |_, s| {
         let p = pal();
         button::Style {
-            background: Some(Background::Color(if sel { p.blue_soft } else if hovered(s) { p.hov } else { p.surface })),
+            background: Some(Background::Color(if sel { p.blue_soft } else if hovered(s) { p.hov } else { tint(0.045) })),
             text_color: p.ink,
-            border: Border { color: if sel { p.blue } else { p.line2 }, width: if sel { 1.5 } else { 1.0 }, radius: 999.0.into() },
+            border: Border { color: if sel { p.blue } else { Color::TRANSPARENT }, width: if sel { 1.5 } else { 1.0 }, radius: 999.0.into() },
             ..Default::default()
         }
     }

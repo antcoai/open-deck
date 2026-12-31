@@ -546,7 +546,7 @@ fn gbtn<'a>(t: &'a str, pri: bool, m: Msg) -> Element<'a, Msg> {
             let (bg, fg, line) = if pri {
                 (if hov { p.acc2 } else { p.acc }, p.on_acc, p.acc)
             } else {
-                (if hov { p.hov } else { p.surface }, p.ink, p.line2)
+                (tint(if hov { 0.11 } else { 0.06 }), p.ink, tint(0.0))
             };
             button::Style {
                 background: Some(bg.into()),

@@ -48,7 +48,7 @@ fn strip_icon<'a>(src: &'static str, tip: &'a str, m: Msg) -> Element<'a, Msg> {
 fn strip_btn(_: &iced::Theme, s: button::Status) -> button::Style {
     let p = pal();
     button::Style { background: Some(if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()), text_color: p.muted,
-        border: iced::Border { color: p.line2, width: 1.0, radius: 8.0.into() }, ..Default::default() }
+        border: iced::border::rounded(8), ..Default::default() }
 }
 
 fn slide_list(a: &App) -> Element<'_, Msg> {

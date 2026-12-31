@@ -105,7 +105,7 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         let r = iced::border::Radius::default();
         container::Style {
             background: Some(p.surface.into()),
-            border: Border { color: p.line, width: 1.0, radius: if a.rail_right { r.top_right(12.0) } else { r.top_left(12.0) } },
+            border: Border { color: Color::TRANSPARENT, width: 0.0, radius: if a.rail_right { r.top_right(12.0) } else { r.top_left(12.0) } },
             ..Default::default()
         }
     })
@@ -364,19 +364,19 @@ fn deck_card<'a>(a: &'a App, d: &'a DeckItem, w: f32, now: u64) -> Element<'a, M
             image(img.clone()).width(Length::Fill).height(Length::Fill)
                 // khổ đứng, băng rôn…: hiện trọn trang thay vì cắt
                 .content_fit(if fmt.is_some() { iced::ContentFit::Contain } else { iced::ContentFit::Cover })
-                .border_radius(if fmt.is_some() { 0.0 } else { 9.0 }),
+                .border_radius(if fmt.is_some() { 0.0 } else { 10.0 }),
         ).padding(if fmt.is_some() { 10 } else { 0 }).into(),
         None => container(match fmt {
             Some(f) => format_shape(f, 40.0, false),
             None => icon(ic::SLIDES, 30.0, p.muted2).into(),
         }).center(Length::Fill).into(),
     };
-    let cover = button(cover).width(w).height(h).padding(1).style(move |_, _| {
+    let cover = button(cover).width(w).height(h).padding(0).style(move |_, _| {
         let pp = pal();
         button::Style {
             background: Some(pp.surface2.into()),
-            border: Border { color: if hover { pp.line2 } else { pp.line }, width: 1.0, radius: 10.0.into() },
-            shadow: if hover { iced::Shadow { color: rgba(0x000000, if pp.dark { 0.5 } else { 0.16 }), offset: iced::Vector::new(0.0, 6.0), blur_radius: 18.0 } } else { Default::default() },
+            border: Border { radius: 10.0.into(), ..Default::default() },
+            shadow: if hover { iced::Shadow { color: rgba(0x000000, if pp.dark { 0.5 } else { 0.16 }), offset: iced::Vector::new(0.0, 6.0), blur_radius: 18.0 } } else { iced::Shadow { color: rgba(0x101828, 0.12), offset: iced::Vector::new(0.0, 1.0), blur_radius: 4.0 } },
             ..Default::default()
         }
     });
@@ -389,7 +389,7 @@ fn deck_card<'a>(a: &'a App, d: &'a DeckItem, w: f32, now: u64) -> Element<'a, M
     }
     if hover {
         over = over.push(container(
-            button(icon(ic::VEDEL, 15.0, p.ink)).padding(7).style(small).on_press(Msg::AskRemove(Some(d.path.clone()))),
+            button(icon(ic::VEDEL, 15.0, p.ink)).padding(7).style(on_image).on_press(Msg::AskRemove(Some(d.path.clone()))),
         ).width(w).align_x(Alignment::End).padding(8));
     }
 
@@ -471,14 +471,12 @@ pub fn create_layer(a: &App) -> Option<Element<'_, Msg>> {
         ].spacing(12).align_y(Alignment::Center))
         .width(cw).padding([8, 10]).clip(true).style(create_tile).on_press(m).into()
     };
-    let ico = |src: &'static str| -> Element<'static, Msg> { container(icon(src, 18.0, p.ink)).width(48).height(34).center_x(48).center_y(34).style(panel(p.surface2, 6.0, Some(p.line))).into() };
+    let ico = |src: &'static str| -> Element<'static, Msg> { container(icon(src, 18.0, p.ink)).width(48).height(34).center_x(48).center_y(34).style(panel(tint(0.055), 6.0, None)).into() };
 
-    // thanh tiêu đề mảnh, tách nội dung bằng nét mảnh như hộp thoại hệ thống
-    let hair = || container(Space::new()).height(1).width(Length::Fill).style(fill(p.line));
     let head = container(row![
-        text("Tạo mới").size(14).font(SEMI).color(p.ink).width(Length::Fill),
+        text("Tạo mới").size(16).font(SEMI).color(p.ink).width(Length::Fill),
         button(icon(ic::WCLOSE, 11.0, p.ico)).padding(8).style(flat).on_press(Msg::HomeNew),
-    ].align_y(Alignment::Center)).padding(Padding { top: 8.0, right: 10.0, bottom: 8.0, left: 22.0 });
+    ].align_y(Alignment::Center)).padding(Padding { top: 12.0, right: 12.0, bottom: 8.0, left: 22.0 });
     let mut col = Column::new().spacing(14).width(w);
 
     if !a.gm.selected {
@@ -538,10 +536,10 @@ pub fn create_layer(a: &App) -> Option<Element<'_, Msg>> {
         Space::new().width(Length::Fill),
         link(if a.spec_open { "Ẩn cấu trúc gói" } else { "Cấu trúc gói slide" }, Msg::SpecToggle),
     ].spacing(2).align_y(Alignment::Center)).width(Length::Fill).padding([7, 12]);
-    let body = crate::ui::style::scroll(container(col).padding(Padding { top: 14.0, right: PAD, bottom: 14.0, left: PAD }))
+    let body = crate::ui::style::scroll(container(col).padding(Padding { top: 4.0, right: PAD, bottom: 8.0, left: PAD }))
         .direction(scrollable::Direction::Vertical(scrollable::Scrollbar::new().width(6).scroller_width(6)));
     let max_body = (a.size.height - 48.0 - 90.0).max(200.0);
-    let boxed = container(column![head, hair(), container(body).max_height(max_body), hair(), foot].width(w + PAD * 2.0))
+    let boxed = container(column![head, container(body).max_height(max_body), foot].width(w + PAD * 2.0))
         .padding(1).style(dialog);
     let scrim = mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.scrim))).on_press(Msg::HomeNew);
     Some(iced::widget::opaque(stack![scrim, container(iced::widget::opaque(boxed)).center(Length::Fill)]))
@@ -559,7 +557,7 @@ fn dialog(_t: &iced::Theme) -> container::Style {
     let p = pal();
     container::Style {
         background: Some(p.surface.into()),
-        border: Border { color: p.line2, width: 1.0, radius: 12.0.into() },
+        border: Border { color: p.line2, width: if p.dark { 1.0 } else { 0.0 }, radius: 12.0.into() },
         shadow: iced::Shadow { color: rgba(0x000000, if p.dark { 0.55 } else { 0.24 }), offset: iced::Vector::new(0.0, 18.0), blur_radius: 48.0 },
         ..Default::default()
     }

@@ -11,7 +11,7 @@ fn tile<'a>(m: &'a ai::mau::Mau, h: &'a image::Handle, w: f32) -> Element<'a, Ms
     let ih = w * 9.0 / 16.0;
     let face = column![
         container(image(h.clone()).width(w).height(ih).content_fit(iced::ContentFit::Cover)).clip(true).style(move |_| container::Style {
-            border: iced::Border { color: p.line, width: 1.0, radius: 10.0.into() }, ..Default::default()
+            border: iced::Border { color: p.line, width: 0.0, radius: 10.0.into() }, ..Default::default()
         }),
         text(m.title.clone()).size(13.5).font(SEMI).color(p.ink),
     ].spacing(8);

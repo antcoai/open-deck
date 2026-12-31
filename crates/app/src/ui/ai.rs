@@ -33,8 +33,8 @@ fn ib<'a>(src: &'static str, t: &'a str, m: Option<Msg>) -> Element<'a, Msg> {
 fn chip_style(_t: &iced::Theme, s: button::Status) -> button::Style {
     let p = pal();
     let hov = matches!(s, button::Status::Hovered);
-    button::Style { background: Some(p.surface.into()), text_color: if hov { p.ink } else { p.muted },
-        border: Border { color: if hov { p.blue } else { p.line2 }, width: 1.0, radius: 13.0.into() }, ..Default::default() }
+    button::Style { background: Some(tint(0.055).into()), text_color: if hov { p.ink } else { p.muted },
+        border: Border { color: if hov { p.blue } else { tint(0.0) }, width: 1.0, radius: 13.0.into() }, ..Default::default() }
 }
 
 /// Markdown gọn như md() của ai.js: đoạn, danh sách, tiêu đề in đậm; bỏ dấu ** và `.
@@ -121,7 +121,7 @@ fn log(a: &App) -> Element<'_, Msg> {
             sug = sug.push(button(text(s).size(13).color(p.ink)).width(Length::Fill).padding([9, 11]).on_press(Msg::AiQuick(s.to_string()))
                 .style(|_, st| {
                     let p = pal();
-                    button::Style { background: Some(p.surface.into()), text_color: p.ink, border: Border { color: if matches!(st, button::Status::Hovered) { p.blue } else { p.line }, width: 1.0, radius: 8.0.into() }, ..Default::default() }
+                    button::Style { background: Some(tint(0.055).into()), text_color: p.ink, border: Border { color: if matches!(st, button::Status::Hovered) { p.blue } else { tint(0.0) }, width: 1.0, radius: 8.0.into() }, ..Default::default() }
                 }));
         }
         return container(column![
@@ -462,7 +462,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                 .style(move |_, s| {
                     let p = pal();
                     let hov = matches!(s, button::Status::Hovered);
-                    button::Style { background: Some(if pk_on { p.acc_soft } else { p.surface }.into()), text_color: if pk_on || hov { p.ink } else { p.muted }, border: Border { color: if pk_on || hov { p.acc } else { p.line2 }, width: 1.0, radius: 12.0.into() }, ..Default::default() }
+                    button::Style { background: Some(if pk_on { p.acc_soft } else { tint(0.055) }.into()), text_color: if pk_on || hov { p.ink } else { p.muted }, border: Border { color: if pk_on || hov { p.acc } else { tint(0.0) }, width: 1.0, radius: 12.0.into() }, ..Default::default() }
                 })
                 .on_press(Msg::ToggleAiPagePicker),
         );
@@ -499,9 +499,9 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                         .style(move |_, _| {
                             let p = pal();
                             button::Style {
-                                background: Some(if on { p.acc } else { p.surface }.into()),
+                                background: Some(if on { p.acc } else { tint(0.055) }.into()),
                                 text_color: if on { p.on_acc } else { p.ink },
-                                border: Border { color: if on { p.acc } else { p.line2 }, width: 1.0, radius: 6.0.into() },
+                                border: Border { color: if on { p.acc } else { tint(0.0) }, width: 1.0, radius: 6.0.into() },
                                 ..Default::default()
                             }
                         })
@@ -547,9 +547,9 @@ fn input_box(a: &App) -> Element<'_, Msg> {
             let pp = pal();
             let hov = matches!(s, button::Status::Hovered);
             button::Style {
-                background: Some(if has_skills { pp.acc_soft } else { pp.surface }.into()),
+                background: Some(if has_skills { pp.acc_soft } else { tint(0.055) }.into()),
                 text_color: if has_skills { pp.acc } else if hov { pp.ink } else { pp.muted },
-                border: Border { color: if has_skills || hov { pp.acc } else { pp.line2 }, width: 1.0, radius: 12.0.into() },
+                border: Border { color: if has_skills || hov { pp.acc } else { tint(0.0) }, width: 1.0, radius: 12.0.into() },
                 ..Default::default()
             }
         })
@@ -586,9 +586,9 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                 let pp = pal();
                 let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
                 button::Style {
-                    background: Some(if over { pp.danger_bg } else if hov { pp.hov } else { pp.surface }.into()),
+                    background: Some(if over { pp.danger_bg } else if hov { pp.hov } else { tint(0.055) }.into()),
                     text_color: if over { pp.danger } else { pp.muted },
-                    border: Border { color: if over { pp.danger_line } else { pp.line }, width: 1.0, radius: 999.0.into() },
+                    border: Border { color: if over { pp.danger_line } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
                     ..Default::default()
                 }
             })

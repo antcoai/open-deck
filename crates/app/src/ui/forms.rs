@@ -25,9 +25,9 @@ fn chip<'a>(label: String, on: bool, m: Msg) -> Element<'a, Msg> {
         .style(move |_, s| {
             let p = pal();
             button::Style {
-                background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()),
+                background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
                 text_color: if on { p.blue } else { p.ink },
-                border: Border { color: if on { p.blue } else { p.line2 }, width: 1.0, radius: 999.0.into() }, ..Default::default()
+                border: Border { color: if on { p.blue } else { tint(0.0) }, width: 1.0, radius: 999.0.into() }, ..Default::default()
             }
         }).into()
 }
@@ -72,8 +72,8 @@ pub fn list(a: &App) -> Element<'_, Msg> {
             .style(move |_, s| {
                 let p = pal();
                 button::Style {
-                    background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { p.surface }.into()),
-                    text_color: p.ink, border: Border { color: if on { p.blue } else { p.line }, width: 1.0, radius: 10.0.into() }, ..Default::default()
+                    background: Some(if on { p.blue_soft } else if matches!(s, button::Status::Hovered) { p.hov } else { tint(0.055) }.into()),
+                    text_color: p.ink, border: Border { color: if on { p.blue } else { tint(0.0) }, width: 1.0, radius: 10.0.into() }, ..Default::default()
                 }
             }));
     }

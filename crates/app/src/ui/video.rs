@@ -114,9 +114,9 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 .style(move |_, _| {
                     let pp = pal();
                     button::Style {
-                        background: Some(if on { pp.acc } else { pp.surface }.into()),
+                        background: Some(if on { pp.acc } else { tint(0.055) }.into()),
                         text_color: if on { pp.on_acc } else { pp.ink },
-                        border: Border { color: if on { pp.acc } else { pp.line2 }, width: 1.0, radius: 999.0.into() },
+                        border: Border { color: if on { pp.acc } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
                         ..Default::default()
                     }
                 })
@@ -135,9 +135,9 @@ pub fn layer(a: &App) -> Option<Element<'_, Msg>> {
                 .style(move |_, _| {
                     let pp = pal();
                     button::Style {
-                        background: Some(if on { pp.acc } else { pp.surface }.into()),
+                        background: Some(if on { pp.acc } else { tint(0.055) }.into()),
                         text_color: if on { pp.on_acc } else { pp.ink },
-                        border: Border { color: if on { pp.acc } else { pp.line2 }, width: 1.0, radius: 999.0.into() },
+                        border: Border { color: if on { pp.acc } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
                         ..Default::default()
                     }
                 })

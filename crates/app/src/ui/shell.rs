@@ -112,9 +112,9 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
             .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 })
             .height(HEADER - 1.0)
             .width(Length::Fill)
-            .style(fill(p.surface)),
+            .style(fill(p.bg)),
         ),
-        container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair)),
+        container(Space::new()).width(Length::Fill).height(1).style(fill(p.bg)),
     ].into()
 }
 
@@ -136,7 +136,7 @@ fn search_box(a: &App) -> Element<'_, Msg> {
         .padding(Padding { top: 6.0, bottom: 6.0, left: 34.0, right: 62.0 })
         .style(search);
     let tail: Element<Msg> = if a.home_search.is_empty() {
-        container(text("Ctrl K").size(11).font(MEDIUM).color(p.muted2).wrapping(iced::widget::text::Wrapping::None)).padding([2, 6]).style(panel(p.surface2, 5.0, Some(p.line))).into()
+        container(text("Ctrl K").size(11).font(MEDIUM).color(p.muted2).wrapping(iced::widget::text::Wrapping::None)).padding([2, 6]).style(panel(tint(0.06), 5.0, None)).into()
     } else {
         button(icon(ic::WCLOSE, 9.0, p.ico)).padding(6).style(flat).on_press(Msg::HomeSearch(String::new())).into()
     };
@@ -197,7 +197,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     column![
         drag_bar(container(bar.align_y(Alignment::Center))
             .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.bg))),
-        container(Space::new()).width(Length::Fill).height(1).style(fill(if on_home { p.bg } else { p.hair })),
+        container(Space::new()).width(Length::Fill).height(1).style(fill(p.bg)),
     ].into()
 }
 
@@ -206,7 +206,7 @@ fn play_btn(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let web = a.deck.as_ref().is_some_and(|d| d.is_web());
     let (label, m) = if web { ("Xem trang", Msg::WebOpen) } else { ("Trình chiếu", Msg::Start(a.idx)) };
-    button(row![icon(ic::BPLAY, 15.0, p.ink), text(label).size(14)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(outline).on_press(m).into()
+    button(row![icon(ic::BPLAY, 15.0, p.surface), text(label).size(13).font(SEMI)].spacing(6).align_y(Alignment::Center)).padding([4, 12]).style(solid).on_press(m).into()
 }
 
 /// Trang web: chọn khung xem thử Máy tính / Điện thoại (bộ khác: không hiện gì).
