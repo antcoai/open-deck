@@ -96,6 +96,7 @@ Bộ slide chung của nhóm: tài khoản email + mật khẩu, thư mục chun
 | `PUT .../preview`, `POST .../restore?v=`, `POST .../copy` | Bản xem web, khôi phục, tạo bản sao |
 | `GET/POST .../comments`; `PATCH/DELETE /api/ws/comments/{id}` | Bình luận |
 | `POST .../presence` | Ai đang mở / đang sửa |
+| `GET /api/ws/maket`; `GET/PUT/DELETE /api/ws/maket/{id}?updated=` | Kho maket riêng của từng tài khoản (chỉ chủ tài khoản đọc, ghi được); lưu ở `ws/maket/<người dùng>/`, tối đa 500 mẫu, 80 MB mỗi mẫu |
 
 ## Kho tài nguyên theo lĩnh vực (`/api/kho`)
 

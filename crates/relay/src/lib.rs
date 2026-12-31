@@ -9,6 +9,7 @@
 
 pub mod collab;
 pub mod kho;
+pub mod maket;
 pub mod security;
 pub mod share;
 pub mod store;
@@ -229,6 +230,7 @@ pub fn router(r: Arc<Relay>) -> Router {
         .route("/s/{id}/beacon", axum::routing::post(share::beacon))
         .merge(workspace::routes())
         .merge(kho::routes())
+        .merge(maket::routes())
         .with_state(r)
 }
 

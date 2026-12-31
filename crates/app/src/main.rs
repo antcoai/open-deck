@@ -21,6 +21,7 @@ mod slidectl;
 mod cloudctl;
 mod mauctl;
 mod khoctl;
+mod maketctl;
 mod ui;
 mod videoctl;
 mod web;

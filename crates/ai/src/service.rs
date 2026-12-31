@@ -289,6 +289,7 @@ pub fn label(name: &str, i: &Value) -> String {
             Some(id) => format!("Lấy tài nguyên {id} từ kho"),
             None => format!("Xem kho tài nguyên{}", if g("field").is_empty() { String::new() } else { format!(" · {}", g("field")) }),
         },
+        "get_maket" => if g("id").is_empty() { "Xem kho maket".into() } else { "Lấy mẫu maket từ kho".into() },
         "update_brief" => "Ghi nhớ yêu cầu".into(),
         "search_history" => format!("Tìm lại trong trò chuyện{}", q(40)),
         "read_turn" => format!("Đọc lại lượt {}", g("turn")),
@@ -777,6 +778,15 @@ impl AiService {
         let i = &self.inner;
         let mcp = i.asker_mcp().await?;
         ping(&Asker { accounts: &i.accounts, data_dir: &i.cfg.data_dir, gemini_base: i.cfg.gemini_base.as_deref(), mcp: &mcp }, account_id).await
+    }
+
+    /// Tách câu mô tả thành nội dung maket (một câu hỏi ngắn, không công cụ). `mau` = (tên, loại) mẫu đã chọn.
+    pub async fn maket(&self, text: &str, f: &deck::format::Format, mau: Option<(&str, &str)>, account_id: Option<&str>) -> R<crate::maket::Noi> {
+        let i = &self.inner;
+        let mcp = i.asker_mcp().await?;
+        let q = crate::maket::hoi(text, f, mau, &chrono::Local::now().format("%d/%m/%Y").to_string());
+        let out = ask(&Asker { accounts: &i.accounts, data_dir: &i.cfg.data_dir, gemini_base: i.cfg.gemini_base.as_deref(), mcp: &mcp }, &q, crate::maket::HE, account_id).await.map_err(|e| crate::ask::friendly(&e))?;
+        crate::maket::parse_fill(&out, text)
     }
 
     pub async fn models(&self, account_id: &str) -> R<Vec<ModelInfo>> {

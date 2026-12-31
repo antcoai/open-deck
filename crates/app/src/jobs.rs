@@ -13,6 +13,8 @@ pub enum Event {
     /// (mã lượt mở bộ slide, chỉ số slide, ảnh JPEG)
     Thumb(u64, usize, Vec<u8>),
     ThumbError(u64, String),
+    /// ảnh của mẫu vừa lưu vào kho maket đã chụp xong (hoặc không chụp được)
+    MaketThumb,
     ExportProgress(export::Kind, usize, usize),
     ExportDone(export::Kind, Result<PathBuf, String>),
 }
@@ -54,6 +56,25 @@ pub fn thumbnails(gen: u64, deck: Arc<Deck>, cache: PathBuf, missing: Vec<usize>
         });
     });
     cancel
+}
+
+/// Chụp trang đầu của maket làm ảnh của mẫu trong kho riêng.
+pub fn maket_thumb(deck: Arc<Deck>, out: PathBuf, tx: mpsc::Sender<Event>) {
+    std::thread::spawn(move || {
+        if let Ok(rt) = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build() {
+            rt.block_on(async {
+                let Ok(cap) = Capturer::launch(LaunchOpts::default()).await else { return };
+                let opts = capture::CaptureOpts { width: Some(480), format: capture::ImageFormat::Jpeg(82), ..capture::CaptureOpts::thumbnail() };
+                match cap.capture_slide(&deck, 0, &opts).await {
+                    // mẫu có thể vừa bị bỏ khỏi kho trong lúc chụp
+                    Ok(b) => if out.parent().is_some_and(Path::is_dir) { let _ = std::fs::write(&out, b); },
+                    Err(e) => eprintln!("Ảnh mẫu maket: {e}"),
+                }
+                cap.close().await;
+            });
+        }
+        let _ = tx.send(Event::MaketThumb);
+    });
 }
 
 /// Xuất bộ slide ra `out`.

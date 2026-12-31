@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Chạy app ở chế độ tự kiểm tra với một bộ slide, chụp màn hình ở mỗi mốc.
 # Dùng (chỉ trên màn ảo riêng, vd. DISPLAY=:78): selftest-app.sh <bin> <gói slide> <thư mục ảnh>
+# OPENDECK_SELFTEST_TU=5850 chỉ chạy phần maket.
 # Dữ liệu app nằm trong <thư mục ảnh>/home (OPENDECK_HOME), không đụng dữ liệu thật.
 set -uo pipefail
 BIN=$1 DECK=$2 OUT=$3; mkdir -p "$OUT/home/decks"
@@ -56,7 +57,7 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
     DISPLAY= timeout 25 google-chrome --headless=new --disable-gpu --no-first-run --user-data-dir="$OUT/chrome-$b" --hide-scrollbars \
       --window-size=390,844 --force-device-scale-factor=2 --timeout=3000 --screenshot="$OUT/$b.png" "$rest" >/dev/null 2>&1 &
   fi
-  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|quizlobby|quizq|quizreveal|quizboard|quizdraw|collect|data|datacollect|maudeck|mau|mauadd|kho|khofield|khoadd|sharenew|share|sharelogin|cloudlogin|cloudpopup|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2|webdeck|webphone|webedit|webedit2|webshare)$ ]]; then
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|quizlobby|quizq|quizreveal|quizboard|quizdraw|collect|data|datacollect|maudeck|mau|mauadd|kho|khofield|khoadd|maket|maketnew|maketmenu|maketmine|maketngang|sharenew|share|sharelogin|cloudlogin|cloudpopup|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2|webdeck|webphone|webedit|webedit2|webshare)$ ]]; then
     ffmpeg -nostdin -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done

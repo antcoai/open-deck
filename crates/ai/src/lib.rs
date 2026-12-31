@@ -22,6 +22,7 @@ pub mod i18n;
 pub mod kho;
 pub mod library;
 pub mod khuon;
+pub mod maket;
 pub mod mau;
 pub mod mcp;
 pub mod prompt;

@@ -157,6 +157,7 @@ impl App {
             let (s, em, _) = self.prefs.cloud();
             self.prefs.set_cloud(&s, &em, "");
             self.save_prefs();
+            self.maket_refresh();
             self.cloud.user = None;
             self.cloud.panel = false;
             self.cloud.login = Some(After::Page);
@@ -292,6 +293,7 @@ impl App {
                         self.cloud.pass.clear();
                         self.cloud.invite.clear();
                         self.cloud.signup = false;
+                        self.maket_refresh();
                         self.toast(format!("Đã đăng nhập: {}", user.name));
                         self.cloud.user = Some(user);
                         self.cloud.pres_at = None;
@@ -313,6 +315,7 @@ impl App {
                 self.prefs.set_cloud(&s, &em, "");
                 self.save_prefs();
                 self.cloud = CloudUi { server: s, email: em, ..Default::default() };
+                self.maket_refresh();
                 self.toast("Đã đăng xuất khỏi đám mây");
                 match c { Some(c) => Task::perform(async move { let _ = c.logout().await; }, |_| Msg::Ignore), None => Task::none() }
             }

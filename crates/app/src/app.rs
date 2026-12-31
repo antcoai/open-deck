@@ -234,6 +234,7 @@ pub struct App {
     pub skills: crate::ui::skills::SkillState,
     pub multi_slides: std::collections::BTreeSet<usize>,
     pub copilot: CopilotState,
+    pub maket: crate::maketctl::MaketUi,
     export_cancel: Option<capture::Cancel>,
     thumb_gen: u64,
     thumb_cancel: Option<capture::Cancel>,
@@ -429,6 +430,8 @@ pub enum Msg {
     Mau(crate::mauctl::Mau),
     /// kho tài nguyên theo lĩnh vực
     Kho(crate::khoctl::Kho),
+    /// maket sự kiện: chọn mẫu, kho riêng
+    Maket(crate::maketctl::Mk),
     /// câu hỏi nhanh trong popup Tương tác
     Quick(crate::formsctl::QuickEd),
     /// mở biểu mẫu soạn sẵn theo id
@@ -507,7 +510,8 @@ impl App {
             icon: window::icon::from_rgba(include_bytes!("../assets/icon-64.rgba").to_vec(), 64, 64).ok(),
             ..Default::default()
         });
-        let selftest = std::env::var("OPENDECK_SELFTEST").ok().map(|_| 0);
+        // OPENDECK_SELFTEST_TU=<bước>: bắt đầu giữa chừng (vd 5850 = chỉ thử maket)
+        let selftest = std::env::var("OPENDECK_SELFTEST").ok().map(|_| std::env::var("OPENDECK_SELFTEST_TU").ok().and_then(|s| s.parse().ok()).unwrap_or(0));
         let arg = std::env::args_os().nth(1).map(PathBuf::from);
         let notes_size = prefs.notes_size();
         let side = !prefs.bool("noSide");
@@ -519,7 +523,7 @@ impl App {
             main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -556,7 +560,10 @@ impl App {
     pub fn refresh_library(&mut self) {
         self.library = library::library(&self.prefs.recent(), &self.dirs.decks);
         self.videos = library::videos(&self.dirs.videos());
+        self.maket_refresh();
     }
+
+    pub(crate) fn jobs_sender(&self) -> mpsc::Sender<jobs::Event> { self.jobs_tx.clone() }
 
     pub(crate) fn save_prefs(&self) {
         if let Err(e) = self.prefs.save(&self.dirs.data.join("prefs.json")) { eprintln!("Không lưu được thiết lập: {e}") }
@@ -844,6 +851,7 @@ impl App {
             }
             jobs::Event::ExportDone(k, r) => {
                 self.export_cancel = None;
+                if r.is_ok() { self.maket_exported() }
                 let (text, state) = match r {
                     Ok(p) => (format!("Đã xuất xong: {}", p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()), XState::Done(p)),
                     Err(e) if e == "Đã dừng" => ("Đã dừng xuất.".into(), XState::Failed),
@@ -851,6 +859,7 @@ impl App {
                 };
                 self.export = Some(ExportPanel { kind: k, text, part: None, state, shown_at: Instant::now() });
             }
+            jobs::Event::MaketThumb => { self.maket_refresh(); self.maket.want_sync = true }
             _ => {}
         }
     }
@@ -924,9 +933,11 @@ impl App {
         match v["kind"].as_str().unwrap_or("") {
             "edit-ready" => {
                 self.ed.ready = true;
+                // trang sửa mặc định hiện bảng Thuộc tính: báo ngay thẻ đang mở (vd vào thẳng thẻ Trợ lý AI)
+                let r = self.ed.right;
                 let rw = layout::edit_right_w(self.size.width, self.edit_right_ratio);
                 let theme_js = crate::ui::style::webview_theme_script(crate::ui::style::pal(), Some(rw));
-                Task::batch([self.edit_js(theme_js), self.edit_load("")])
+                Task::batch([self.edit_js(theme_js), self.edit_load(""), self.update(Msg::EditRight(r))])
             }
             "rpc" => {
                 let id = v["id"].as_u64().unwrap_or(0) as u32;
@@ -1011,7 +1022,7 @@ impl App {
 
     /// Gửi yêu cầu cho trợ lý (ask() của ai.js). `fresh` = tạo bộ slide mới (trang chủ).
     /// Tích hợp Hybrid Smart Routing & xác nhận khi vượt ngưỡng `aiConfirmThreshold`.
-    fn ai_send(&mut self, text: String, fresh: bool) -> Task<Msg> {
+    pub(crate) fn ai_send(&mut self, text: String, fresh: bool) -> Task<Msg> {
         if text.trim().is_empty() && self.ai.files.is_empty() { return Task::none() }
         if self.ai.uploading > 0 { self.toast("Đang tải file lên, chờ một chút"); return Task::none() }
         // AiConnect.need(): chưa có tài khoản nào dùng được (và không còn cái nào đang kiểm tra) thì mở hộp kết nối
@@ -1726,7 +1737,14 @@ impl App {
             }, Msg::AiAttached),
             Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
-            Msg::Format(id) => { if let Some(f) = deck::format::find(id) { self.format = f } self.format_open = false; self.ai.home_err = None; Task::none() }
+            Msg::Format(id) => {
+                if let Some(f) = deck::format::find(id) { self.format = f }
+                self.format_open = false;
+                self.ai.home_err = None;
+                // mẫu đang chọn không có ở khổ mới thì bỏ chọn
+                if self.maket.sel.as_ref().is_some_and(|s| !self.maket_list().iter().any(|u| u.id() == s)) { self.maket.sel = None }
+                Task::none()
+            }
             Msg::FormatMenu(on) => { self.format_open = on; Task::none() }
             Msg::ChangeFormat(id) => {
                 self.menu = None;
@@ -1747,6 +1765,7 @@ impl App {
             Msg::AiGo if self.gm.selected => self.update(Msg::Gm(Gm::Generate)),
             Msg::AiGo => {
                 self.ai.home_err = None;
+                if self.maket_on() { return self.maket_go() }
                 let mut t = self.ai_text.text();
                 if t.trim().is_empty() && self.ai_files.is_empty() { return Task::none() }
                 if let Some(m) = self.clone_mode {
@@ -2494,6 +2513,7 @@ impl App {
             Msg::Cloud(m) => self.cloud_update(m),
             Msg::Mau(m) => self.mau_update(m),
             Msg::Kho(m) => self.kho_update(m),
+            Msg::Maket(m) => self.maket_update(m),
             Msg::Quick(e) => self.quick_update(e),
             Msg::FormOpen(id) => self.form_open_id(&id),
             Msg::FormExport(p, csv) => self.form_export(p, csv),
@@ -2562,6 +2582,7 @@ impl App {
         }
         t.push(self.ac_poll());
         t.push(self.cloud_tick());
+        t.push(self.maket_tick());
         self.gamma_poll();
         crate::videoctl::tick(self);
         crate::ui::diff_review::tick_status(self);
@@ -2785,7 +2806,30 @@ impl App {
             5700 => { mark(&format!("khofield items={} thumbs={}", self.kho.items.len(), self.kho.thumbs.len())); Task::none() }
             5720 => self.update(Msg::Kho(crate::khoctl::Kho::Insert("ly-con-lac-don".into()))),
             5840 => { mark(&format!("khoadd n={} cur={:?} open={}", self.deck.as_ref().map_or(0, |d| d.slides.len()), self.file(self.idx).unwrap_or_default(), self.kho.open)); Task::none() }
-            5860 => self.update(Msg::CloseRequested(self.main)),
+            // maket: gõ một câu → mẫu xếp lại → tạo (không gọi AI thật) → sửa bố cục → lưu vào kho → tạo lại từ mẫu của mình
+            5860 => {
+                self.kho.open = false;
+                self.ai_text = text_editor::Content::with_text("Chào mừng đoàn Sở Giáo dục về thăm trường THPT Nguyễn Trãi, 15/1/2027");
+                Task::batch([self.update(Msg::Page(Page::Start)), self.update(Msg::Format("phong-hoi-truong"))])
+            }
+            5940 => { mark(&format!("maket dau={} rieng={}", self.maket_list()[0].id(), self.maket.mine.len())); Task::none() }
+            5960 => {
+                let n = ai::maket::Noi { loai: "chao-mung".into(), don: "Trường THPT Nguyễn Trãi".into(), mo: "Nhiệt liệt chào mừng".into(), ten: "Đoàn công tác\nSở Giáo dục và Đào tạo".into(), phu: "Ngày 15 tháng 01 năm 2027".into(), mau: "xanh".into(), ..Default::default() };
+                let t = self.ai_text.text();
+                self.maket_update(crate::maketctl::Mk::Filled(self.format, t, Ok(n)))
+            }
+            6100 => { mark(&format!("maketnew page={:?} title={:?}", self.page, self.deck.as_ref().map(|d| d.title.clone()).unwrap_or_default())); Task::none() }
+            6120 => self.update(Msg::Menu(Some(Menu::EFile))),
+            6150 => { mark("maketmenu"); Task::none() }
+            6160 => self.update(Msg::Maket(crate::maketctl::Mk::Save)),
+            6420 => {
+                self.ai_text = text_editor::Content::with_text("Chào mừng đoàn Bộ Y tế");
+                self.update(Msg::Page(Page::Start))
+            }
+            6480 => { let l = self.maket_list(); mark(&format!("maketmine dau_rieng={} anh={} rieng={}", l[0].rieng(), self.maket.kho.anh(l[0].id()).is_file(), self.maket.mine.len())); Task::none() }
+            6500 => { let t = self.update(Msg::Format("bang-ron")); let id = self.maket_list()[2].id().to_string(); Task::batch([t, self.update(Msg::Maket(crate::maketctl::Mk::Pick(id)))]) }
+            6540 => { mark("maketngang"); Task::none() }
+            6560 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }

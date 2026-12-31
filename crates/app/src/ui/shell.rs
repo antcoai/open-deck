@@ -511,6 +511,11 @@ fn item<'a>(icon_src: Option<&'static str>, title: &'a str, sub: Option<&'a str>
 
 fn sep<'a>() -> Element<'a, Msg> { container(Space::new()).height(1).width(Length::Fill).style(fill(pal().hair)).padding([0, 4]).into() }
 
+/// "Lưu vào kho maket" (chỉ với phông, băng rôn, phướn).
+fn maket_item(a: &App) -> Option<Element<'_, Msg>> {
+    a.maket_open().then(|| item(None, "Lưu vào kho maket", Some("Lần sau chỉ cần gõ một câu"), Msg::Maket(crate::maketctl::Mk::Save)))
+}
+
 /// Hộp menu thả xuống đang mở (vẽ đè, bấm ra ngoài để đóng).
 pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     let m = a.menu?;
@@ -519,6 +524,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(Some(ic::BOPEN), "Mở bộ slide…", Some("Ctrl O"), Msg::PickFolder),
             item(Some(ic::BZIP), "Mở .zip / .pptx…", None, Msg::PickFile),
             sep(),
+            maket_item(a),
             item(None, "Mở thư mục gói", None, Msg::RevealDeck),
             item(None, "Tải lại gói", Some("Ctrl R"), Msg::ReloadDeck),
             item(None, "Đa ngôn ngữ (i18n)…", None, Msg::I18n(crate::i18nctl::I18nMsg::Open)),
@@ -558,6 +564,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         Menu::Theme => return theme_popover(a),
         Menu::EFile => (190.0, column![
             item(Some(ic::BZIP), "Lưu gói .zip", Some("Mở lại để sửa tiếp"), Msg::SaveZip),
+            maket_item(a),
             item(None, "Đổi khổ…", Some("Trợ lý AI dàn lại từng trang"), Msg::Menu(Some(Menu::Format))),
             item(None, "Đa ngôn ngữ (i18n)…", None, Msg::I18n(crate::i18nctl::I18nMsg::Open)),
             item(None, "Kiểm chính tả & Rà soát…", None, Msg::Spell(crate::ui::diff_review::SpellMsg::Open)),
