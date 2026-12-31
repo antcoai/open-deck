@@ -564,6 +564,8 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
             item(Some(ic::DATA), "Dữ liệu tương tác", None, Msg::Page(Page::Data)),
             sep(),
             item(Some(ic::MHOME), "Trang chủ", None, Msg::Page(Page::Start)),
+            item(Some(ic::PALETTE), "Đổi chủ đề giao diện…", None, Msg::Menu(Some(Menu::Theme))),
+            item(Some(ic::SETTINGS), "Cài đặt…", None, Msg::SettingsOpen(true)),
             item(Some(ic::MGUIDE), "Hướng dẫn sử dụng", None, Msg::Guide(crate::app::Guide::OpenHub)),
         ]),
         Menu::Export => {
@@ -658,6 +660,13 @@ fn theme_popover(a: &App) -> Option<Element<'_, Msg>> {
             .align_x(Alignment::End)
             .align_y(Alignment::Start)
             .padding(Padding { top: HEADER + 6.0, right: 16.0, bottom: 0.0, left: 0.0 })
+            .into()
+    } else if a.rail_px() == 0.0 {
+        // màn xem bộ slide không có thanh bên: mở ngay dưới menu Tệp
+        container(boxed)
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .padding(Padding { top: HEADER + 2.0, right: 0.0, bottom: 0.0, left: 190.0 })
             .into()
     } else if a.rail_right {
         container(boxed)

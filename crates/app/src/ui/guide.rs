@@ -447,7 +447,7 @@ const VIDEO_STEPS: &[GuideStep] = &[
 // ───────────── Toạ độ Spotlight động (không bao giờ lệch) ─────────────
 
 fn rail_rect(a: &App) -> (f32, f32) {
-    let rw = a.rail_w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
+    let rw = if a.rail_px() == 0.0 { 0.0 } else { a.rail_w.clamp(layout::RAIL_MIN, layout::RAIL_MAX) };
     let rx = if a.rail_right { a.size.width - rw } else { 0.0 };
     (rx, rw)
 }
@@ -456,6 +456,7 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
     let (w, h) = (a.size.width, a.size.height);
     let (rx, rw) = rail_rect(a);
     match at {
+        "home_rail" | "home_rail_foot" if rw == 0.0 => None,
         "home_rail" => Some(R { x: rx + 2.0, y: HEADER + 4.0, w: (rw - 6.0).max(46.0), h: (h - HEADER - 8.0).max(160.0) }),
         "home_rail_foot" => Some(R { x: rx + 4.0, y: (h - 140.0).max(HEADER), w: (rw - 10.0).max(44.0), h: 132.0 }),
         "home_ai" | "home_dock" | "home_templates" if ctx == GuideContext::Home => {

@@ -46,9 +46,9 @@ pub fn view(a: &App, id: window::Id) -> Element<'_, Msg> {
         _ => start::view(a),
     };
     let p = style::pal();
-    // màn sửa không có thanh biểu tượng (editor.html); các màn khác tôn trọng rail Trái/Phải + kéo co dãn
+    // đang mở bộ slide (xem, sửa): ẩn hẳn thanh bên; các màn khác tôn trọng rail Trái/Phải + kéo co dãn
     let rail_bar = split_handle(a, crate::app::DragSplit::Rail, true);
-    let base = if a.page == Page::Edit && a.deck.is_some() {
+    let base = if a.rail_px() == 0.0 {
         column![shell::header(a), container(page).width(Length::Fill).height(Length::Fill)]
     } else if a.rail_right {
         column![shell::header(a), row![container(page).width(Length::Fill).height(Length::Fill), rail_bar, shell::rail(a)]]

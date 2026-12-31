@@ -620,6 +620,10 @@ impl App {
     fn file(&self, i: usize) -> Option<String> { self.deck.as_ref().and_then(|d| d.slides.get(i)).map(|s| s.file.clone()) }
 
     /// Có lớp phủ Iced nào che vùng webview (menu, popup, lưới) không.
+    /// Bề rộng thanh bên đang chiếm chỗ: 0 khi đang mở một bộ slide (thanh bên ẩn hẳn).
+    pub fn rail_px(&self) -> f32 {
+        if self.deck.is_some() && matches!(self.page, Page::Deck | Page::Edit) { 0.0 } else { self.rail_w }
+    }
     fn covered(&self) -> bool { self.menu.is_some() || self.confirm_remove.is_some() || self.settings_open || self.collab.open || self.i18n.open || self.video.open || self.spell.open || self.skills.open || (self.vault.open && self.page != Page::Vault) || self.ai.conn.open || self.ai.pending_send.is_some() || self.guide.is_open() || self.share.open || self.cloud.panel || self.cloud.login.is_some() || self.mau.open || self.kho.open }
 
     /// Webview mong muốn: (chỗ, cửa sổ, vùng, hiện?, file, tải sẵn, bước, lớp phủ, ô gõ số)
@@ -631,7 +635,9 @@ impl App {
         match &self.showing {
             None => {
                 let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
-                v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, self.rail_w, self.rail_right, self.deck_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
+                // khung xem trước chỉ hiện ở màn bộ slide (không có thanh bên): giữ nguyên chỗ cả khi đang ẩn,
+                // vì vừa dời vừa hiện lại thì webview vẽ lệch
+                v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, 0.0, self.rail_right, self.deck_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
                 let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && self.ed.left != LeftTab::Forms;
                 v.push((Slot::Edit, self.main, layout::edit_view_custom(w, h, self.side, self.ed.right == RightTab::Props, self.edit_left_ratio, self.edit_right_ratio, self.notes_ratio), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
@@ -1999,7 +2005,7 @@ impl App {
                             self.rail_w = raw.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
                         }
                         DragSplit::DeckLeft => {
-                            let rail_off = if self.rail_right { 0.0 } else { self.rail_w };
+                            let rail_off = if self.rail_right { 0.0 } else { self.rail_px() };
                             self.deck_left_ratio = ((pt.x - rail_off) / w).clamp(layout::MIN_DECK_LEFT_RATIO, layout::MAX_DECK_LEFT_RATIO);
                         }
                         DragSplit::EditLeft => {
