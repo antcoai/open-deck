@@ -2932,7 +2932,7 @@ impl App {
                 let s = self.prefs.relay_url();
                 self.prefs.set_cloud(&s, "lan.nguyen@opendeck.vn", "thu");
                 self.cloud.user = Some(remote::cloud::WsUser { email: "lan.nguyen@opendeck.vn".into(), name: "Nguyễn Lan".into(), ..Default::default() });
-                self.update(Msg::SetTheme(crate::ui::style::ThemeId::Ocean))
+                Task::batch([self.update(Msg::SetTheme(crate::ui::style::ThemeId::Ocean)), self.update(Msg::SetRailWidth(188.0))])
             }
             6660 => { mark(&format!("accin who={} menu={:?}", self.cloud_who().is_some(), self.menu)); Task::none() }
             6680 => self.update(Msg::Cloud(crate::cloudctl::Cl::Logout)),
