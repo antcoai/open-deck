@@ -241,6 +241,8 @@ pub struct App {
     pub spell: crate::ui::diff_review::SpellState,
     pub skills: crate::ui::skills::SkillState,
     pub multi_slides: std::collections::BTreeSet<usize>,
+    /// đã tự bấm vào slide nào từ lúc mở bộ: khi đó trợ lý tự lấy trang đang mở (mới mở thì chưa chọn gì)
+    pub page_picked: bool,
     pub copilot: CopilotState,
     pub maket: crate::maketctl::MaketUi,
     export_cancel: Option<capture::Cancel>,
@@ -543,7 +545,7 @@ impl App {
             main, size, dirs, prefs, rail_open_w: if rail_w >= layout::RAIL_LABEL_THRESHOLD { rail_w } else { 200.0 }, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_new: false, covers: HashMap::new(), cover_busy: false, cover_tried: Default::default(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), bar_sent: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, page_picked: false, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), bar_sent: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -811,6 +813,7 @@ impl App {
                 self.deck_path = Some(p);
                 self.idx = 0;
                 self.multi_slides.clear();
+                self.page_picked = false;
                 self.select_anchor = Some(0);
                 self.ai_page_picker = false;
                 self.page = Page::Deck;
@@ -1165,6 +1168,18 @@ impl App {
         self.ai_send(text, true)
     }
 
+    /// Các trang trợ lý sẽ làm: trang đã tích; không thì trang đang mở nếu người dùng đã tự bấm vào slide.
+    pub fn ai_pages(&self) -> Vec<usize> {
+        pages_for_ai(&self.multi_slides, self.page_picked, self.idx)
+    }
+
+    /// Tích hoặc bỏ tích một trang; trang đang được tự chọn vẫn tính là đã tích.
+    fn toggle_page(&mut self, i: usize) {
+        self.multi_slides = self.ai_pages().into_iter().collect();
+        self.page_picked = false;
+        if !self.multi_slides.remove(&i) { self.multi_slides.insert(i); }
+    }
+
     fn ai_send_now(&mut self, text: String, fresh: bool, account_id: String, model_override: Option<String>) -> Task<Msg> {
         let mut args = serde_json::json!({"text": text.trim(), "accountId": account_id, "files": self.ai.files});
         if let Some(m) = model_override.filter(|s| !s.is_empty()) {
@@ -1172,9 +1187,10 @@ impl App {
         }
         if fresh { args["format"] = serde_json::json!(self.format.id) }
         if !fresh && self.page == Page::Edit {
-            // chỉ trang người dùng tự tích mới gửi kèm; chưa tích thì chỉ báo đang xem trang nào
-            args["slide"] = serde_json::json!(self.multi_slides.first().copied().unwrap_or(self.idx));
-            args["pages"] = serde_json::json!(self.multi_slides);
+            // chưa chọn trang nào thì chỉ báo đang xem trang nào, không gửi kèm nội dung
+            let pages = self.ai_pages();
+            args["slide"] = serde_json::json!(pages.first().copied().unwrap_or(self.idx));
+            args["pages"] = serde_json::json!(pages);
         }
         if !self.ai.picked_skills.is_empty() {
             args["skills"] = serde_json::json!(self.ai.picked_skills);
@@ -2055,12 +2071,11 @@ impl App {
                     }
                     self.select_anchor = Some(anc);
                 } else if self.ctrl {
-                    if !self.multi_slides.remove(&target) {
-                        self.multi_slides.insert(target);
-                    }
+                    self.toggle_page(target);
                     self.select_anchor = Some(target);
                 } else {
                     self.multi_slides.clear();
+                    self.page_picked = true;
                     self.select_anchor = Some(target);
                 }
                 self.idx = target;
@@ -2070,9 +2085,7 @@ impl App {
             Msg::ToggleMultiSlide(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
                 let target = i.min(last);
-                if !self.multi_slides.remove(&target) {
-                    self.multi_slides.insert(target);
-                }
+                self.toggle_page(target);
                 self.select_anchor = Some(target);
                 Task::none()
             }
@@ -2083,6 +2096,7 @@ impl App {
             }
             Msg::ClearMultiSlides => {
                 self.multi_slides.clear();
+                self.page_picked = false;
                 Task::none()
             }
             Msg::ToggleAiPagePicker => {
@@ -2870,8 +2884,8 @@ impl App {
             2730 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
             2742 => self.update(Msg::AiMore),
             2750 => { mark("aimore"); Task::none() }
-            2756 => self.update(Msg::ToggleAiPagePicker),
-            2764 => { mark(&format!("aipick chon={:?}", self.multi_slides)); Task::none() }
+            2756 => { let _ = self.update(Msg::ClearMultiSlides); self.update(Msg::ToggleAiPagePicker) }
+            2764 => { mark(&format!("aipick chon={:?}", self.ai_pages())); Task::none() }
             2774 => {
                 let _ = self.update(Msg::ToggleMultiSlide(0));
                 self.ai.msgs = vec![
@@ -2880,7 +2894,7 @@ impl App {
                 ];
                 Task::none()
             }
-            2786 => { mark(&format!("aichat chon={:?}", self.multi_slides)); Task::none() }
+            2786 => { mark(&format!("aichat chon={:?}", self.ai_pages())); Task::none() }
             2800 => {
                 // chỉ trong bộ nhớ (không ghi vào gói slide đang thử)
                 if let Ok(f) = serde_json::from_value::<deck::forms::Form>(crate::formsctl::sample_form()) { self.engage.forms.push(deck::forms::Form { slide: 2, auto_open: true, ..f }) }
@@ -3081,4 +3095,22 @@ fn dirs_next_download() -> Option<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from)?;
     let d = home.join("Downloads");
     Some(if d.is_dir() { d } else { home })
+}
+
+/// Xem [`App::ai_pages`].
+fn pages_for_ai(ticked: &std::collections::BTreeSet<usize>, picked: bool, idx: usize) -> Vec<usize> {
+    if !ticked.is_empty() { ticked.iter().copied().collect() } else if picked { vec![idx] } else { vec![] }
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::pages_for_ai;
+
+    #[test]
+    fn moi_mo_chua_chon_trang() {
+        let none = Default::default();
+        assert!(pages_for_ai(&none, false, 0).is_empty());
+        assert_eq!(pages_for_ai(&none, true, 3), vec![3]);
+        assert_eq!(pages_for_ai(&[1, 2].into(), true, 3), vec![1, 2]);
+    }
 }
