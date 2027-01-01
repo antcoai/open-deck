@@ -6,6 +6,8 @@
 set -uo pipefail
 BIN=$1 DECK=$2 OUT=$3; mkdir -p "$OUT/home/decks"
 cp -r "$DECK" "$OUT/home/decks/" 2>/dev/null
+# kịch bản có sửa và lưu slide: chỉ làm trên bản sao, không đụng bộ slide gốc
+DECK=$(realpath "$OUT/home/decks/$(basename "$DECK")")
 # máy chủ phòng riêng cho bước chia sẻ (nếu đã build opendeck-relay cạnh app)
 RELAY_BIN=${RELAY_BIN:-$(dirname "$BIN")/opendeck-relay}
 if [[ -x $RELAY_BIN ]]; then
@@ -57,7 +59,7 @@ OPENDECK_HOME="$OUT/home" OPENDECK_SELFTEST="$DECK" "$BIN" 2>"$OUT/stderr.txt" |
     DISPLAY= timeout 25 google-chrome --headless=new --disable-gpu --no-first-run --user-data-dir="$OUT/chrome-$b" --hide-scrollbars \
       --window-size=390,844 --force-device-scale-factor=2 --timeout=3000 --screenshot="$OUT/$b.png" "$rest" >/dev/null 2>&1 &
   fi
-  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|editlangs|editshare|quizlobby|quizq|quizreveal|quizboard|quizdraw|collect|data|datacollect|maudeck|mau|mauadd|kho|khofield|khoadd|maket|maketnew|maketmenu|maketmine|maketngang|accout|accin|searchbar|searchtyped|deckrail|deckshare|deckforms|editrail|sharenew|share|sharelogin|cloudlogin|cloudpopup|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2|webdeck|webphone|webedit|webedit2|webshare)$ ]]; then
+  if [[ $a == MARK && $b =~ ^(home|videos|deck|menu|exportpanel|show|remotepop|engage|engageforms|overlay|ovbars|ovtext|ovscale|editforms|editforms2|editlangs|editshare|quizlobby|quizq|quizreveal|quizboard|quizdraw|collect|data|datacollect|maudeck|mau|mauadd|kho|khofield|khoadd|maket|maketnew|maketmenu|maketmine|maketngang|accout|accin|searchbar|searchtyped|deckrail|deckshare|deckforms|editrail|editcomps|editaifull|propsforms|propsforms2|sharenew|share|sharelogin|cloudlogin|cloudpopup|cloudhome|cloudup|cloud|cloudconflict|cloudlist|timerpop|grid|black|end|edit|editsel|editai|aimenu|connect|guide|guide2|webdeck|webphone|webedit|webedit2|webshare)$ ]]; then
     ffmpeg -nostdin -loglevel error -y -f x11grab -video_size 2600x900 -i "$DISPLAY" -frames:v 1 "$OUT/$b.png"
   fi
 done

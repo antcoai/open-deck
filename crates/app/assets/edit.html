@@ -16,9 +16,13 @@
 *{box-sizing:border-box}
 html{color-scheme:var(--od-scheme,light)}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);overflow:hidden;font-size:13px}
-body{display:grid;grid-template-columns:minmax(0,1fr) var(--right);user-select:none;-webkit-user-select:none}
-body.noinsp{grid-template-columns:minmax(0,1fr)}
-body.noinsp .rightCol{display:none}
+body{display:grid;grid-template-columns:minmax(0,1fr) var(--right);grid-template-rows:minmax(0,1fr) var(--notes,148px) var(--status,26px);user-select:none;-webkit-user-select:none}
+body.noinsp{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+body.noinsp .rightCol,body.noinsp .notes,body.noinsp .status{display:none}
+.canvas{grid-area:1/1}
+.notes{grid-area:2/1}
+.status{grid-area:3/1}
+.rightCol{grid-column:2;grid-row:1/-1}
 svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 button{font:inherit;color:inherit;cursor:pointer}
 input,select,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-select:text}
@@ -93,6 +97,21 @@ input,select,textarea{font:inherit;color:inherit;user-select:text;-webkit-user-s
 .sel.shared{outline-color:#7c3aed}
 .sel.shared .tag{background:#7c3aed}
 .sel.shared .h{border-color:#7c3aed}
+
+/* ───── khay lời đọc dưới slide (cùng cỡ với khay gốc ở thẻ Trợ lý AI) ───── */
+.notes{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;padding:13px 14px 10px;background:var(--od-tray,var(--bg))}
+.notes .nh{position:absolute;left:0;right:0;top:0;height:7px;cursor:ns-resize;touch-action:none}
+.notes .nh:hover,.notes .nh.on{box-shadow:inset 0 2px 0 var(--od-acc,var(--acc))}
+.notes header{flex:none;display:flex;align-items:baseline;gap:10px;white-space:nowrap;overflow:hidden}
+.notes header b{font-size:13px;font-weight:600}
+.notes header span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:12px;color:var(--od-muted,var(--mut))}
+.notes header i{font-style:normal;font-size:12px;color:var(--od-muted2,var(--mut2))}
+.notes textarea{flex:1;min-height:0;width:100%;padding:4px 0;border:0;outline:0;resize:none;background:none;color:var(--od-ink,var(--txt));font-size:14.5px;line-height:1.45}
+.notes textarea::placeholder{color:var(--od-muted2,var(--mut2))}
+
+.status{display:flex;align-items:center;gap:10px;min-width:0;overflow:hidden;padding:0 14px;white-space:nowrap;font-size:11.5px;color:var(--od-muted2,var(--mut2));background:var(--od-bg,var(--bg))}
+.status span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.status b{font-weight:400;color:var(--od-ok,#15803d)}
 
 /* ───── cột phải: Thuộc tính ───── */
 .rightCol{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;border-left:1px solid var(--od-line,var(--line));background:var(--od-surface,#fff);color:var(--txt);font-size:13.5px}
@@ -174,6 +193,32 @@ window.__odApplyTheme = function(v, rw) {
     r.setProperty('--right', Math.round(rw) + 'px');
   }
 };
+// Khay lời đọc: app giữ nội dung và tự lưu; trang chỉ gửi chữ đang gõ (kèm tên file slide) và chiều cao khi kéo.
+window.__odNotes = function(o) {
+  var t = document.getElementById('notesText'), st = document.getElementById('notesState');
+  if (typeof o.h === 'number') document.documentElement.style.setProperty('--notes', Math.round(o.h) + 'px');
+  if (typeof o.text === 'string' && t) { t.dataset.file = o.file || ''; if (t.value !== o.text) t.value = o.text; }
+  if (typeof o.state === 'string' && st) st.textContent = o.state;
+  if (typeof o.label === 'string') document.getElementById('stLabel').textContent = o.label;
+  if (typeof o.saved === 'string') document.getElementById('stSaved').textContent = o.saved;
+  if (typeof o.bar === 'number') document.documentElement.style.setProperty('--status', o.bar + 'px');
+};
+document.addEventListener('DOMContentLoaded', function() {
+  var send = function(m) { if (window.ipc) window.ipc.postMessage(JSON.stringify(m)); };
+  var t = document.getElementById('notesText'), h = document.getElementById('notesGrip'), px = 0;
+  t.addEventListener('input', function() {
+    document.getElementById('notesState').textContent = '';
+    send({ kind: 'edit-notes', file: t.dataset.file || '', text: t.value });
+  });
+  h.addEventListener('pointerdown', function(e) { px = 0; h.setPointerCapture(e.pointerId); h.classList.add('on'); e.preventDefault(); });
+  h.addEventListener('pointermove', function(e) {
+    if (!h.classList.contains('on')) return;
+    px = Math.max(88, Math.min(innerHeight * 0.45, innerHeight - document.getElementById('stBar').offsetHeight - e.clientY));
+    window.__odNotes({ h: px });
+  });
+  var end = function() { if (h.classList.contains('on')) { h.classList.remove('on'); if (px) send({ kind: 'edit-notes-h', h: px }); } };
+  h.addEventListener('pointerup', end); h.addEventListener('pointercancel', end);
+});
 </script></head>
 <body class="ed">
 <section class="canvas" id="canvas">
@@ -212,6 +257,12 @@ window.__odApplyTheme = function(v, rw) {
   </div>
   <div class="loading" id="loading">Đang tải slide…</div>
 </section>
+<section class="notes">
+  <div class="nh" id="notesGrip"></div>
+  <header><b>Lời đọc · ghi chú</b><span>Hiện trên màn người trình bày và dùng làm lời đọc khi tạo video</span><i id="notesState"></i></header>
+  <textarea id="notesText" spellcheck="false" placeholder="Viết điều bạn sẽ nói ở slide này…"></textarea>
+</section>
+<footer class="status" id="stBar"><span id="stLabel"></span><b id="stSaved"></b></footer>
 <div class="rightCol" id="rightCol">
   <div class="tabs">
     <button class="tab on" data-rtab="props">Thuộc tính</button>

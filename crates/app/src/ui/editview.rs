@@ -24,7 +24,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         let on = a.ed.left == t;
         button(column![
             icon(src, 19.0, if on { p.ink } else { p.ico }),
-            text(label).size(11).font(if on { SEMI } else { MEDIUM }).color(if on { p.ink } else { p.muted }).wrapping(iced::widget::text::Wrapping::None),
+            text(label).size(10.5).font(if on { SEMI } else { MEDIUM }).color(if on { p.ink } else { p.muted }).wrapping(iced::widget::text::Wrapping::None),
         ].spacing(5).align_x(Alignment::Center).width(Length::Fill)).width(Length::Fill).padding([9, 0]).style(if on { rail_on } else { flat }).on_press(Msg::EditLeft(t))
     };
     container(column![
@@ -33,7 +33,7 @@ pub fn rail(a: &App) -> Element<'_, Msg> {
         item(ic::FORM, "Biểu mẫu", LeftTab::Forms),
         item(ic::GLOBE, "Ngôn ngữ", LeftTab::Langs),
         item(ic::SHARE, "Chia sẻ", LeftTab::Share),
-    ].spacing(4)).width(EDIT_RAIL).height(Length::Fill).padding([8, 3]).into()
+    ].spacing(4)).width(EDIT_RAIL).height(Length::Fill).padding([8, 5]).into()
 }
 
 fn tabs<'a>(items: Vec<Element<'a, Msg>>) -> Element<'a, Msg> {
@@ -121,41 +121,55 @@ fn slide_list(a: &App) -> Element<'_, Msg> {
     ].into()
 }
 
+/// Hình minh hoạ của thành phần dựng sẵn; khối người dùng tự lưu dùng hình chung.
+fn comp_icon(id: &str) -> &'static str {
+    match id {
+        "title" => ic::CTITLE, "kicker" => ic::CKICKER, "para" => ic::CPARA, "lead" => ic::CLEAD, "ticks" => ic::CTICKS,
+        "pill" => ic::CPILL, "card" => ic::CCARD, "bignum" => ic::CBIGNUM, "stat" => ic::CSTAT, "bar" => ic::CBAR,
+        "box" => ic::CBOX, "darkbox" => ic::CDARKBOX, "line" => ic::CLINE, "icon" => ic::CICON, "browser" => ic::CBROWSER,
+        _ => ic::CCUSTOM,
+    }
+}
+
+/// Ô thành phần: hình ở trên, tên ở dưới (tối đa hai dòng).
+fn comp_tile(comp: &edit::Component) -> Element<'_, Msg> {
+    let p = pal();
+    let face = column![
+        icon(comp_icon(&comp.id), 20.0, p.ico),
+        container(text(comp.name.clone()).size(11.5).font(MEDIUM).color(p.ink).line_height(1.2).align_x(Alignment::Center)).center_x(Length::Fill).height(28).align_y(Alignment::Center),
+    ].spacing(5).align_x(Alignment::Center).width(Length::Fill);
+    let b = button(container(face).center_y(Length::Fill)).width(Length::Fill).height(74).padding([0, 5]).style(strip_btn).on_press(Msg::PlaceComp(comp.id.clone(), comp.name.clone()));
+    if comp.builtin { return b.into() }
+    let del = button(container(icon(ic::WCLOSE, 7.0, p.muted2)).center(20)).padding(0).style(flat).on_press(Msg::DeleteComp(comp.id.clone()));
+    iced::widget::stack![b, container(del).width(Length::Fill).align_x(Alignment::End).padding(3)].into()
+}
+
 fn comp_list(a: &App) -> Element<'_, Msg> {
     let p = pal();
-    let add = |src: &'static str, label: &'static str, m: Msg| button(container(row![icon(src, 16.0, p.ink), text(label).size(14).font(SEMI)].spacing(7).align_y(Alignment::Center)).center_x(Length::Fill))
-        .width(Length::Fill).height(38).padding(0).style(small).on_press(m);
-    let mut c = Column::new().spacing(8).padding([12, 10]);
-    c = c.push(row![add(ic::BTEXT, "Chữ", Msg::PlaceComp("para".into(), "Khối chữ".into())), add(ic::BIMAGE, "Ảnh", Msg::AddImage)].spacing(8));
+    let quick = |src: &'static str, label: &'static str, m: Msg| button(
+        container(row![icon(src, 16.0, p.ico), text(label).size(13).font(SEMI).color(p.ink).wrapping(iced::widget::text::Wrapping::None)].spacing(7).align_y(Alignment::Center))
+            .center_x(Length::Fill).center_y(Length::Fill)
+    ).width(Length::Fill).height(36).padding(0).style(strip_btn).on_press(m);
+    // lề phải rộng hơn để thanh cuộn không đè lên ô
+    let mut c = Column::new().spacing(8).padding(iced::Padding { top: 8.0, right: 14.0, bottom: 12.0, left: 8.0 });
+    c = c.push(row![quick(ic::BTEXT, "Chữ", Msg::PlaceComp("para".into(), "Khối chữ".into())), quick(ic::BIMAGE, "Ảnh", Msg::AddImage)].spacing(8));
     c = c.push(row![
-        button(container(text("Kho").size(12).font(SEMI).color(p.acc).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill))
-            .width(Length::FillPortion(2))
-            .padding([6, 4])
-            .style(outline)
-            .on_press(Msg::Vault(super::vault::VaultMsg::Open)),
-        button(container(text("Gợi ý").size(12).font(SEMI).color(p.blue).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill))
-            .width(Length::FillPortion(2))
-            .padding([6, 4])
-            .style(outline)
-            .on_press(Msg::Vault(super::vault::VaultMsg::OpenSuggest(super::vault::SuggestSource::CurrentSlide))),
-        button(container(text("Lưu khối").size(12).font(SEMI).color(p.ink).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill))
-            .width(Length::FillPortion(3))
-            .padding([6, 4])
-            .style(small)
-            .on_press(Msg::Vault(super::vault::VaultMsg::CaptureSelected)),
-    ].spacing(5));
-    c = c.push(text("Bấm 1 lần chọn vị trí · Bấm đúp thả giữa").size(11).color(p.muted2));
-    let mut group = String::new();
-    for comp in &a.ed.comps {
-        if comp.group != group {
-            group = comp.group.clone();
-            c = c.push(container(text(group.to_uppercase()).size(11).font(BOLD).color(p.muted2)).padding(iced::Padding { top: 8.0, ..Default::default() }));
+        quick(ic::VAULT, "Kho", Msg::Vault(super::vault::VaultMsg::Open)),
+        quick(ic::CIDEA, "Gợi ý", Msg::Vault(super::vault::VaultMsg::OpenSuggest(super::vault::SuggestSource::CurrentSlide))),
+    ].spacing(8));
+    c = c.push(text("Bấm rồi chọn chỗ đặt trên slide. Bấm đúp để đặt giữa slide.").size(11.5).color(p.muted2));
+    for g in a.ed.comps.chunk_by(|x, y| x.group == y.group) {
+        c = c.push(container(text(g[0].group.clone()).size(12).font(SEMI).color(p.muted)).padding(iced::Padding { top: 6.0, ..Default::default() }));
+        for pair in g.chunks(2) {
+            let second: Element<Msg> = pair.get(1).map(comp_tile).unwrap_or_else(|| Space::new().width(Length::Fill).into());
+            c = c.push(row![comp_tile(&pair[0]), second].spacing(8));
         }
-        let mut r = row![text(comp.name.clone()).size(13).color(p.ink), Space::new().width(Length::Fill)].align_y(Alignment::Center);
-        if !comp.builtin { r = r.push(button(text("×").size(14).color(p.muted2)).padding([0, 6]).style(flat).on_press(Msg::DeleteComp(comp.id.clone()))); }
-        c = c.push(button(r).width(Length::Fill).padding([9, 10]).style(small).on_press(Msg::PlaceComp(comp.id.clone(), comp.name.clone())));
     }
-    crate::ui::style::scroll(c).height(Length::Fill).into()
+    column![
+        crate::ui::style::scroll(c).height(Length::Fill),
+        container(button(container(text("Lưu khối đang chọn").size(13).font(SEMI).wrapping(iced::widget::text::Wrapping::None)).center_x(Length::Fill).center_y(Length::Fill))
+            .width(Length::Fill).height(36).padding(0).style(strip_btn).on_press(Msg::Vault(super::vault::VaultMsg::CaptureSelected))).padding(8),
+    ].into()
 }
 
 fn notes(a: &App) -> Element<'_, Msg> {
@@ -198,25 +212,9 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         ]);
     }
     let right_tabs = || container(tabs(vec![tab("Thuộc tính", props, Msg::EditRight(RightTab::Props)), tab("Trợ lý AI", !props, Msg::EditRight(RightTab::Ai))])).width(rw).style(fill(p.bg));
-    // hàng thẻ: phần trên khung sửa để trống (cùng màu nền), thẻ nằm trên cột phải
-    let tabs_row = row![container(Space::new()).width(Length::Fill).height(EDIT_TABS).style(fill(p.stage)), right_tabs()];
-    let center: Element<Msg> = if a.ed.left == LeftTab::Forms {
-        // thẻ Biểu mẫu: trình soạn gốc thay cho khung sửa slide (webview ẩn)
-        container(super::forms::center(a)).width(Length::Fill).height(Length::Fill).style(fill(p.stage)).into()
-    } else if a.center_form() {
-        container(super::i18n::table(a)).width(Length::Fill).height(Length::Fill).style(fill(p.stage)).into()
-    } else if props {
-        // webview phủ khung sửa + bảng thuộc tính
-        column![tabs_row, container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.stage)), container(notes(a)).style(fill(p.stage))].into()
-    } else {
-        row![
-            column![container(Space::new()).width(Length::Fill).height(EDIT_TABS).style(fill(p.stage)), container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.stage)), container(notes(a)).style(fill(p.stage))].width(Length::Fill),
-            super::split_handle(a, DragSplit::EditRight, true),
-            column![right_tabs(), container(super::ai::chat(a)).width(rw - 5.0).height(Length::Fill).style(fill(p.surface))].width(rw - 5.0),
-        ].into()
-    };
     let saved = a.ed.saved.as_ref().map(|(t, _)| t.clone()).unwrap_or_default();
     let other_lock = if a.collab.connected { a.collab.is_locked_by_other(a.idx) } else { None };
+    let locked = other_lock.is_some();
     let status: Element<'_, Msg> = if let Some(lock) = other_lock {
         let unlock_btn = button(text("Xin mở khoá").size(11.0).font(SEMI).color(Color::WHITE).wrapping(iced::widget::text::Wrapping::None))
             .padding([2, 8])
@@ -268,7 +266,27 @@ pub fn view(a: &App) -> Element<'_, Msg> {
         .style(fill(p.bg))
         .into()
     };
-    column![body.push(container(center).width(Length::Fill).height(Length::Fill)).height(Length::Fill), status].into()
+    // dải khoá slide chạy ngang cả cửa sổ; bình thường dòng trạng thái chỉ nằm dưới slide để hai cột bên cao sát đáy
+    let (bar, banner): (Element<Msg>, Element<Msg>) = if locked { (Space::new().into(), status) } else { (status, Space::new().into()) };
+    let center: Element<Msg> = if a.ed.left == LeftTab::Forms {
+        // thẻ Biểu mẫu: trình soạn gốc thay cho khung sửa slide (webview ẩn)
+        column![container(super::forms::center(a)).width(Length::Fill).height(Length::Fill).style(fill(p.stage)), bar].into()
+    } else if a.center_form() {
+        column![container(super::i18n::table(a)).width(Length::Fill).height(Length::Fill).style(fill(p.stage)), bar].into()
+    } else if props {
+        // webview phủ hết vùng này (khung sửa, khay ghi chú, bảng thuộc tính cao tới đáy); phần gốc chỉ lộ ra khi webview tạm ẩn
+        row![
+            column![container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.stage)), notes(a), bar].width(Length::Fill),
+            column![right_tabs(), container(Space::new()).width(rw).height(Length::Fill).style(fill(p.surface))].width(rw),
+        ].into()
+    } else {
+        row![
+            column![container(Space::new()).width(Length::Fill).height(EDIT_TABS).style(fill(p.stage)), container(Space::new()).width(Length::Fill).height(Length::Fill).style(fill(p.stage)), container(notes(a)).style(fill(p.stage)), bar].width(Length::Fill),
+            super::split_handle(a, DragSplit::EditRight, true),
+            column![right_tabs(), container(super::ai::chat(a)).width(rw - 5.0).height(Length::Fill).style(fill(p.surface))].width(rw - 5.0),
+        ].into()
+    };
+    column![body.push(container(center).width(Length::Fill).height(Length::Fill)).height(Length::Fill), banner].into()
 }
 
 /// Bấm ra ngoài để đóng (dùng chung cho lớp phủ).

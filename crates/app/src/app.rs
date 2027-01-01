@@ -55,6 +55,8 @@ pub struct EditState {
     pub notes_file: Option<String>,
     pub notes_at: Option<Instant>,
     pub notes_state: String,
+    /// dòng trạng thái đã gửi sang trang sửa (chỉ gửi lại khi đổi)
+    pub bar_sent: String,
     pub comps: Vec<edit::Component>,
 }
 
@@ -537,7 +539,7 @@ impl App {
             main, size, dirs, prefs, rail_open_w: if rail_w >= layout::RAIL_LABEL_THRESHOLD { rail_w } else { 200.0 }, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_new: false, covers: HashMap::new(), cover_busy: false, cover_tried: Default::default(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), bar_sent: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -653,7 +655,7 @@ impl App {
                 // vì vừa dời vừa hiện lại thì webview vẽ lệch
                 v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, self.edit_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
                 let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && !self.center_form();
-                v.push((Slot::Edit, self.main, layout::edit_view_custom(w, h, self.side, self.ed.right == RightTab::Props, self.edit_left_ratio, self.edit_right_ratio, self.notes_ratio), evis, None, None, 0, none(), String::new()));
+                v.push((Slot::Edit, self.main, layout::edit_view_custom(w, h, self.side, self.ed.right == RightTab::Props, self.edit_locked(), self.edit_left_ratio, self.edit_right_ratio, self.notes_ratio), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
             }
             Some(s) => {
@@ -729,6 +731,7 @@ impl App {
             if st.ready && slot == Slot::Edit && bounds.is_some() {
                 let rw = layout::edit_right_w(self.size.width, self.edit_right_ratio);
                 js.push(crate::ui::style::webview_theme_script(crate::ui::style::pal(), Some(rw)));
+                js.push(format!("window.__odNotes&&window.__odNotes({});", serde_json::json!({ "h": layout::notes_h(self.size.height, self.notes_ratio) })));
             }
             if bounds.is_none() && visible.is_none() && js.is_empty() { continue }
             let js_head: Vec<&str> = js.iter().map(|s| s.split('(').next().unwrap_or(s.as_str())).collect();
@@ -931,7 +934,33 @@ impl App {
             let config = !d.root.join("deck.json").exists() && d.root.join("assets/config.js").exists();
             serde_json::json!({"title": sl.title, "transition": sl.transition, "transitionDuration": sl.transition_duration, "config": config}).to_string()
         })).unwrap_or_default();
-        self.edit_js(web::call("edit_load", &[f.into(), (self.idx as u32).into(), select.into(), meta.into()]))
+        Task::batch([self.edit_js(web::call("edit_load", &[f.into(), (self.idx as u32).into(), select.into(), meta.into()])), self.notes_js()])
+    }
+
+    /// Slide đang mở có người khác giữ khoá.
+    pub(crate) fn edit_locked(&self) -> bool { self.collab.connected && self.collab.is_locked_by_other(self.idx).is_some() }
+
+    /// Dòng trạng thái dưới slide ở thẻ Thuộc tính do trang sửa vẽ: gửi khi đổi; đổi trạng thái khoá thì dời lại khung.
+    fn edit_bar(&mut self) -> Task<Msg> {
+        if self.page != Page::Edit || !self.ed.ready { return Task::none() }
+        let lock = self.edit_locked();
+        let o = serde_json::json!({
+            "label": self.ed.sel_label, "saved": self.ed.saved.as_ref().map(|x| x.0.as_str()).unwrap_or(""),
+            "bar": if lock { 0.0 } else { layout::EDIT_STATUS },
+        }).to_string();
+        if o == self.ed.bar_sent { return Task::none() }
+        let js = format!("window.__odNotes&&window.__odNotes({o});");
+        self.ed.bar_sent = o;
+        Task::batch([self.edit_js(js), self.sync()])
+    }
+
+    /// Đẩy lời đọc và chiều cao khay sang trang sửa (thẻ Thuộc tính vẽ khay này trong trang).
+    fn notes_js(&self) -> Task<Msg> {
+        let o = serde_json::json!({
+            "h": layout::notes_h(self.size.height, self.notes_ratio), "file": self.ed.notes_file,
+            "text": self.ed.notes.text().trim_end_matches('\n'), "state": self.ed.notes_state,
+        });
+        self.edit_js(format!("window.__odNotes&&window.__odNotes({o});"))
     }
 
     /// Đồng bộ bộ slide từ trình sửa (tiêu đề, ghi chú, thứ tự slide đổi).
@@ -954,7 +983,10 @@ impl App {
         let Some(s) = self.deck.as_ref().and_then(|d| d.slides.get(self.idx)).cloned() else { return };
         if self.ed.notes_file.as_deref() == Some(s.file.as_str()) { return }
         self.save_notes();
+        // nạp lại đúng nội dung đang có: giữ con trỏ và chữ "Đã lưu"
+        let same = self.ed.notes_file.is_none() && self.ed.notes.text().trim() == s.notes.trim();
         self.ed.notes_file = Some(s.file.clone());
+        if same { return }
         self.ed.notes = text_editor::Content::with_text(&s.notes);
         self.ed.notes_state.clear();
     }
@@ -977,6 +1009,7 @@ impl App {
     fn edit_msg(&mut self, v: &serde_json::Value) -> Task<Msg> {
         match v["kind"].as_str().unwrap_or("") {
             "edit-ready" => {
+                self.ed.bar_sent.clear();
                 self.ed.ready = true;
                 // trang sửa mặc định hiện bảng Thuộc tính: báo ngay thẻ đang mở (vd vào thẳng thẻ Trợ lý AI)
                 let r = self.ed.right;
@@ -1006,6 +1039,22 @@ impl App {
                 let comment_id = v["commentId"].as_str().unwrap_or("").to_string();
                 let resolved = v["resolved"].as_bool().unwrap_or(true);
                 crate::collabctl::handle(self, crate::collabctl::CollabMsg::ResolvePin { comment_id, resolved })
+            }
+            "edit-notes" => {
+                // gõ xong mới đổi slide: bỏ chữ của slide khác
+                if v["file"].as_str() == self.ed.notes_file.as_deref() {
+                    self.ed.notes = text_editor::Content::with_text(v["text"].as_str().unwrap_or(""));
+                    self.ed.notes_at = Some(Instant::now());
+                    self.ed.notes_state.clear();
+                }
+                Task::none()
+            }
+            "edit-notes-h" => {
+                let r = v["h"].as_f64().unwrap_or(0.0) as f32 / self.size.height.max(1.0);
+                self.notes_ratio = r.clamp(layout::MIN_NOTES_RATIO, layout::MAX_NOTES_RATIO);
+                self.prefs.set_notes_ratio(self.notes_ratio);
+                self.save_prefs();
+                Task::batch([self.notes_js(), self.sync()])
             }
             "edit-sel" => { self.ed.sel_label = v["label"].as_str().unwrap_or("").to_string(); Task::none() }
             "status" => { self.ed.sel_label = v["text"].as_str().unwrap_or("").to_string(); Task::none() }
@@ -1182,7 +1231,8 @@ impl App {
                     self.deck = Some(nd);
                     if let Some(st) = self.views.get_mut(&Slot::Preview) { st.file = None; st.prefetch = None; }
                 }
-                self.ed.notes_file = None;
+                // đang gõ lời đọc dở (chưa kịp tự lưu) thì giữ chữ của người dùng, không nạp lại từ file
+                if self.ed.notes_at.is_none() { self.ed.notes_file = None; }
                 let t = if self.page == Page::Edit { self.edit_load("") } else { Task::none() };
                 Task::batch([t, self.sync()])
             }
@@ -2365,6 +2415,7 @@ impl App {
                     self.edit_js(web::call("edit_cmd", &["inspector".into(), serde_json::json!({"show": show}).to_string().into()])),
                     self.sync(),
                 ];
+                if show { tasks.push(self.notes_js()) }
                 if !show {
                     tasks.push(web::focus_host(self.main, Msg::Ignore));
                 }
@@ -2690,8 +2741,13 @@ impl App {
         crate::ui::diff_review::tick_status(self);
         t.push(crate::i18nctl::tick(self));
         t.push(crate::collabctl::tick(self));
-        if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) { self.save_notes() }
+        if self.ed.notes_at.is_some_and(|at| at.elapsed() > Duration::from_millis(800)) {
+            self.save_notes();
+            let st = serde_json::json!({ "state": self.ed.notes_state });
+            t.push(self.edit_js(format!("window.__odNotes&&window.__odNotes({st});")));
+        }
         if self.ed.saved.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_secs(4)) { self.ed.saved = None }
+        t.push(self.edit_bar());
         // "Đã xuất xong" tự đóng sau 12 giây
         if self.export.as_ref().is_some_and(|x| matches!(x.state, XState::Done(_)) && x.shown_at.elapsed() > Duration::from_secs(12)) { self.export = None }
         if self.toast.as_ref().is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(3200)) { self.toast = None }
@@ -2821,9 +2877,10 @@ impl App {
                 Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::EditLeft(LeftTab::Forms))])
             }
             2840 => { mark("editforms"); Task::none() }
-            2843 => self.update(Msg::EditLeft(LeftTab::Langs)),
-            2856 => { mark("editlangs"); Task::none() }
-            2860 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start))]),
+            2870 => { mark("editforms2"); Task::none() }
+            2876 => self.update(Msg::EditLeft(LeftTab::Langs)),
+            2890 => { mark("editlangs"); Task::none() }
+            2894 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start))]),
             2900 => self.update(Msg::Menu(Some(Menu::Ai))),
             2960 => { mark("aimenu"); Task::none() }
             3000 => { self.menu = None; self.update(Msg::Ac(Ac::Open)) }
@@ -2962,7 +3019,18 @@ impl App {
             7090 => { mark(&format!("deckback page={:?} left={:?}", self.page, self.ed.left)); Task::none() }
             7100 => self.update(Msg::EditOpen),
             7180 => { mark("editrail"); Task::none() }
-            7200 => self.update(Msg::CloseRequested(self.main)),
+            7200 => self.update(Msg::EditLeft(LeftTab::Comps)),
+            7230 => { mark(&format!("editcomps n={}", self.ed.comps.len())); Task::none() }
+            // gõ lời đọc ngay trong trang sửa: phải về app, tự lưu rồi báo "Đã lưu"
+            7250 => self.edit_js("(()=>{const t=document.getElementById('notesText');t.value='Lời đọc gõ trong trang';t.dispatchEvent(new Event('input'))})()".into()),
+            7370 => { mark(&format!("editnotes luu={:?} state={:?}", self.deck.as_ref().map(|d| d.slides[self.idx].notes.clone()), self.ed.notes_state)); Task::none() }
+            7390 => self.update(Msg::EditRight(RightTab::Ai)),
+            7430 => { mark("editaifull"); Task::none() }
+            // từ khung sửa sang Biểu mẫu: webview ẩn đi, phần gốc phải vẽ lại ngay
+            7510 => Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::EditLeft(LeftTab::Forms))]),
+            7530 => { mark("propsforms"); Task::none() }
+            7650 => { mark("propsforms2"); Task::none() }
+            7670 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }
