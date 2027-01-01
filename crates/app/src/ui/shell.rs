@@ -217,7 +217,8 @@ pub fn header(a: &App) -> Element<'_, Msg> {
 /// Nút thu gọn / mở rộng thanh bên.
 fn rail_toggle(a: &App) -> Element<'_, Msg> {
     let wide = a.rail_w >= layout::RAIL_LABEL_THRESHOLD;
-    let src = match (a.rail_right, wide) { (false, true) => ic::RAIL_L_CLOSE, (false, false) => ic::RAIL_L_OPEN, (true, true) => ic::RAIL_R_CLOSE, (true, false) => ic::RAIL_R_OPEN };
+    // cùng icon với nút ẩn/hiện cột slide trong màn sửa
+    let src = if a.rail_right { ic::BSIDE_R } else { ic::BSIDE };
     icon_btn(src, if wide { "Thu gọn thanh bên" } else { "Mở rộng thanh bên" }, Some(Msg::RailToggle))
 }
 
