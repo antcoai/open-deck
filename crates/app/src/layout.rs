@@ -13,17 +13,9 @@ impl R {
 /// Thanh trên của cửa sổ chính
 pub const HEADER: f32 = 44.0;
 /// Rail biểu tượng bên trái (--rail)
-pub const RAIL: f32 = 56.0;
 pub const RAIL_MIN: f32 = 56.0;
 pub const RAIL_MAX: f32 = 220.0;
 pub const RAIL_LABEL_THRESHOLD: f32 = 110.0;
-/// Khay ghi chú dưới slide (header.css: 150px)
-#[cfg(test)]
-pub const NOTES: f32 = 150.0;
-
-pub const MIN_DECK_LEFT_RATIO: f32 = 0.14;
-pub const MAX_DECK_LEFT_RATIO: f32 = 0.34;
-pub const DEFAULT_DECK_LEFT_RATIO: f32 = 0.177;
 
 pub const MIN_EDIT_LEFT_RATIO: f32 = 0.13;
 pub const MAX_EDIT_LEFT_RATIO: f32 = 0.32;
@@ -37,40 +29,16 @@ pub const MIN_NOTES_RATIO: f32 = 0.10;
 pub const MAX_NOTES_RATIO: f32 = 0.42;
 pub const DEFAULT_NOTES_RATIO: f32 = 0.18;
 
-/// Cột ảnh thu nhỏ: clamp(230px, 17.7vw, 260px)
-#[cfg(test)]
-pub fn side(win_w: f32) -> f32 { (win_w * 0.177).clamp(230.0, 260.0) }
-
-pub fn side_w(win_w: f32, ratio: f32) -> f32 {
-    let r = ratio.clamp(MIN_DECK_LEFT_RATIO, MAX_DECK_LEFT_RATIO);
-    (win_w * r).clamp(190.0, (win_w * 0.40).max(240.0))
-}
-
 pub fn notes_h(win_h: f32, ratio: f32) -> f32 {
     let r = ratio.clamp(MIN_NOTES_RATIO, MAX_NOTES_RATIO);
     (win_h * r).clamp(88.0, (win_h * 0.45).max(120.0))
 }
 
 /// Vùng slide xem trước ở màn bộ slide (webview phủ cả vùng, sân khấu tự chừa lề 28px).
-#[cfg(test)]
-pub fn deck_preview(win_w: f32, win_h: f32, side_shown: bool) -> R {
-    deck_preview_at(win_w, win_h, side_shown, RAIL, false)
-}
-
-#[cfg(test)]
-pub fn deck_preview_at(win_w: f32, win_h: f32, side_shown: bool, rail_w: f32, rail_right: bool) -> R {
-    let side_w = if side_shown { side(win_w) } else { 0.0 };
-    let x = if rail_right { side_w } else { rail_w + side_w };
-    let w = (win_w - side_w - rail_w).max(1.0);
-    R { x, y: HEADER, w, h: (win_h - HEADER - NOTES).max(1.0) }
-}
-
-pub fn deck_preview_custom(win_w: f32, win_h: f32, side_shown: bool, rail_w: f32, rail_right: bool, left_ratio: f32, notes_ratio: f32) -> R {
-    let sw = if side_shown { side_w(win_w, left_ratio) } else { 0.0 };
-    let nh = notes_h(win_h, notes_ratio);
-    let x = if rail_right { sw } else { rail_w + sw };
-    let w = (win_w - sw - rail_w).max(1.0);
-    R { x, y: HEADER, w, h: (win_h - HEADER - nh).max(1.0) }
+/// Cột trái dùng chung độ rộng với màn sửa để chuyển qua lại không bị nhảy.
+pub fn deck_preview_custom(win_w: f32, win_h: f32, side_shown: bool, left_ratio: f32, notes_ratio: f32) -> R {
+    let x = if side_shown { edit_left_w(win_w, left_ratio) } else { 0.0 };
+    R { x, y: HEADER, w: (win_w - x).max(1.0), h: (win_h - HEADER - notes_h(win_h, notes_ratio)).max(1.0) }
 }
 
 // ── màn sửa slide (editor.css) ──
@@ -127,19 +95,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn side_column_clamps() {
-        assert_eq!(side(1000.0), 230.0);
-        assert_eq!(side(1400.0), 247.8);
-        assert_eq!(side(3000.0), 260.0);
-    }
-
-    #[test]
-    fn preview_fills_right_of_side() {
-        let r = deck_preview(1280.0, 820.0, true);
-        assert_eq!((r.x, r.y), (RAIL + 230.0, HEADER));
-        assert_eq!(r.right(), 1280.0);
-        assert_eq!(r.bottom(), 820.0 - NOTES);
-        assert_eq!(deck_preview(1280.0, 820.0, false).x, RAIL);
+    fn deck_and_edit_share_left_column() {
+        for side in [true, false] {
+            let d = deck_preview_custom(1280.0, 820.0, side, 0.2, 0.18);
+            let e = edit_view_custom(1280.0, 820.0, side, true, 0.2, 0.24, 0.18);
+            assert_eq!((d.x, d.y, d.right()), (e.x, e.y, 1280.0));
+        }
     }
 
     #[test]
@@ -155,11 +116,10 @@ mod tests {
 
     #[test]
     fn custom_ratios_stay_positive_and_clamped() {
-        let p = deck_preview_custom(1280.0, 820.0, true, 188.0, false, 0.99, 0.99);
+        let p = deck_preview_custom(1280.0, 820.0, true, 0.99, 0.99);
         assert!(p.w > 100.0 && p.h > 100.0);
         let e = edit_view_custom(1280.0, 820.0, true, false, 0.01, 0.99, 0.01);
         assert!(e.w > 100.0 && e.h > 100.0);
-        assert!(side_w(1280.0, 0.0) >= 190.0);
         assert!(notes_h(820.0, 0.0) >= 88.0);
     }
 }

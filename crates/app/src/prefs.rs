@@ -145,20 +145,13 @@ impl Prefs {
     pub fn ui_theme(&self) -> String { self.raw.get("uiTheme").and_then(Value::as_str).unwrap_or("paper").to_string() }
     pub fn set_ui_theme(&mut self, id: &str) { self.raw.insert("uiTheme".into(), json!(id)); }
     pub fn rail_width(&self) -> f32 {
-        self.raw.get("railWidth").and_then(Value::as_f64).unwrap_or(crate::layout::RAIL as f64).clamp(crate::layout::RAIL_MIN as f64, crate::layout::RAIL_MAX as f64) as f32
+        self.raw.get("railWidth").and_then(Value::as_f64).unwrap_or(crate::layout::RAIL_MIN as f64).clamp(crate::layout::RAIL_MIN as f64, crate::layout::RAIL_MAX as f64) as f32
     }
     pub fn set_rail_width(&mut self, w: f32) {
         self.raw.insert("railWidth".into(), json!(w.clamp(crate::layout::RAIL_MIN, crate::layout::RAIL_MAX).round()));
     }
     pub fn rail_right(&self) -> bool { self.raw.get("railRight").and_then(Value::as_bool).unwrap_or(false) }
     pub fn set_rail_right(&mut self, right: bool) { self.raw.insert("railRight".into(), json!(right)); }
-    pub fn deck_left_ratio(&self) -> f32 {
-        self.raw.get("deckLeftRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_DECK_LEFT_RATIO as f64)
-            .clamp(crate::layout::MIN_DECK_LEFT_RATIO as f64, crate::layout::MAX_DECK_LEFT_RATIO as f64) as f32
-    }
-    pub fn set_deck_left_ratio(&mut self, r: f32) {
-        self.raw.insert("deckLeftRatio".into(), json!(r.clamp(crate::layout::MIN_DECK_LEFT_RATIO, crate::layout::MAX_DECK_LEFT_RATIO)));
-    }
     pub fn edit_left_ratio(&self) -> f32 {
         self.raw.get("editLeftRatio").and_then(Value::as_f64).unwrap_or(crate::layout::DEFAULT_EDIT_LEFT_RATIO as f64)
             .clamp(crate::layout::MIN_EDIT_LEFT_RATIO as f64, crate::layout::MAX_EDIT_LEFT_RATIO as f64) as f32

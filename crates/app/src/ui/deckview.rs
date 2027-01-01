@@ -1,7 +1,7 @@
 //! Màn bộ slide đã mở: cột ảnh thu nhỏ, slide xem trước (webview), khay ghi chú (home.html #deckView).
 
 use super::style::*;
-use crate::app::{App, DragSplit, Msg};
+use crate::app::{App, DragSplit, LeftTab, Msg};
 use crate::layout;
 use iced::widget::{button, column, container, image, row, text, Column, Space};
 use iced::{Alignment, Element, Length};
@@ -27,11 +27,12 @@ pub fn view(a: &App) -> Element<'_, Msg> {
     let nh = layout::notes_h(a.size.height, a.notes_ratio);
     let mut body = row![];
     if a.side {
-        let sw = layout::side_w(a.size.width, a.deck_left_ratio);
-        let tw = (sw - 65.0).max(80.0); // .list 8+12, .it2 4+4, số 20, khe 6, thanh cuộn
-        let mut list = Column::new().spacing(10).padding(iced::Padding { top: 18.0, right: 16.0, bottom: 20.0, left: 12.0 });
+        // cùng dải thẻ và độ rộng với màn sửa, nên bấm Chỉnh sửa thì cột trái đứng yên
+        let sw = layout::edit_left_w(a.size.width, a.edit_left_ratio);
+        let tw = super::editview::strip_thumb_w(a);
+        let mut list = Column::new().padding(iced::Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 8.0 });
         if let Some(inv) = super::guide::invite_card_compact(a, super::guide::GuideContext::Deck) {
-            list = list.push(inv);
+            list = list.push(container(inv).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 8.0, left: 0.0 }));
         }
         if let Some(meta) = &a.import_meta {
             let det = match meta.detector.as_str() {
@@ -82,23 +83,11 @@ pub fn view(a: &App) -> Element<'_, Msg> {
             card = card.push(btns);
             list = list.push(container(card).width(Length::Fill).padding([8, 9]).style(panel(p.surface2, 8.0, Some(p.line))));
         }
-        for i in 0..d.slides.len() {
-            let sel = i == a.idx;
-            let multi = a.multi_slides.contains(&i);
-            list = list.push(row![
-                container(text(if multi { format!("✓{}", i + 1) } else { format!("{}", i + 1) }).size(12.5).font(if sel || multi { BOLD } else { UI }).color(if sel || multi { p.acc } else { p.muted })).width(24).align_x(Alignment::End),
-                {
-                    let btn: Element<Msg> = button(thumb_face(a, i, tw, false)).padding(1).style(thumb(sel || multi)).on_press(Msg::Select(i)).into();
-                    match super::collab::thumb_badges(a, i) {
-                        Some(bd) => iced::widget::stack![btn, container(bd).padding(4).align_y(Alignment::End)].into(),
-                        None => btn,
-                    }
-                },
-            ].spacing(6));
-        }
+        for i in 0..d.slides.len() { list = list.push(super::editview::strip_item(a, i, tw)) }
+        let tab: Element<Msg> = if a.ed.left == LeftTab::Share { super::share::tab(a) } else { crate::ui::style::scroll(list).height(Length::Fill).into() };
         body = body.push(row![
-            container(crate::ui::style::scroll(list).height(Length::Fill)).width(sw - 5.0).height(Length::Fill).style(fill(p.bg)),
-            super::split_handle(a, DragSplit::DeckLeft, true),
+            container(row![super::editview::rail(a), tab]).width(sw - 5.0).height(Length::Fill).style(fill(p.bg)),
+            super::split_handle(a, DragSplit::EditLeft, true),
         ]);
     }
     let slide = d.slides.get(a.idx);

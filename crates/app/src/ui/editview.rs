@@ -18,7 +18,7 @@ fn tab<'a>(label: &'a str, on: bool, m: Msg) -> Element<'a, Msg> {
 }
 
 /// Dải tab dọc: biểu tượng, chữ nhỏ bên dưới.
-fn rail(a: &App) -> Element<'_, Msg> {
+pub fn rail(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let item = |src: &'static str, label: &'static str, t: LeftTab| {
         let on = a.ed.left == t;
@@ -70,27 +70,38 @@ fn strip_btn(_: &iced::Theme, s: button::Status) -> button::Style {
         border: iced::border::rounded(8), ..Default::default() }
 }
 
-fn slide_list(a: &App) -> Element<'_, Msg> {
-    let p = pal();
-    let d = a.deck.as_ref().unwrap();
+/// Bề rộng ảnh thu nhỏ trong cột slide (dùng chung màn xem và màn sửa).
+pub fn strip_thumb_w(a: &App) -> f32 {
     let w = layout::edit_left_w(a.size.width, a.edit_left_ratio) - EDIT_RAIL;
-    let tw = (w - 16.0 - 8.0 - 22.0 - 6.0 - 12.0).max(60.0);
+    (w - 16.0 - 8.0 - 22.0 - 6.0 - 12.0).max(60.0)
+}
+
+/// Một dòng trong cột slide: số + ảnh + dấu cộng tác.
+pub fn strip_item(a: &App, i: usize, tw: f32) -> iced::widget::Stack<'_, Msg> {
+    let p = pal();
+    let cur = i == a.idx;
+    let multi = a.multi_slides.contains(&i);
+    let item = row![
+        container(text(if multi { format!("✓{}", i + 1) } else { format!("{}", i + 1) }).size(11).font(if cur || multi { BOLD } else { UI }).color(if cur || multi { p.acc } else { p.muted })).width(22).align_x(Alignment::End),
+        button(thumb_face(a, i, tw, false)).padding(1).style(thumb(cur || multi)).on_press(Msg::Select(i)),
+    ].spacing(6);
+    let mut st = iced::widget::stack![container(item).padding([5, 4])];
+    if let Some(bd) = super::collab::thumb_badges(a, i) {
+        st = st.push(container(bd).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 8.0, left: 32.0 }).height(Length::Fill).align_y(Alignment::End));
+    }
+    st
+}
+
+fn slide_list(a: &App) -> Element<'_, Msg> {
+    let d = a.deck.as_ref().unwrap();
+    let tw = strip_thumb_w(a);
     let mut list = Column::new().spacing(0).padding(iced::Padding { top: 8.0, right: 12.0, bottom: 8.0, left: 8.0 });
     if let Some(inv) = super::guide::invite_card_compact(a, super::guide::GuideContext::Edit) {
         list = list.push(container(inv).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 8.0, left: 0.0 }));
     }
     for i in 0..d.slides.len() {
-        let cur = i == a.idx;
-        let multi = a.multi_slides.contains(&i);
-        // .si: số + ảnh; nút nhân bản/xoá chỉ hiện khi rê chuột (.si:hover .ops), góc trên phải ảnh
-        let item = row![
-            container(text(if multi { format!("✓{}", i + 1) } else { format!("{}", i + 1) }).size(11).font(if cur || multi { BOLD } else { UI }).color(if cur || multi { p.acc } else { p.muted })).width(22).align_x(Alignment::End),
-            button(thumb_face(a, i, tw, false)).padding(1).style(thumb(cur || multi)).on_press(Msg::Select(i)),
-        ].spacing(6);
-        let mut st = iced::widget::stack![container(item).padding([5, 4])];
-        if let Some(bd) = super::collab::thumb_badges(a, i) {
-            st = st.push(container(bd).padding(iced::Padding { top: 0.0, right: 0.0, bottom: 8.0, left: 32.0 }).height(Length::Fill).align_y(Alignment::End));
-        }
+        // nút nhân bản/xoá chỉ hiện khi rê chuột (.si:hover .ops), góc trên phải ảnh
+        let mut st = strip_item(a, i, tw);
         if a.hover_strip == Some(i) {
             st = st.push(container(row![
                 small_icon(ic::VEDUP, "Nhân bản", Msg::SlideAct("dup", i)),

@@ -482,7 +482,7 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
         }
         "deck_header" => Some(R { x: 8.0, y: 2.0, w: (w - 16.0).max(200.0), h: HEADER - 4.0 }),
         "deck_side" if a.deck.is_some() => {
-            let sw = layout::side_w(w, a.deck_left_ratio);
+            let sw = layout::edit_left_w(w, a.edit_left_ratio);
             let x = if a.rail_right { 0.0 } else { rw };
             Some(R { x, y: HEADER, w: (sw - 4.0).max(120.0), h: (h - HEADER).max(160.0) })
         }

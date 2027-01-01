@@ -145,7 +145,6 @@ pub struct CopilotState {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DragSplit {
     Rail,
-    DeckLeft,
     EditLeft,
     EditRight,
     Notes,
@@ -206,7 +205,6 @@ pub struct App {
     pub last_comp_click: Option<(String, Instant)>,
     pub drag_split: Option<DragSplit>,
     pub hover_split: Option<DragSplit>,
-    pub deck_left_ratio: f32,
     pub edit_left_ratio: f32,
     pub edit_right_ratio: f32,
     pub notes_ratio: f32,
@@ -532,7 +530,6 @@ impl App {
         let arg = std::env::args_os().nth(1).map(PathBuf::from);
         let notes_size = prefs.notes_size();
         let side = !prefs.bool("noSide");
-        let deck_left_ratio = prefs.deck_left_ratio();
         let edit_left_ratio = prefs.edit_left_ratio();
         let edit_right_ratio = prefs.edit_right_ratio();
         let notes_ratio = prefs.notes_ratio();
@@ -540,7 +537,7 @@ impl App {
             main, size, dirs, prefs, rail_open_w: if rail_w >= layout::RAIL_LABEL_THRESHOLD { rail_w } else { 200.0 }, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_new: false, covers: HashMap::new(), cover_busy: false, cover_tried: Default::default(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
-            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
+            export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
         app.remote.relay_token = app.prefs.relay_token();
@@ -654,7 +651,7 @@ impl App {
                 let vis = self.deck.is_some() && self.page == Page::Deck && !self.covered();
                 // khung xem trước chỉ hiện ở màn bộ slide (không có thanh bên): giữ nguyên chỗ cả khi đang ẩn,
                 // vì vừa dời vừa hiện lại thì webview vẽ lệch
-                v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, 0.0, self.rail_right, self.deck_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
+                v.push((Slot::Preview, self.main, layout::deck_preview_custom(w, h, self.side, self.edit_left_ratio, self.notes_ratio), vis, self.file(self.idx), self.file(self.idx + 1), 0, none(), String::new()));
                 let evis = self.deck.is_some() && self.page == Page::Edit && !self.covered() && !self.center_form();
                 v.push((Slot::Edit, self.main, layout::edit_view_custom(w, h, self.side, self.ed.right == RightTab::Props, self.edit_left_ratio, self.edit_right_ratio, self.notes_ratio), evis, None, None, 0, none(), String::new()));
                 for s in [Slot::Cur, Slot::Next] { v.push((s, self.main, R { x: 0.0, y: 0.0, w: 1.0, h: 1.0 }, false, None, None, 0, none(), String::new())) }
@@ -810,6 +807,7 @@ impl App {
                 self.select_anchor = Some(0);
                 self.ai_page_picker = false;
                 self.page = Page::Deck;
+                self.ed.left = LeftTab::Slides;
                 self.refresh_library();
                 self.reset_views();
                 let mut t = Vec::new();
@@ -1688,6 +1686,8 @@ impl App {
                 if p != Page::Deck { self.refresh_library() }
                 if p == Page::Data { let _ = self.data_update(crate::formsctl::DEd::Refresh); }
                 if p == Page::Cloud { return Task::batch([self.cloud_enter(), self.sync()]) }
+                // rời màn sửa khi đang ở thẻ chỉ có trong màn sửa: màn xem về thẻ Slide
+                if p == Page::Deck && !matches!(self.ed.left, LeftTab::Slides | LeftTab::Share) { return self.update(Msg::EditLeft(LeftTab::Slides)) }
                 self.sync()
             }
             Msg::Menu(m) => { self.menu = if self.menu == m { None } else { m }; self.sync() }
@@ -2055,10 +2055,6 @@ impl App {
                             let raw = if self.rail_right { w - pt.x } else { pt.x };
                             self.rail_w = raw.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
                         }
-                        DragSplit::DeckLeft => {
-                            let rail_off = if self.rail_right { 0.0 } else { self.rail_px() };
-                            self.deck_left_ratio = ((pt.x - rail_off) / w).clamp(layout::MIN_DECK_LEFT_RATIO, layout::MAX_DECK_LEFT_RATIO);
-                        }
                         DragSplit::EditLeft => {
                             self.edit_left_ratio = ((pt.x - layout::EDIT_RAIL) / w).clamp(layout::MIN_EDIT_LEFT_RATIO, layout::MAX_EDIT_LEFT_RATIO);
                         }
@@ -2082,7 +2078,6 @@ impl App {
             Msg::MouseUp => {
                 if self.drag_split.take().is_some() {
                     self.prefs.set_rail_width(self.rail_w);
-                    self.prefs.set_deck_left_ratio(self.deck_left_ratio);
                     self.prefs.set_edit_left_ratio(self.edit_left_ratio);
                     self.prefs.set_edit_right_ratio(self.edit_right_ratio);
                     self.prefs.set_notes_ratio(self.notes_ratio);
@@ -2346,6 +2341,13 @@ impl App {
                 self.ed.comps = web::EDITOR.lock().ok().and_then(|g| g.as_ref().map(|e| e.components())).unwrap_or_default();
                 let t = self.edit_load("");
                 Task::batch([t, self.enter_left(), self.sync()])
+            }
+            // màn xem có cùng dải thẻ: Slide, Chia sẻ dùng tại chỗ; thẻ để sửa thì mở màn sửa ở đúng thẻ đó
+            Msg::EditLeft(t @ (LeftTab::Comps | LeftTab::Forms | LeftTab::Langs)) if self.page == Page::Deck => {
+                let was = std::mem::replace(&mut self.ed.left, t);
+                let go = self.update(Msg::EditOpen);
+                if self.page != Page::Edit { self.ed.left = was }
+                go
             }
             Msg::EditLeft(t) => {
                 self.forms_flush();
@@ -2949,7 +2951,18 @@ impl App {
             6730 => { let w = self.rail_w; let _ = self.update(Msg::RailToggle); let g = self.rail_w; let _ = self.update(Msg::RailToggle); println!("MARK railtoggle {w} {g} {}", self.rail_w); self.update(Msg::RailToggle) }
             6740 => Task::batch([self.update(Msg::HomeSearch("Gói".into())), self.update(Msg::SetTheme(crate::ui::style::ThemeId::Midnight)), iced::widget::operation::focus(crate::ui::shell::SEARCH_INPUT)]),
             6780 => { mark("searchtyped"); Task::none() }
-            6800 => self.update(Msg::CloseRequested(self.main)),
+            // dải thẻ bên trái đi xuyên suốt màn xem và màn sửa
+            6800 => { let p = std::env::var("OPENDECK_SELFTEST").unwrap_or_default(); Task::batch([self.update(Msg::SetTheme(crate::ui::style::ThemeId::Paper)), self.update(Msg::Open(p.into()))]) }
+            6900 => { mark("deckrail"); Task::none() }
+            6920 => self.update(Msg::EditLeft(LeftTab::Share)),
+            6950 => { mark(&format!("deckshare page={:?} left={:?}", self.page, self.ed.left)); Task::none() }
+            6970 => self.update(Msg::EditLeft(LeftTab::Forms)),
+            7050 => { mark(&format!("deckforms page={:?} left={:?}", self.page, self.ed.left)); Task::none() }
+            7070 => self.update(Msg::Page(Page::Deck)),
+            7090 => { mark(&format!("deckback page={:?} left={:?}", self.page, self.ed.left)); Task::none() }
+            7100 => self.update(Msg::EditOpen),
+            7180 => { mark("editrail"); Task::none() }
+            7200 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }
