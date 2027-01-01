@@ -61,8 +61,7 @@ fn edit_header(a: &App) -> Element<'_, Msg> {
     ].spacing(6).align_y(Alignment::Center);
     let undo = icon_btn(ic::BUNDO, "Hoàn tác (Ctrl/⌘Z)", a.ed.undo.then(|| Msg::EditCmd("undo", serde_json::Value::Null)));
     let redo = icon_btn(ic::BREDO, "Làm lại (Ctrl/⌘⇧Z)", a.ed.redo.then(|| Msg::EditCmd("redo", serde_json::Value::Null)));
-    let theme_btn = icon_btn(ic::PALETTE, "Đổi chủ đề giao diện", Some(Msg::Menu(Some(Menu::Theme))));
-    let mut right = row![undo, redo, theme_btn, Space::new().width(4)].spacing(4).align_y(Alignment::Center);
+    let mut right = row![undo, redo, Space::new().width(4)].spacing(4).align_y(Alignment::Center);
     if a.collab.connected {
         right = right.push(
             button(text("Ghim góp ý").size(12.5).font(MEDIUM).color(p.warn).wrapping(iced::widget::text::Wrapping::None))

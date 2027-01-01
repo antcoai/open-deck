@@ -208,7 +208,7 @@ const HOME_STEPS: &[GuideStep] = &[
         summary: "Nút **tài khoản** (avatar hoặc **Đăng nhập**) ở cuối thanh bên gom **Tài khoản**, **Màu giao diện**, **Cài đặt**, **Hướng dẫn** và **Đăng xuất**: đổi nhanh **8 Theme Sáng/Tối** đồng bộ cả vùng slide WebView2, mở **Cài đặt** (đổi vị trí rail Trái/Phải, cỡ chữ ghi chú) hoặc xem lại hướng dẫn.",
         shortcuts: &[("Esc", "Đóng hộp thoại")],
         deep_tips: &[
-            "4 theme Sáng (**Paper, Ocean, Emerald, Nordic**) và 4 theme Tối (**Midnight, Graphite, Sunset, Obsidian**) đổi trực tiếp ngay cả bên trong trình sửa.",
+            "4 theme Sáng (**Paper, Ocean, Emerald, Nordic**) và 4 theme Tối (**Midnight, Graphite, Sunset, Obsidian**) đổi ngay trong hộp tài khoản, áp dụng cho cả trình sửa.",
             "Bạn có thể **kéo cạnh thanh rail** để mở rộng hiện nhãn chữ hoặc thu gọn tối đa diện tích làm việc trên màn hình 1280px.",
             "Trong mục **Cài đặt giao diện**, có thêm nút **Dọn tiến trình lỗi** để giải phóng RAM nếu từng có trình duyệt chụp ảnh nền bị treo.",
         ],
