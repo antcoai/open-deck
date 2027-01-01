@@ -121,23 +121,32 @@ pub const SEARCH_INPUT: &str = "home-search";
 
 fn search_box(a: &App) -> Element<'_, Msg> {
     let p = pal();
-    let w = (a.size.width * 0.34).clamp(200.0, 460.0);
+    let w = (a.size.width * 0.40).min(a.size.width - 2.0 * (if a.rail_right { 190.0 } else { a.rail_w + 90.0 })).clamp(220.0, 560.0);
     let ph = if a.page == Page::Videos { "Tìm video" } else { "Tìm thiết kế" };
     let field = iced::widget::text_input(ph, &a.home_search)
         .id(SEARCH_INPUT)
         .on_input(Msg::HomeSearch)
         .on_submit(Msg::HomeSearchGo)
-        .size(13)
-        .padding(Padding { top: 6.0, bottom: 6.0, left: 34.0, right: 62.0 })
+        .size(13.5)
+        .line_height(iced::widget::text::LineHeight::Absolute(18.0.into()))
+        .padding(Padding { top: 7.0, bottom: 7.0, left: 38.0, right: 70.0 })
         .style(search);
+    // phím tắt vẽ như hai phím; đang có chữ thì đổi thành nút xoá tròn
+    let key = |t: &'static str| container(text(t).size(10.5).font(MEDIUM).color(p.muted).wrapping(iced::widget::text::Wrapping::None))
+        .height(18).center_y(18).padding([0, 5]).style(panel(p.surface2, 5.0, Some(p.line)));
     let tail: Element<Msg> = if a.home_search.is_empty() {
-        container(text("Ctrl K").size(11).font(MEDIUM).color(p.muted2).wrapping(iced::widget::text::Wrapping::None)).padding([2, 6]).style(panel(tint(0.06), 5.0, None)).into()
+        row![key("Ctrl"), key("K")].spacing(3).into()
     } else {
-        button(icon(ic::WCLOSE, 9.0, p.ico)).padding(6).style(flat).on_press(Msg::HomeSearch(String::new())).into()
+        button(container(icon(ic::WCLOSE, 8.0, p.muted)).center(20)).padding(0)
+            .style(|_, s| {
+                let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
+                button::Style { background: Some(tint(if hov { 0.14 } else { 0.07 }).into()), border: iced::border::rounded(10.0), ..Default::default() }
+            })
+            .on_press(Msg::HomeSearch(String::new())).into()
     };
-    let over = container(row![icon(ic::SEARCH, 15.0, p.muted2), Space::new().width(Length::Fill), tail].align_y(Alignment::Center))
-        .padding(Padding { left: 11.0, right: 6.0, ..Padding::ZERO }).width(Length::Fill).height(Length::Fill).align_y(Alignment::Center);
-    container(stack![field, over]).width(w).into()
+    let over = container(row![icon(ic::SEARCH, 16.0, if a.home_search.is_empty() { p.muted2 } else { p.ink }), Space::new().width(Length::Fill), tail].align_y(Alignment::Center))
+        .padding(Padding { left: 13.0, right: 8.0, ..Padding::ZERO }).width(Length::Fill).height(Length::Fill).align_y(Alignment::Center);
+    container(stack![field, over]).width(w).style(search_shadow).into()
 }
 
 /// Thanh trên của cửa sổ chính.
@@ -146,9 +155,23 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let has = a.deck.is_some();
     let in_deck = a.page == Page::Deck && has;
-    let mut left = row![text("OpenDeck").size(14).font(BOLD).color(p.ink)].spacing(4).align_y(Alignment::Center);
-    left = left.push(Space::new().width(4));
-    if in_deck { left = left.push(icon_btn(ic::BSIDE, "Ẩn/hiện cột slide", Some(Msg::ToggleSide))); }
+    let brand = || text("OpenDeck").size(14).font(BOLD).color(p.ink).wrapping(iced::widget::text::Wrapping::None);
+    let mut left = row![].spacing(4).align_y(Alignment::Center);
+    if in_deck {
+        left = left.push(Space::new().width(8)).push(brand()).push(Space::new().width(4)).push(icon_btn(ic::BSIDE, "Ẩn/hiện cột slide", Some(Msg::ToggleSide)));
+    } else if a.rail_right {
+        left = left.push(Space::new().width(8)).push(brand()).push(Space::new().width(4));
+    } else {
+        // phần thanh trên nằm trên thanh bên: tên app + nút thu/mở; < > sang phía khung nội dung
+        let wide = a.rail_w >= layout::RAIL_LABEL_THRESHOLD;
+        let w = (a.rail_w - 5.0).max(48.0);
+        let top: Element<Msg> = if wide {
+            let mut r = row![].align_y(Alignment::Center);
+            if a.rail_w >= 145.0 { r = r.push(brand()) }
+            container(r.push(Space::new().width(Length::Fill)).push(rail_toggle(a))).padding(Padding { left: 12.0, right: 6.0, ..Padding::ZERO }).width(w).into()
+        } else { container(rail_toggle(a)).center_x(w).into() };
+        left = left.push(top).push(Space::new().width(4));
+    }
     left = left.push(icon_btn(ic::BAINEW, "Về trang chủ", if in_deck { Some(Msg::Page(Page::Start)) } else { None }));
     left = left.push(icon_btn(ic::BBACKDECK, "Tới bộ slide đang mở", if has && !in_deck { Some(Msg::Page(Page::Deck)) } else { None }));
     if in_deck {
@@ -173,7 +196,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .push(play_btn(a))
             .spacing(6).into()
     } else {
-        Space::new().into()
+        if a.rail_right { rail_toggle(a) } else { Space::new().into() }
     };
     // trang chủ và thư viện: ô tìm kiếm nằm giữa thanh tiêu đề
     let on_home = is_home(a);
@@ -186,9 +209,16 @@ pub fn header(a: &App) -> Element<'_, Msg> {
     };
     column![
         drag_bar(container(bar.align_y(Alignment::Center))
-            .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.bg))),
+            .height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.bg))),
         container(Space::new()).width(Length::Fill).height(1).style(fill(p.bg)),
     ].into()
+}
+
+/// Nút thu gọn / mở rộng thanh bên.
+fn rail_toggle(a: &App) -> Element<'_, Msg> {
+    let wide = a.rail_w >= layout::RAIL_LABEL_THRESHOLD;
+    let src = match (a.rail_right, wide) { (false, true) => ic::RAIL_L_CLOSE, (false, false) => ic::RAIL_L_OPEN, (true, true) => ic::RAIL_R_CLOSE, (true, false) => ic::RAIL_R_OPEN };
+    icon_btn(src, if wide { "Thu gọn thanh bên" } else { "Mở rộng thanh bên" }, Some(Msg::RailToggle))
 }
 
 /// Chiều cao nút tài khoản ở đáy thanh bên, và lề quanh nó.

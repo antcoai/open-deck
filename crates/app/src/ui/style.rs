@@ -818,17 +818,29 @@ fn scroll_style(t: &Theme, s: iced::widget::scrollable::Status) -> iced::widget:
     }
     st
 }
-/// Ô tìm kiếm trên thanh tiêu đề.
+/// Ô tìm kiếm trên thanh tiêu đề: nền nổi trên thanh, viền mảnh; đang gõ thì viền màu nhấn.
 pub fn search(_t: &Theme, s: text_input::Status) -> text_input::Style {
     let p = pal();
-    let line = match s { text_input::Status::Focused { .. } => p.acc, text_input::Status::Hovered => tint(0.12), _ => Color::TRANSPARENT };
+    let (line, width) = match s {
+        text_input::Status::Focused { .. } => (p.acc, 1.5),
+        text_input::Status::Hovered => (p.muted2, 1.0),
+        _ => (p.line2, 1.0),
+    };
     text_input::Style {
-        background: Background::Color(if matches!(s, text_input::Status::Focused { .. }) { p.surface } else { tint(0.055) }),
-        border: Border { color: line, width: 1.0, radius: 8.0.into() },
+        background: Background::Color(p.surface),
+        border: Border { color: line, width, radius: 10.0.into() },
         icon: p.ico,
         placeholder: p.muted2,
         value: p.ink,
         selection: p.sel,
+    }
+}
+/// Bóng rất nhẹ dưới ô tìm kiếm.
+pub fn search_shadow(_t: &Theme) -> container::Style {
+    container::Style {
+        border: border::rounded(10.0),
+        shadow: Shadow { color: Color { a: if pal().dark { 0.3 } else { 0.06 }, ..Color::BLACK }, offset: Vector::new(0.0, 1.0), blur_radius: 3.0 },
+        ..Default::default()
     }
 }
 pub fn editor_plain(_t: &Theme, _s: text_editor::Status) -> text_editor::Style {

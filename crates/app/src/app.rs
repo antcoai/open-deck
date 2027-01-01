@@ -228,6 +228,8 @@ pub struct App {
     pub kho: crate::khoctl::KhoUi,
     pub video: crate::videoctl::VideoState,
     pub rail_w: f32,
+    /// độ rộng thanh bên trước khi thu gọn
+    rail_open_w: f32,
     pub rail_right: bool,
     pub settings_open: bool,
     pub cleanup_busy: bool,
@@ -334,6 +336,8 @@ pub enum Msg {
     SetTheme(crate::ui::style::ThemeId),
     SetRailSide(bool),
     SetRailWidth(f32),
+    /// thu gọn / mở rộng thanh bên (mở lại đúng độ rộng trước khi thu)
+    RailToggle,
     OpenLog,
     CleanupProcesses,
     CleanupDone { manual: bool, report: capture::CleanupReport },
@@ -533,7 +537,7 @@ impl App {
         let edit_right_ratio = prefs.edit_right_ratio();
         let notes_ratio = prefs.notes_ratio();
         let mut app = App {
-            main, size, dirs, prefs, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_new: false, covers: HashMap::new(), cover_busy: false, cover_tried: Default::default(), home_filter: HomeFilter::All,
+            main, size, dirs, prefs, rail_open_w: if rail_w >= layout::RAIL_LABEL_THRESHOLD { rail_w } else { 200.0 }, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_new: false, covers: HashMap::new(), cover_busy: false, cover_tried: Default::default(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
             timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, deck_left_ratio, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
@@ -1927,6 +1931,10 @@ impl App {
                 Task::batch(tasks)
             }
             Msg::SetRailSide(r) => { self.rail_right = r; self.prefs.set_rail_right(r); self.save_prefs(); self.sync() }
+            Msg::RailToggle => {
+                let w = if self.rail_w >= layout::RAIL_LABEL_THRESHOLD { self.rail_open_w = self.rail_w; layout::RAIL_MIN } else { self.rail_open_w };
+                self.update(Msg::SetRailWidth(w))
+            }
             Msg::SetRailWidth(w) => {
                 let w = w.clamp(layout::RAIL_MIN, layout::RAIL_MAX);
                 self.rail_w = w;
@@ -2937,7 +2945,11 @@ impl App {
             6660 => { mark(&format!("accin who={} menu={:?}", self.cloud_who().is_some(), self.menu)); Task::none() }
             6680 => self.update(Msg::Cloud(crate::cloudctl::Cl::Logout)),
             6700 => { mark(&format!("accend who={:?} menu={:?}", self.cloud_who(), self.menu)); Task::none() }
-            6720 => self.update(Msg::CloseRequested(self.main)),
+            6720 => { mark("searchbar"); Task::none() }
+            6730 => { let w = self.rail_w; let _ = self.update(Msg::RailToggle); let g = self.rail_w; let _ = self.update(Msg::RailToggle); println!("MARK railtoggle {w} {g} {}", self.rail_w); self.update(Msg::RailToggle) }
+            6740 => Task::batch([self.update(Msg::HomeSearch("Gói".into())), self.update(Msg::SetTheme(crate::ui::style::ThemeId::Midnight)), iced::widget::operation::focus(crate::ui::shell::SEARCH_INPUT)]),
+            6780 => { mark("searchtyped"); Task::none() }
+            6800 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }
