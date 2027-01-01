@@ -36,6 +36,8 @@ pub enum Cl {
     Logout,
     /// tài khoản đọc từ `/me` (mở app với phiên đã lưu)
     Me(Result<WsUser, CloudError>),
+    /// như `Me` nhưng đọc lúc mở app: phiên hết hạn thì chỉ về trạng thái chưa đăng nhập, không bật popup
+    Boot(Result<WsUser, CloudError>),
     Refresh,
     Listed(Result<(Vec<CloudDeck>, Vec<Folder>), CloudError>),
     Filter(Option<String>),
@@ -135,6 +137,22 @@ impl App {
     pub fn cloud_client(&self) -> Option<Cloud> {
         let (s, _, t) = self.prefs.cloud();
         (!s.trim().is_empty() && !t.trim().is_empty()).then(|| Cloud::resume(&s, &t))
+    }
+
+    /// (tên, email) của người đang đăng nhập; chưa tải được tên thì dùng email.
+    pub fn cloud_who(&self) -> Option<(String, String)> {
+        let (s, em, t) = self.prefs.cloud();
+        if s.trim().is_empty() || t.trim().is_empty() { return None }
+        let u = self.cloud.user.as_ref();
+        let email = u.map(|u| u.email.clone()).filter(|e| !e.is_empty()).unwrap_or(em);
+        let name = u.map(|u| u.name.trim().to_string()).filter(|n| !n.is_empty()).unwrap_or_else(|| email.clone());
+        Some((name, email))
+    }
+
+    /// Mở app với phiên đã lưu: đọc tên để hiện avatar.
+    pub fn cloud_boot(&self) -> Task<Msg> {
+        let Some(c) = self.cloud_client() else { return Task::none() };
+        Task::perform(async move { c.me().await }, |r| Msg::Cloud(Cl::Boot(r)))
     }
 
     fn cloud_key(&self) -> Option<String> { self.deck_path.as_ref().map(|p| p.to_string_lossy().into_owned()) }
@@ -310,6 +328,7 @@ impl App {
                 }
             }
             Cl::Logout => {
+                self.menu = None;
                 let c = self.cloud_client();
                 let (s, em, _) = self.prefs.cloud();
                 self.prefs.set_cloud(&s, &em, "");
@@ -317,7 +336,23 @@ impl App {
                 self.cloud = CloudUi { server: s, email: em, ..Default::default() };
                 self.maket_refresh();
                 self.toast("Đã đăng xuất khỏi đám mây");
-                match c { Some(c) => Task::perform(async move { let _ = c.logout().await; }, |_| Msg::Ignore), None => Task::none() }
+                let out = match c { Some(c) => Task::perform(async move { let _ = c.logout().await; }, |_| Msg::Ignore), None => Task::none() };
+                Task::batch([out, self.sync()])
+            }
+            Cl::Boot(r) => {
+                match r {
+                    Ok(u) => self.cloud.user = Some(u),
+                    // người dùng vừa đăng nhập lại trong lúc chờ thì bỏ qua
+                    Err(CloudError::Auth(_)) if self.cloud.user.is_none() => {
+                        let (s, em, _) = self.prefs.cloud();
+                        self.prefs.set_cloud(&s, &em, "");
+                        self.save_prefs();
+                        self.maket_refresh();
+                    }
+                    // mất mạng: giữ phiên, tạm hiện email
+                    Err(_) => {}
+                }
+                Task::none()
             }
             Cl::Me(r) => { match r { Ok(u) => self.cloud.user = Some(u), Err(e) => self.cloud_fail(e) } Task::none() }
             Cl::Refresh => self.cloud_list(),

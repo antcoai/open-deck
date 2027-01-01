@@ -204,8 +204,8 @@ const HOME_STEPS: &[GuideStep] = &[
     GuideStep {
         at: Some("app_menu"),
         visual: None,
-        title: "8 Chủ đề giao diện, Cài đặt & Hướng dẫn",
-        summary: "Nút **bánh răng** ở góc phải trên cùng gom **Giao diện**, **Cài đặt** và **Hướng dẫn**: đổi nhanh **8 Theme Sáng/Tối** đồng bộ cả vùng slide WebView2, mở **Cài đặt** (đổi vị trí rail Trái/Phải, cỡ chữ ghi chú) hoặc xem lại hướng dẫn.",
+        title: "Tài khoản, Màu giao diện & Cài đặt",
+        summary: "Nút **tài khoản** (avatar hoặc **Đăng nhập**) ở góc phải trên cùng gom **Tài khoản**, **Màu giao diện**, **Cài đặt**, **Hướng dẫn** và **Đăng xuất**: đổi nhanh **8 Theme Sáng/Tối** đồng bộ cả vùng slide WebView2, mở **Cài đặt** (đổi vị trí rail Trái/Phải, cỡ chữ ghi chú) hoặc xem lại hướng dẫn.",
         shortcuts: &[("Esc", "Đóng hộp thoại")],
         deep_tips: &[
             "4 theme Sáng (**Paper, Ocean, Emerald, Nordic**) và 4 theme Tối (**Midnight, Graphite, Sunset, Obsidian**) đổi trực tiếp ngay cả bên trong trình sửa.",
@@ -359,7 +359,7 @@ const VAULT_STEPS: &[GuideStep] = &[
         at: Some("home_rail"),
         visual: None,
         title: "Điều hướng nhanh giữa Kho & Trình sửa",
-        summary: "Dùng thanh điều hướng bên cạnh để quay về **Trang chủ**, **Dự án**, còn bảng hướng dẫn nằm ở nút **bánh răng** góc phải trên.",
+        summary: "Dùng thanh điều hướng bên cạnh để quay về **Trang chủ**, **Dự án**, còn bảng hướng dẫn nằm ở nút **tài khoản** góc phải trên.",
         shortcuts: &[("Esc", "Đóng modal")],
         deep_tips: &[
             "Khi đang trong trình sửa slide, bấm biểu tượng **Kho** ở cuối cột Slide để mở kho tài sản dạng modal chèn nhanh.",
@@ -435,7 +435,7 @@ const VIDEO_STEPS: &[GuideStep] = &[
         at: Some("home_rail"),
         visual: None,
         title: "Xem lại hoặc bật/tắt gợi ý mọi lúc",
-        summary: "Bấm nút **bánh răng** ở góc phải trên rồi chọn **Hướng dẫn** để mở **Trung tâm Hướng dẫn**, tra phím tắt hoặc bật/tắt gợi ý lần đầu.",
+        summary: "Bấm nút **tài khoản** ở góc phải trên rồi chọn **Hướng dẫn** để mở **Trung tâm Hướng dẫn**, tra phím tắt hoặc bật/tắt gợi ý lần đầu.",
         shortcuts: &[],
         deep_tips: &[
             "Bạn cũng có thể mở **Cài đặt** để tuỳ biến theme, độ rộng thanh điều hướng và dọn tiến trình chụp nền nếu cần.",
@@ -458,7 +458,7 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
     match at {
         "home_rail" | "app_menu" if rw == 0.0 => None,
         "home_rail" => Some(R { x: rx + 2.0, y: HEADER + 4.0, w: (rw - 6.0).max(46.0), h: (h - HEADER - 8.0).max(160.0) }),
-        "app_menu" => Some(R { x: w - 182.0, y: 4.0, w: 36.0, h: HEADER - 8.0 }),
+        "app_menu" => Some({ let bw = super::shell::account_w(a); R { x: w - 150.0 - bw, y: 4.0, w: bw + 4.0, h: HEADER - 8.0 } }),
         "home_templates" if ctx == GuideContext::Home => Some(R { x: rx + 6.0, y: HEADER + 6.0, w: (rw - 17.0).max(44.0), h: 44.0 }),
         "home_ai" | "home_dock" if ctx == GuideContext::Home => {
             let m = super::start::home_metrics(a);

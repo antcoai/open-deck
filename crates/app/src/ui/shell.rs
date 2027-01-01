@@ -173,9 +173,7 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .push(play_btn(a))
             .spacing(6).into()
     } else {
-        // giao diện, cài đặt, hướng dẫn gom vào một nút
-        let on = a.menu == Some(Menu::App);
-        button(container(icon(ic::SETTINGS, 17.0, if on { p.ink } else { p.ico })).center(30)).padding(0).style(if on { rail_on } else { flat }).on_press(Msg::Menu(Some(Menu::App))).into()
+        account_btn(a)
     };
     // trang chủ và thư viện: ô tìm kiếm nằm giữa thanh tiêu đề
     let on_home = is_home(a);
@@ -191,6 +189,82 @@ pub fn header(a: &App) -> Element<'_, Msg> {
             .padding(Padding { left: 12.0, right: 0.0, top: 0.0, bottom: 0.0 }).height(HEADER - 1.0).align_y(Alignment::Center).width(Length::Fill).style(fill(p.bg))),
         container(Space::new()).width(Length::Fill).height(1).style(fill(p.bg)),
     ].into()
+}
+
+/// Bề rộng nút tài khoản trên thanh trên: avatar khi đã đăng nhập, nút "Đăng nhập" khi chưa.
+pub fn account_w(a: &App) -> f32 { if a.cloud_who().is_some() { 32.0 } else { 116.0 } }
+
+/// Nút tài khoản: mở hộp có tài khoản, màu giao diện, cài đặt, đăng xuất.
+fn account_btn(a: &App) -> Element<'_, Msg> {
+    let p = pal();
+    let on = a.menu == Some(Menu::App);
+    let w = account_w(a);
+    let b = match a.cloud_who() {
+        Some((name, email)) => button(container(super::cloud::avatar(&name, &email, 26.0)).center(w)).padding(0)
+            .style(move |_, s| {
+                let hov = on || matches!(s, button::Status::Hovered | button::Status::Pressed);
+                button::Style { background: hov.then(|| tint(0.14).into()), border: iced::border::rounded(w / 2.0), ..Default::default() }
+            }),
+        None => button(container(row![icon(ic::USER, 15.0, p.ink), text("Đăng nhập").size(13).font(SEMI).color(p.ink).wrapping(iced::widget::text::Wrapping::None)]
+            .spacing(6).align_y(Alignment::Center)).center_x(w).center_y(30)).padding(0)
+            .style(move |_, s| {
+                let hov = on || matches!(s, button::Status::Hovered | button::Status::Pressed);
+                button::Style { background: Some(tint(if hov { 0.12 } else { 0.06 }).into()), border: iced::border::rounded(15.0), ..Default::default() }
+            }),
+    };
+    b.on_press(Msg::Menu(Some(Menu::App))).into()
+}
+
+/// Một chấm màu giao diện: nền của theme, nhân là màu nhấn; đang dùng thì có viền.
+fn theme_dot<'a>(t: ThemeId, on: bool) -> Element<'a, Msg> {
+    let tp = palette(t);
+    let b = button(container(container(Space::new()).width(12).height(12).style(panel(tp.sw_acc, 6.0, None))).center(28)).padding(0)
+        .style(move |_, s| {
+            let p = pal();
+            let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
+            button::Style {
+                background: Some(tp.sw_bg.into()),
+                border: iced::Border { color: if on { p.acc } else if hov { p.muted2 } else { p.line2 }, width: if on { 2.0 } else { 1.0 }, radius: 14.0.into() },
+                ..Default::default()
+            }
+        })
+        .on_press(Msg::SetTheme(t));
+    tooltip(b, container(text(tp.name).size(12)).padding([4, 8]).style(tip_box()), tooltip::Position::Bottom).into()
+}
+
+/// Hộp mở từ nút tài khoản.
+fn account_menu(a: &App) -> Element<'_, Msg> {
+    use crate::cloudctl::{After, Cl};
+    let p = pal();
+    let none = iced::widget::text::Wrapping::None;
+    let who = a.cloud_who();
+    let logged = who.is_some();
+    let head: Element<Msg> = match who {
+        Some((name, email)) => {
+            let same = name == email;
+            let mut c = column![text(name.clone()).size(14.5).font(SEMI).color(p.ink).wrapping(none)].spacing(1);
+            if !same { c = c.push(text(email.clone()).size(12.5).color(p.muted).wrapping(none)) }
+            row![super::cloud::avatar(&name, &email, 40.0), container(c).width(Length::Fill).clip(true)].spacing(11).align_y(Alignment::Center).into()
+        }
+        None => column![
+            text("Đăng nhập để lưu bộ slide lên đám mây và dùng kho riêng ở mọi máy.").size(13).color(p.muted),
+            button(container(text("Đăng nhập").size(13.5).font(SEMI).color(p.on_acc)).center_x(Length::Fill)).width(Length::Fill).padding([9, 12]).style(ink_pill)
+                .on_press(Msg::Cloud(Cl::LoginOpen(After::Page))),
+        ].spacing(10).into(),
+    };
+    let cur = current_theme();
+    let dots = row(ThemeId::ALL.into_iter().map(|t| theme_dot(t, t == cur))).spacing(8);
+    let themes = column![
+        row![text("Màu giao diện").size(12.5).font(SEMI).color(p.muted).width(Length::Fill), text(pal().name).size(12.5).color(p.muted2)],
+        dots,
+    ].spacing(9);
+    let mut c = column![container(head).padding([8, 10]), sep(), container(themes).padding([8, 10]), sep()].spacing(4);
+    if logged { c = c.push(item(Some(ic::USER), "Tài khoản & đám mây", None, Msg::Page(Page::Cloud))) }
+    c = c.push(item(Some(ic::AIGEAR), "Tài khoản AI", None, Msg::Ac(crate::app::Ac::Open)))
+        .push(item(Some(ic::SETTINGS), "Cài đặt", None, Msg::SettingsOpen(true)))
+        .push(item(Some(ic::BHELP), "Hướng dẫn", None, Msg::Guide(crate::app::Guide::OpenHub)));
+    if logged { c = c.push(sep()).push(item(Some(ic::LOGOUT), "Đăng xuất", None, Msg::Cloud(Cl::Logout))) }
+    container(c.width(300)).padding(6).style(pop(p.surface, p.line)).into()
 }
 
 /// Nút "Trình chiếu"; với trang web là "Xem trang" (mở bản ghép đầy đủ trong trình duyệt).
@@ -541,8 +615,8 @@ fn maket_item(a: &App) -> Option<Element<'_, Msg>> {
     a.maket_open().then(|| item(None, "Lưu vào kho maket", Some("Lần sau chỉ cần gõ một câu"), Msg::Maket(crate::maketctl::Mk::Save)))
 }
 
-/// Lề để hộp nổi nằm ngay dưới nút bánh răng, trái ba nút cửa sổ.
-fn under_gear() -> Padding { Padding { top: HEADER + 2.0, right: 3.0 * 46.0 + 10.0, ..Padding::ZERO } }
+/// Lề để hộp nổi nằm ngay dưới nút tài khoản, trái ba nút cửa sổ.
+fn under_account() -> Padding { Padding { top: HEADER + 2.0, right: 3.0 * 46.0 + 10.0, ..Padding::ZERO } }
 
 /// Hộp menu thả xuống đang mở (vẽ đè, bấm ra ngoài để đóng).
 pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
@@ -600,14 +674,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
         Menu::Ai => return ai_menu(a),
         Menu::Theme => return theme_popover(a),
         Menu::App => {
-            let c = column![
-                item(Some(ic::PALETTE), "Giao diện", Some(pal().name), Msg::Menu(Some(Menu::Theme))),
-                item(Some(ic::SETTINGS), "Cài đặt", None, Msg::SettingsOpen(true)),
-                sep(),
-                item(Some(ic::BHELP), "Hướng dẫn", None, Msg::Guide(crate::app::Guide::OpenHub)),
-            ];
-            let boxed = container(c.spacing(2).width(220)).padding(6).style(pop(pal().surface, pal().line));
-            let layer = container(boxed).width(Length::Fill).align_x(Alignment::End).padding(under_gear());
+            let layer = container(iced::widget::opaque(account_menu(a))).width(Length::Fill).align_x(Alignment::End).padding(under_account());
             return Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into());
         }
         Menu::EFile => (190.0, column![
@@ -645,7 +712,7 @@ pub fn menu_layer(a: &App) -> Option<Element<'_, Msg>> {
     Some(stack![mouse_area(container(Space::new()).width(Length::Fill).height(Length::Fill)).on_press(Msg::Menu(None)), layer].into())
 }
 
-/// Popover chọn nhanh 8 theme (4 Sáng + 4 Tối): dưới nút bánh răng ở các màn thường, dưới menu Tệp ở màn xem, góc trên phải ở màn Sửa.
+/// Popover chọn nhanh 8 theme (4 Sáng + 4 Tối): dưới nút tài khoản ở các màn thường, dưới menu Tệp ở màn xem, góc trên phải ở màn Sửa.
 fn theme_popover(a: &App) -> Option<Element<'_, Msg>> {
     let p = pal();
     let cur = current_theme();
@@ -684,7 +751,7 @@ fn theme_popover(a: &App) -> Option<Element<'_, Msg>> {
             .padding(Padding { top: HEADER + 2.0, right: 0.0, bottom: 0.0, left: 190.0 })
             .into()
     } else {
-        container(boxed).width(Length::Fill).align_x(Alignment::End).padding(under_gear()).into()
+        container(boxed).width(Length::Fill).align_x(Alignment::End).padding(under_account()).into()
     };
     Some(
         stack![

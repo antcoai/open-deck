@@ -11,7 +11,7 @@ const PALETTE: [u32; 8] = [0x4f46e5, 0x0891b2, 0x059669, 0xd97706, 0xdb2777, 0x7
 
 fn hue(s: &str) -> Color { rgb(PALETTE[s.bytes().fold(0u32, |h, c| h.wrapping_mul(31).wrapping_add(c as u32)) as usize % PALETTE.len()]) }
 
-fn avatar<'a>(name: &str, key: &str, d: f32) -> Element<'a, Msg> {
+pub(crate) fn avatar<'a>(name: &str, key: &str, d: f32) -> Element<'a, Msg> {
     let ch = name.split_whitespace().last().and_then(|w| w.chars().next()).unwrap_or('?').to_uppercase().to_string();
     container(text(ch).size(d * 0.42).font(BOLD).color(Color::WHITE)).center(d).style(panel(hue(key), d / 2.0, None)).into()
 }

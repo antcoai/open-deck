@@ -566,6 +566,7 @@ impl App {
                 |report| Msg::CleanupDone { manual: false, report },
             ));
         }
+        t.push(app.cloud_boot());
         if let Some(p) = arg { t.push(Task::done(Msg::Open(p))) }
         (app, Task::batch(t))
     }
@@ -2924,7 +2925,19 @@ impl App {
             6480 => { let l = self.maket_list(); mark(&format!("maketmine dau_rieng={} anh={} rieng={}", l[0].rieng(), self.maket.kho.anh(l[0].id()).is_file(), self.maket.mine.len())); Task::none() }
             6500 => { let t = self.update(Msg::Format("bang-ron")); let id = self.maket_list()[2].id().to_string(); Task::batch([t, self.update(Msg::Maket(crate::maketctl::Mk::Pick(id)))]) }
             6540 => { mark("maketngang"); Task::none() }
-            6560 => self.update(Msg::CloseRequested(self.main)),
+            // nút tài khoản: chưa đăng nhập rồi đã đăng nhập (đổi màu ngay trong hộp, hộp vẫn mở)
+            6560 => { self.format = deck::format::default(); Task::batch([self.update(Msg::Cloud(crate::cloudctl::Cl::Logout)), self.update(Msg::Menu(Some(Menu::App)))]) }
+            6600 => { mark(&format!("accout who={:?} menu={:?}", self.cloud_who(), self.menu)); Task::none() }
+            6620 => {
+                let s = self.prefs.relay_url();
+                self.prefs.set_cloud(&s, "lan.nguyen@opendeck.vn", "thu");
+                self.cloud.user = Some(remote::cloud::WsUser { email: "lan.nguyen@opendeck.vn".into(), name: "Nguyễn Lan".into(), ..Default::default() });
+                self.update(Msg::SetTheme(crate::ui::style::ThemeId::Ocean))
+            }
+            6660 => { mark(&format!("accin who={} menu={:?}", self.cloud_who().is_some(), self.menu)); Task::none() }
+            6680 => self.update(Msg::Cloud(crate::cloudctl::Cl::Logout)),
+            6700 => { mark(&format!("accend who={:?} menu={:?}", self.cloud_who(), self.menu)); Task::none() }
+            6720 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }
