@@ -818,17 +818,12 @@ fn scroll_style(t: &Theme, s: iced::widget::scrollable::Status) -> iced::widget:
     }
     st
 }
-/// Ô tìm kiếm trên thanh tiêu đề: nền nổi trên thanh, viền mảnh; đang gõ thì viền màu nhấn.
-pub fn search(_t: &Theme, s: text_input::Status) -> text_input::Style {
+/// Ô tìm kiếm trên thanh tiêu đề: nền nổi trên thanh, không viền.
+pub fn search(_t: &Theme, _s: text_input::Status) -> text_input::Style {
     let p = pal();
-    let (line, width) = match s {
-        text_input::Status::Focused { .. } => (p.acc, 1.5),
-        text_input::Status::Hovered => (p.muted2, 1.0),
-        _ => (p.line2, 1.0),
-    };
     text_input::Style {
         background: Background::Color(p.surface),
-        border: Border { color: line, width, radius: 10.0.into() },
+        border: border::rounded(10.0),
         icon: p.ico,
         placeholder: p.muted2,
         value: p.ink,
