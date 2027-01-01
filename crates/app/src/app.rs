@@ -383,6 +383,10 @@ pub enum Msg {
     AiChatDel,
     AiAccount(String),
     AiBriefToggle,
+    AiMore,
+    /// chọn một mục trong bảng ⋯: đóng bảng rồi làm
+    AiMoreGo(Box<Msg>),
+    AiSteps(String),
     AiBriefRm(String),
     AiUnqueue(String, bool),
     AiDone(Result<serde_json::Value, String>),
@@ -1583,6 +1587,7 @@ impl App {
         if name == "Escape" && self.cloud.panel { return self.update(Msg::Cloud(crate::cloudctl::Cl::PanelClose)) }
         if name == "Escape" && self.home_new { self.home_new = false; return Task::none() }
         if name == "Escape" && self.format_open { self.format_open = false; return Task::none() }
+        if name == "Escape" && self.ai.more { self.ai.more = false; return Task::none() }
         if name == "Escape" && self.menu.is_some() { self.menu = None; return self.sync() }
         if self.showing.is_some() {
             if name == "Escape" && self.ppop.is_some() { self.ppop = None; return self.sync() }
@@ -2093,6 +2098,7 @@ impl App {
             }
             Msg::ToggleAiPagePicker => {
                 self.ai_page_picker = !self.ai_page_picker;
+                self.ai.more = false;
                 Task::none()
             }
             Msg::SplitStart(kind) => { self.drag_split = Some(kind); self.sync() }
@@ -2266,6 +2272,9 @@ impl App {
                 self.ai_call("chatRemove", vec![id.into()])
             }
             Msg::AiAccount(id) => { self.menu = None; if self.gm.selected { self.gm.selected = false; self.prefs.set_home_gen_gamma(false); } self.ai.account = id.clone(); self.prefs.set_ai_account(&id); self.save_prefs(); Task::none() }
+            Msg::AiMore => { self.ai.more = !self.ai.more; if self.ai.more { self.ai_page_picker = false } Task::none() }
+            Msg::AiMoreGo(m) => { self.ai.more = false; self.update(*m) }
+            Msg::AiSteps(id) => { if !self.ai.steps_open.remove(&id) { self.ai.steps_open.insert(id); } Task::none() }
             Msg::AiBriefToggle => { self.ai.brief_open = !self.ai.brief_open; Task::none() }
             Msg::AiBriefRm(v) => self.ai_call("briefRemove", vec![v.into()]),
             Msg::AiUnqueue(id, edit) => {
@@ -2869,7 +2878,18 @@ impl App {
             2640 => self.edit_js(r#"(()=>{const f=document.querySelector('iframe');const d=f&&f.contentDocument;const e=d&&d.querySelector('h1[data-hp],h2[data-hp],p[data-hp]');if(!e)return;const r=e.getBoundingClientRect();const o={bubbles:true,cancelable:true,clientX:r.left+r.width/2,clientY:r.top+r.height/2,button:0,view:f.contentWindow};e.dispatchEvent(new f.contentWindow.MouseEvent('mousedown',o));e.dispatchEvent(new f.contentWindow.MouseEvent('mouseup',o));e.dispatchEvent(new f.contentWindow.MouseEvent('click',o));})()"#.to_string()),
             2680 => { mark(&format!("editsel label={:?}", self.ed.sel_label)); Task::none() }
             2700 => self.update(Msg::EditRight(RightTab::Ai)),
-            2780 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
+            2730 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
+            2742 => self.update(Msg::AiMore),
+            2750 => { mark("aimore"); Task::none() }
+            2774 => {
+                self.ai.more = false;
+                self.ai.msgs = vec![
+                    serde_json::json!({ "id": "u1", "role": "user", "text": "Làm đẹp lại slide này" }),
+                    serde_json::json!({ "id": "a1", "role": "assistant", "state": "done", "canUndo": true, "parts": [{ "t": "think", "text": "" }, { "t": "tool", "label": "Đọc slide 3", "ok": true }, { "t": "tool", "label": "Sửa slide 3", "ok": false }, { "t": "tool", "label": "Sửa slide 3", "ok": true }, { "t": "text", "text": "Đã chỉnh lại bố cục và cỡ chữ của slide." }] }),
+                ];
+                Task::none()
+            }
+            2786 => { mark("aichat"); Task::none() }
             2800 => {
                 // chỉ trong bộ nhớ (không ghi vào gói slide đang thử)
                 if let Ok(f) = serde_json::from_value::<deck::forms::Form>(crate::formsctl::sample_form()) { self.engage.forms.push(deck::forms::Form { slide: 2, auto_open: true, ..f }) }
@@ -2878,7 +2898,7 @@ impl App {
             }
             2840 => { mark("editforms"); Task::none() }
             2870 => { mark("editforms2"); Task::none() }
-            2876 => self.update(Msg::EditLeft(LeftTab::Langs)),
+            2876 => { self.ai.msgs.clear(); self.update(Msg::EditLeft(LeftTab::Langs)) }
             2890 => { mark("editlangs"); Task::none() }
             2894 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start))]),
             2900 => self.update(Msg::Menu(Some(Menu::Ai))),

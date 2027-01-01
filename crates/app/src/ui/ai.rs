@@ -3,11 +3,11 @@
 use super::icons as ic;
 use super::style::*;
 use crate::app::{App, Msg};
-use iced::widget::{button, column, container, pick_list, row, scrollable, text, text_editor, tooltip, Column, Row, Space};
+use iced::widget::{button, column, container, pick_list, row, text, text_editor, tooltip, Column, Row, Space};
 use iced::{Alignment, Border, Color, Element, Length};
 use serde_json::Value;
 
-const SUG: [&str; 4] = ["Làm bài trình bày 10 slide về: ", "Làm đẹp lại slide này, giữ nguyên nội dung", "Viết ghi chú người nói cho mọi slide", "Rút gọn chữ ở các slide quá nhiều chữ"];
+const SUG: [&str; 3] = ["Làm đẹp lại slide này, giữ nguyên nội dung", "Viết ghi chú người nói cho mọi slide", "Rút gọn chữ ở các slide quá nhiều chữ"];
 const QUICK: [(&str, &str); 4] = [
     ("Làm đẹp", "Làm đẹp lại slide này, giữ nguyên nội dung."),
     ("Rút gọn", "Rút gọn chữ trên slide này cho dễ đọc khi chiếu, giữ đủ ý."),
@@ -70,7 +70,7 @@ fn files_row<'a>(files: &[Value]) -> Option<Element<'a, Msg>> {
     Some(r.wrap().into())
 }
 
-fn message<'a>(m: &Value) -> Element<'a, Msg> {
+fn message<'a>(m: &Value, steps_open: bool) -> Element<'a, Msg> {
     let pal_c = pal();
     if m["role"] == "user" {
         let mut c = column![text(m["text"].as_str().unwrap_or("").to_string()).size(13.5).color(pal_c.ink)].spacing(5);
@@ -79,14 +79,21 @@ fn message<'a>(m: &Value) -> Element<'a, Msg> {
             container(c).padding([8, 12]).max_width(320).style(move |_| container::Style { background: Some(pal_c.blue_soft.into()), border: Border { radius: iced::border::Radius { top_left: 12.0, top_right: 12.0, bottom_right: 3.0, bottom_left: 12.0 }, ..Default::default() }, ..Default::default() })].into();
     }
     let mut c = Column::new().spacing(6);
-    c = c.push(text(m["account"].as_str().filter(|s| !s.is_empty()).unwrap_or("Trợ lý").to_string()).size(11).font(BOLD).color(pal_c.muted2));
     let parts = m["parts"].as_array().cloned().unwrap_or_default();
+    // các bước đã xong gom vào một dòng, bấm để xem từng bước; bước đang chạy hiện ở cuối
+    let tools: Vec<&Value> = parts.iter().filter(|p| p["t"] == "tool").collect();
+    let done = tools.iter().filter(|p| !p["ok"].is_null()).count();
+    if done > 0 {
+        let bad = tools.iter().filter(|p| p["ok"] == false).count();
+        let mut l = format!("{} {done} bước", if steps_open { "▾" } else { "▸" });
+        if bad > 0 { l += &format!(" · {bad} bước lỗi") }
+        c = c.push(button(text(l).size(12.5).color(pal_c.muted2)).padding(0).style(flat).on_press(Msg::AiSteps(m["id"].as_str().unwrap_or("").to_string())));
+    }
     for p in &parts {
         match p["t"].as_str().unwrap_or("") {
             "text" => c = c.push(md(p["text"].as_str().unwrap_or(""), pal_c.ink)),
             "note" => c = c.push(container(text(p["text"].as_str().unwrap_or("").to_string()).size(12.5).color(pal_c.muted)).padding([6, 10]).style(panel(pal_c.surface2, 8.0, None))),
-            "think" => c = c.push(column![text("▸ Suy nghĩ").size(12.5).color(pal_c.muted2)]),
-            "tool" => {
+            "tool" if steps_open || p["ok"].is_null() => {
                 let (mark, col) = match p["ok"].as_bool() { None => ("●", pal_c.muted), Some(true) => ("✓", pal_c.ok), Some(false) => ("!", pal_c.danger) };
                 c = c.push(row![container(text(mark).size(12.5).color(col)).width(12).align_x(Alignment::Center), text(p["label"].as_str().unwrap_or("").to_string()).size(12.5).color(pal_c.muted)].spacing(8));
             }
@@ -126,12 +133,11 @@ fn log(a: &App) -> Element<'_, Msg> {
         }
         return container(column![
             text("Bạn muốn làm gì với bộ slide?").size(15).font(BOLD).color(p.ink),
-            text("Gõ yêu cầu ở ô bên dưới hoặc đính kèm tài liệu. Trợ lý sửa thẳng vào slide, và bạn hoàn tác được.").size(13).color(p.muted),
             sug,
         ].spacing(6)).padding(12).height(Length::Fill).align_y(Alignment::Center).into();
     }
     let mut c = Column::new().spacing(12).padding(12);
-    for m in &ai.msgs { c = c.push(message(m)) }
+    for m in &ai.msgs { c = c.push(message(m, m["id"].as_str().is_some_and(|id| ai.steps_open.contains(id)))) }
     crate::ui::style::scroll(c).anchor_bottom().height(Length::Fill).into()
 }
 
@@ -146,6 +152,7 @@ fn chats(a: &App) -> Option<Element<'_, Msg>> {
     if !ai.msgs.is_empty() {
         let col = if ai.del_sure { p.danger } else { p.muted };
         r = r.push(tip(button(icon(ic::AIDEL, 15.0, col)).padding(5).style(flat).on_press(Msg::AiChatDel), "Xoá cuộc trò chuyện này"));
+        r = r.push(ib(ic::AIFRESH, "Cuộc trò chuyện mới (cuộc cũ vẫn được giữ)", Some(Msg::AiChatNew)));
     }
     Some(container(r).padding([6, 10]).into())
 }
@@ -153,9 +160,10 @@ fn chats(a: &App) -> Option<Element<'_, Msg>> {
 fn memory(a: &App) -> Option<Element<'_, Msg>> {
     let p = pal();
     let ai = &a.ai;
-    if ai.brief.is_empty() { return None }
+    // mở từ nút ⋯
+    if ai.brief.is_empty() || !ai.brief_open { return None }
     let head = button(row![
-        text(if ai.brief_open { "▾ AI đang nhớ" } else { "▸ AI đang nhớ" }).size(12.5).font(SEMI).color(p.muted),
+        text("▾ AI đang nhớ").size(12.5).font(SEMI).color(p.muted),
         text(format!("({})", ai.brief.len())).size(11.5).color(p.muted2),
     ].spacing(4)).padding([4, 10]).style(flat).on_press(Msg::AiBriefToggle);
     let mut c = column![head].spacing(2);
@@ -371,112 +379,14 @@ pub(crate) fn slash_popup<'a>(a: &'a App, q: &str, include_spell: bool) -> Eleme
     .into()
 }
 
-/// Thẻ lối tắt Rà soát chính tả offline ở đầu khung Trợ lý AI.
-fn spell_card(a: &App) -> Option<Element<'_, Msg>> {
-    let deck = a.deck.as_ref()?;
-    let p = pal();
-    let count = deck.slides.len();
-    let sub = if !a.multi_slides.is_empty() {
-        format!("Quét {} slide đang chọn · Hoặc gõ /chinh-ta", a.multi_slides.len())
-    } else {
-        format!("Quét {count} slide · Hoặc gõ /chinh-ta")
-    };
-    let badge = container(text("0 token offline").size(10.5).font(SEMI).color(p.acc))
-        .padding([2, 7])
-        .style(panel(p.surface, 999.0, Some(p.acc)));
-    let body = row![
-        container(icon(ic::BPREVIEW, 16.0, p.acc)).center(28).style(panel(p.surface, 8.0, Some(p.acc))),
-        column![
-            row![
-                text("Rà soát chính tả").size(12.5).font(BOLD).color(p.ink),
-                Space::new().width(Length::Fill),
-                badge,
-            ]
-            .align_y(Alignment::Center)
-            .spacing(4),
-            text(sub).size(11.0).color(p.muted),
-        ]
-        .spacing(1)
-        .width(Length::Fill),
-    ]
-    .spacing(8)
-    .align_y(Alignment::Center);
-    let card_btn = button(body)
-        .width(Length::Fill)
-        .padding([8, 10])
-        .style(|_, s| {
-            let pp = pal();
-            let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
-            button::Style {
-                background: Some(if hov { pp.surface } else { pp.acc_soft }.into()),
-                text_color: pp.ink,
-                border: Border { color: pp.acc, width: if hov { 1.4 } else { 1.0 }, radius: 10.0.into() },
-                ..Default::default()
-            }
-        })
-        .on_press(Msg::Spell(crate::ui::diff_review::SpellMsg::Open));
-    Some(container(card_btn).padding(iced::Padding { top: 8.0, right: 10.0, bottom: 2.0, left: 10.0 }).into())
-}
-
 fn input_box(a: &App) -> Element<'_, Msg> {
     let p = pal();
     let ai = &a.ai;
     let mut c = Column::new().spacing(5);
     if let Some(q) = queue(a) { c = c.push(q) }
-    // nút nhanh + bước đang làm
-    let mut quick = Row::new().spacing(5).align_y(Alignment::Center);
-    let doing = ai.doing();
-    if !doing.is_empty() { quick = quick.push(text(doing).size(12).color(p.muted2)) }
-    for (l, q) in QUICK {
-        let b = button(text(l).size(12)).padding([3, 10]).style(chip_style);
-        quick = quick.push(if ai.running { b } else { b.on_press(Msg::AiQuick(q.to_string())) });
-    }
-    c = c.push(crate::ui::style::scroll(quick).direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::new().width(0).scroller_width(0))));
-    // trang đang mở / chọn nhiều trang + file đính kèm
+    // kỹ năng đã chọn + file đính kèm
     let mut chips = Row::new().spacing(4);
     let mut has = false;
-    if !a.multi_slides.is_empty() {
-        let nums: Vec<String> = a.multi_slides.iter().map(|i| (i + 1).to_string()).collect();
-        let summary = if nums.len() <= 6 { nums.join(", ") } else { format!("{}…{}", nums[0], nums[nums.len() - 1]) };
-        chips = chips.push(
-            button(text(format!("{} slide: {summary}  ×", nums.len())).size(11.5).font(SEMI).color(p.acc))
-                .padding([2, 9])
-                .style(|_, _| {
-                    let p = pal();
-                    button::Style { background: Some(p.acc_soft.into()), text_color: p.acc, border: Border { color: p.acc, width: 1.0, radius: 12.0.into() }, ..Default::default() }
-                })
-                .on_press(Msg::ClearMultiSlides),
-        );
-        has = true;
-    } else if ai.auto {
-        if let Some(s) = a.deck.as_ref().and_then(|d| d.slides.get(a.idx)) {
-            chips = chips.push(container(text(format!("Trang {} · {}", a.idx + 1, s.title)).size(11.5).color(p.blue)).padding([2, 9]).style(panel(p.surface, 12.0, Some(p.blue))));
-            has = true;
-        }
-    }
-    if a.deck.is_some() {
-        let pk_on = a.ai_page_picker;
-        chips = chips.push(
-            button(text(if pk_on { "▾ Chọn trang" } else { "+ Chọn trang" }).size(11.5).color(if pk_on { p.acc } else { p.muted }))
-                .padding([2, 9])
-                .style(move |_, s| {
-                    let p = pal();
-                    let hov = matches!(s, button::Status::Hovered);
-                    button::Style { background: Some(if pk_on { p.acc_soft } else { tint(0.055) }.into()), text_color: if pk_on || hov { p.ink } else { p.muted }, border: Border { color: if pk_on || hov { p.acc } else { tint(0.0) }, width: 1.0, radius: 12.0.into() }, ..Default::default() }
-                })
-                .on_press(Msg::ToggleAiPagePicker),
-        );
-        has = true;
-    }
-    if a.import_meta.is_some() {
-        chips = chips.push(
-            button(text("Chuẩn hoá sâu AI").size(11.5).font(SEMI).color(p.acc))
-                .padding([2, 9])
-                .style(chip_style)
-                .on_press(Msg::AiNormalizeSlide),
-        );
-        has = true;
-    }
     for sid in &ai.picked_skills {
         let lbl = a.skills.list.iter().find(|s| &s.id == sid).map(|s| truncate_chars(&s.name, 26)).unwrap_or_else(|| sid.clone());
         let id_rm = sid.clone();
@@ -521,16 +431,11 @@ fn input_box(a: &App) -> Element<'_, Msg> {
     let cur_txt = ai.input.text();
     if let Some(q) = slash_query(&cur_txt) {
         c = c.push(slash_popup(a, q, true));
+    } else if ai.more {
+        c = c.push(more_panel(a));
     }
     let ph = if ai.running { "Gõ tiếp, trợ lý làm xong lượt này sẽ đọc…" } else { "Nhờ AI sửa, gõ / chọn kỹ năng…" };
     c = c.push(text_editor(&ai.input).placeholder(ph).on_action(Msg::AiInput).size(14).height(Length::Shrink).min_height(26).max_height(180).padding([2, 4]).style(editor_plain));
-    // thanh dưới (kỹ năng chỉ hiện khi gõ `/`): đính kèm · kho · tài khoản · cài đặt · cuộc mới · gửi/dừng
-    let opts: Vec<Opt> = ai.accounts.iter().map(|x| {
-        let ok = x["status"]["loggedIn"].as_bool().unwrap_or(false) || x["status"]["pending"].as_bool().unwrap_or(false);
-        Opt { id: x["id"].as_str().unwrap_or("").into(), label: format!("{}{}", x["label"].as_str().unwrap_or(""), if ok { "" } else { " · chưa kết nối" }) }
-    }).collect();
-    let cur = opts.iter().find(|o| o.id == ai.account).cloned();
-    let dot = container(Space::new()).width(8).height(8).style(panel(if ai.account_ok() { p.ok } else { p.line2 }, 4.0, None));
     let typed = !ai.input.text().trim().is_empty() || !ai.files.is_empty();
     let stop = ai.running && !typed;
     let go = button(icon(if stop { ic::AISTOP } else { ic::AISEND }, 15.0, p.on_acc)).padding(6)
@@ -539,84 +444,65 @@ fn input_box(a: &App) -> Element<'_, Msg> {
             button::Style { background: Some(if matches!(s, button::Status::Hovered) { p.acc2 } else { p.acc }.into()), border: Border { radius: 8.0.into(), ..Default::default() }, ..Default::default() }
         })
         .on_press(Msg::AiSend);
-    let bar = row![
-        ib(ic::AICLIP, "Đính kèm ảnh, PDF, Word, PowerPoint, Excel", Some(Msg::AiFiles)),
-        button(text("Kho").size(11.5).font(SEMI).color(p.muted).wrapping(iced::widget::text::Wrapping::None))
-            .padding([3, 8])
-            .style(chip_style)
-            .on_press(Msg::Vault(crate::ui::vault::VaultMsg::Open)),
-        dot,
-        pick_list(opts, cur, |o: Opt| Msg::AiAccount(o.id)).text_size(12).padding([3, 4]).width(Length::Fill).placeholder("Tài khoản AI")
-            .menu_style(menu_style)
-            .style(|t, s| { let p = pal(); let mut st = pick_list::default(t, s); st.border.width = 0.0; st.background = Color::TRANSPARENT.into(); st.text_color = p.muted; st }),
-        ib(ic::AIGEAR, "Tài khoản AI", Some(Msg::Ac(crate::app::Ac::Open))),
-        ib(ic::AIFRESH, "Cuộc trò chuyện mới (cuộc cũ vẫn được giữ)", Some(Msg::AiChatNew)),
-        tip(go, if stop { "Dừng (Esc)" } else if ai.running { "Gửi tiếp: chờ trợ lý làm xong lượt này rồi gửi (Enter)" } else { "Gửi (Enter)" }),
-    ].spacing(4).align_y(Alignment::Center);
-    let (route_opt, tok_est) = preview_route(a, &cur_txt, false);
-    let badge_lbl = match &route_opt {
-        Some(r) => format!("{}{}", r.badge(tok_est.total), if tok_est.exceeds_threshold { " ⚠" } else { "" }),
-        None => format!("~{} token{}", ai::router::format_count(tok_est.total), if tok_est.exceeds_threshold { " ⚠" } else { "" }),
-    };
-    let badge_tip = match &route_opt {
-        Some(r) => format!("{} · {} (bấm để chỉnh 2 slot / ngưỡng token)", r.reason, if tok_est.exceeds_threshold { "vượt ngưỡng cảnh báo" } else { "ước tính offline" }),
-        None => "Ước tính token offline (bấm để cấu hình tài khoản & định tuyến)".to_string(),
-    };
-    let over = tok_est.exceeds_threshold;
-    let route_badge = tip(
-        button(text(badge_lbl).size(11.0).font(SEMI).color(if over { p.danger } else { p.muted }))
-            .padding([3, 8])
-            .style(move |_, st| {
-                let pp = pal();
-                let hov = matches!(st, button::Status::Hovered | button::Status::Pressed);
-                button::Style {
-                    background: Some(if over { pp.danger_bg } else if hov { pp.hov } else { tint(0.055) }.into()),
-                    text_color: if over { pp.danger } else { pp.muted },
-                    border: Border { color: if over { pp.danger_line } else { tint(0.0) }, width: 1.0, radius: 999.0.into() },
-                    ..Default::default()
-                }
-            })
-            .on_press(Msg::Ac(crate::app::Ac::Open)),
-        badge_tip,
-    );
-    let route_row = row![
-        route_badge,
-        Space::new().width(Length::Fill),
-        text(if a.prefs.ai_auto_route() { "Tự định tuyến" } else { "Chọn tay" }).size(10.5).color(p.muted2),
-    ].align_y(Alignment::Center);
-    c = c.push(route_row);
+    // thanh dưới: đính kèm · trang đang làm · (kết nối AI khi chưa có) · thêm · gửi/dừng
+    let mut bar = row![ib(ic::AICLIP, "Đính kèm ảnh, PDF, Word, PowerPoint, Excel", Some(Msg::AiFiles))].spacing(4).align_y(Alignment::Center);
+    if a.deck.is_some() {
+        let multi = !a.multi_slides.is_empty();
+        let lbl = match a.multi_slides.len() { 0 => format!("Trang {}", a.idx + 1), n => format!("{n} trang") };
+        let on = multi || a.ai_page_picker;
+        bar = bar.push(tip(
+            button(row![text(lbl).size(12).color(if on { p.acc } else { p.muted }).wrapping(iced::widget::text::Wrapping::None), icon(ic::CHEV, 12.0, if on { p.acc } else { p.muted })].spacing(3).align_y(Alignment::Center))
+                .padding([4, 8]).style(flat).on_press(Msg::ToggleAiPagePicker),
+            "Chọn trang cho trợ lý làm",
+        ));
+    }
+    bar = bar.push(Space::new().width(Length::Fill));
+    // chỉ hiện khi chưa nối tài khoản (lượt tốn nhiều token đã có hộp hỏi lại lúc gửi)
+    let cur_acc = ai.accounts.iter().find(|x| x["id"].as_str() == Some(ai.account.as_str()));
+    let pending = cur_acc.is_some_and(|x| x["status"]["pending"].as_bool().unwrap_or(false));
+    if !ai.account_ok() && !pending {
+        bar = bar.push(button(text("Kết nối AI").size(11.5).font(SEMI).color(p.danger).wrapping(iced::widget::text::Wrapping::None)).padding([4, 8])
+            .style(|_, _| { let p = pal(); button::Style { background: Some(p.danger_bg.into()), text_color: p.danger, border: iced::border::rounded(8), ..Default::default() } })
+            .on_press(Msg::Ac(crate::app::Ac::Open)));
+    }
+    bar = bar.push(tip(button(text("⋯").size(16).font(BOLD).color(if ai.more { p.acc } else { p.muted }).line_height(1.0)).padding([5, 7]).style(flat).on_press(Msg::AiMore), "Thêm"));
+    bar = bar.push(tip(go, if stop { "Dừng (Esc)" } else if ai.running { "Gửi tiếp: chờ trợ lý làm xong lượt này rồi gửi (Enter)" } else { "Gửi (Enter)" }));
     c = c.push(bar);
     container(container(c).padding(8).style(panel(p.surface, 10.0, Some(p.line2)))).padding(iced::Padding { top: 0.0, right: 10.0, bottom: 10.0, left: 10.0 }).into()
 }
 
-/// Thanh gợi ý gọn (không làm phiền) khi lượt AI vừa tạo/sửa xuất hiện khối HTML đẹp hoặc SVG mới.
-fn vault_ai_banner(a: &App) -> Option<Element<'_, Msg>> {
-    let n = a.vault.ai_banner_count();
-    if n == 0 || a.vault.ai_banner_dismissed {
-        return None;
-    }
+/// Bảng mở từ nút ⋯: việc làm nhanh, công cụ và chọn tài khoản AI.
+fn more_panel(a: &App) -> Element<'_, Msg> {
     let p = pal();
-    Some(
-        container(
-            row![
-                text(format!("Phát hiện {n} khối HTML / SVG đẹp từ AI")).size(11.5).font(SEMI).color(p.ink).width(Length::Fill),
-                button(text("Chọn lưu Kho").size(11.0).font(SEMI).color(p.acc).wrapping(iced::widget::text::Wrapping::None))
-                    .padding([3, 8])
-                    .style(outline)
-                    .on_press(Msg::Vault(crate::ui::vault::VaultMsg::OpenSuggest(crate::ui::vault::SuggestSource::AiTurn))),
-                button(text("×").size(12.5).color(p.muted2))
-                    .padding([1, 5])
-                    .style(flat)
-                    .on_press(Msg::Vault(crate::ui::vault::VaultMsg::DismissAiBanner)),
-            ]
-            .spacing(6)
-            .align_y(Alignment::Center),
-        )
-        .padding([6, 10])
-        .width(Length::Fill)
-        .style(panel(p.acc_soft, 8.0, Some(p.acc)))
-        .into(),
-    )
+    let ai = &a.ai;
+    let go = |m: Msg| Msg::AiMoreGo(Box::new(m));
+    let it = |label: String, m: Option<Msg>| -> Element<'_, Msg> {
+        let b = button(text(label).size(13).color(if m.is_some() { p.ink } else { p.muted2 })).width(Length::Fill).padding([6, 8]).style(menu_item);
+        match m { Some(m) => b.on_press(m), None => b }.into()
+    };
+    let line = || container(Space::new()).width(Length::Fill).height(1).style(fill(p.hair));
+    let mut c = Column::new().spacing(1);
+    for (l, q) in QUICK { c = c.push(it(l.into(), (!ai.running).then(|| go(Msg::AiQuick(q.into()))))) }
+    c = c.push(line());
+    if a.deck.is_some() { c = c.push(it("Kiểm tra chính tả".into(), Some(go(Msg::Spell(crate::ui::diff_review::SpellMsg::Open))))) }
+    if a.import_meta.is_some() { c = c.push(it("Chuẩn hoá slide nhập vào".into(), Some(go(Msg::AiNormalizeSlide)))) }
+    c = c.push(it("Chèn từ kho".into(), Some(go(Msg::Vault(crate::ui::vault::VaultMsg::Open)))));
+    let n = a.vault.ai_banner_count();
+    if n > 0 {
+        c = c.push(it(format!("Lưu {n} khối vừa tạo vào kho"), Some(go(Msg::Vault(crate::ui::vault::VaultMsg::OpenSuggest(crate::ui::vault::SuggestSource::AiTurn))))));
+    }
+    if !ai.brief.is_empty() { c = c.push(it(format!("AI đang nhớ ({})", ai.brief.len()), Some(go(Msg::AiBriefToggle)))) }
+    c = c.push(line());
+    let opts: Vec<Opt> = ai.accounts.iter().map(|x| {
+        let ok = x["status"]["loggedIn"].as_bool().unwrap_or(false) || x["status"]["pending"].as_bool().unwrap_or(false);
+        Opt { id: x["id"].as_str().unwrap_or("").into(), label: format!("{}{}", x["label"].as_str().unwrap_or(""), if ok { "" } else { " · chưa kết nối" }) }
+    }).collect();
+    let cur = opts.iter().find(|o| o.id == ai.account).cloned();
+    c = c.push(row![
+        pick_list(opts, cur, |o: Opt| Msg::AiAccount(o.id)).text_size(12.5).padding([5, 8]).width(Length::Fill).placeholder("Tài khoản AI").menu_style(menu_style).style(pick_style),
+        ib(ic::AIGEAR, "Cài đặt AI", Some(go(Msg::Ac(crate::app::Ac::Open)))),
+    ].spacing(4).padding([4, 0]).align_y(Alignment::Center));
+    container(c).padding(6).width(Length::Fill).style(pop(p.surface, p.line)).into()
 }
 
 /// Tính nhanh quyết định định tuyến & ước tính token offline (không gọi mạng, không đọc toàn bộ file).
@@ -773,13 +659,9 @@ pub fn confirm_layer(a: &App) -> Option<Element<'_, Msg>> {
 
 pub fn chat(a: &App) -> Element<'_, Msg> {
     let mut c = Column::new().height(Length::Fill);
-    if let Some(sc) = spell_card(a) { c = c.push(sc) }
     if let Some(ch) = chats(a) { c = c.push(ch) }
     if let Some(m) = memory(a) { c = c.push(m) }
     c = c.push(container(log(a)).height(Length::Fill));
-    if let Some(vb) = vault_ai_banner(a) {
-        c = c.push(container(vb).padding(iced::Padding { top: 0.0, right: 10.0, bottom: 6.0, left: 10.0 }));
-    }
     c = c.push(input_box(a));
     c.into()
 }

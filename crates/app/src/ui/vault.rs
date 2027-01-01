@@ -66,7 +66,6 @@ pub enum VaultMsg {
     SaveSuggestion(String),
     SaveSelectedSuggestions,
     EditSuggestionCode(String),
-    DismissAiBanner,
     // Team Brand Kit (.odkit, GĐ 3a)
     KitName(String),
     KitAuthor(String),
@@ -137,7 +136,6 @@ pub struct VaultState {
     /// Đề xuất riêng tích luỹ từ lượt AI vừa tạo/sửa slide
     pub ai_changed_files: Vec<PathBuf>,
     pub ai_suggestions: Vec<ai::vault_suggest::VaultSuggestion>,
-    pub ai_banner_dismissed: bool,
     // Brand Kit (.odkit, GĐ 3a)
     pub kit_name: String,
     pub kit_author: String,
@@ -188,7 +186,6 @@ impl Default for VaultState {
             suggest_svg_cache: HashMap::new(),
             ai_changed_files: Vec::new(),
             ai_suggestions: Vec::new(),
-            ai_banner_dismissed: false,
             kit_name: String::new(),
             kit_author: String::new(),
             kit_version: "1.0.0".into(),
@@ -721,10 +718,6 @@ pub fn update(a: &mut App, msg: VaultMsg) -> iced::Task<Msg> {
             }
             iced::Task::none()
         }
-        VaultMsg::DismissAiBanner => {
-            a.vault.ai_banner_dismissed = true;
-            iced::Task::none()
-        }
         VaultMsg::KitName(s) => { a.vault.kit_name = s; iced::Task::none() }
         VaultMsg::KitAuthor(s) => { a.vault.kit_author = s; iced::Task::none() }
         VaultMsg::KitVersion(s) => { a.vault.kit_version = s; iced::Task::none() }
@@ -1115,7 +1108,6 @@ pub fn refresh_ai_suggestions(a: &mut App) {
     let new_cnt = found.iter().filter(|s| !s.already_in_vault).count();
     a.vault.ai_suggestions = found;
     if new_cnt > 0 {
-        a.vault.ai_banner_dismissed = false;
     }
     if a.vault.open && a.vault.tab == VaultTab::Suggest && a.vault.suggest_src == SuggestSource::AiTurn {
         a.vault.suggestions = a.vault.ai_suggestions.clone();
