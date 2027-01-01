@@ -465,14 +465,12 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
             let mut y = HEADER + m.pad_v;
             if a.error.is_some() { y += 36.0 + m.gap; }
             y += m.hero_h + m.gap;
-            let ed_h = if m.compact_v { 56.0 } else { 68.0 };
-            let boxed_h = ed_h + 52.0 + if a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty() { 26.0 } else { 0.0 };
-            let ai_h = boxed_h;
+            let ai_h = m.ai_h;
             if at == "home_ai" {
                 return Some(R { x: m.left + (m.inner_w - m.ai_w) / 2.0, y, w: m.ai_w, h: ai_h });
             }
             // hàng tiêu đề "Gần đây": Xem tất cả, Mở file
-            y += ai_h + m.gap * 2.0 + 6.0;
+            y += ai_h + m.gap * 2.0 + if m.compact_v { 6.0 } else { 18.0 };
             let one_row = m.inner_w >= 620.0;
             let tools_w = 218.0_f32.min(m.inner_w);
             Some(R {
