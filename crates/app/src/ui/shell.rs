@@ -732,8 +732,8 @@ fn ai_menu(a: &App) -> Option<Element<'_, Msg>> {
     c = c.push(sep()).push(item(Some(ic::AIGEAR), "Cài đặt AI, mô hình mặc định…", None, Msg::Ac(crate::app::Ac::Open)));
     // ngay dưới nút chọn AI trên thanh công cụ của khung nhập ở trang chủ
     let m = super::start::home_metrics(a);
-    let left = m.left + (m.inner_w - m.ai_w) / 2.0 + if a.gm.selected { 8.0 } else { 172.0 };
-    let top = HEADER + m.pad_v + m.hero_h + m.gap + if m.compact_v { 56.0 } else { 68.0 } + 46.0
+    let left = m.left + (m.inner_w - m.ai_w) / 2.0 + if a.gm.selected { 14.0 } else { 128.0 };
+    let top = HEADER + m.pad_v + m.hero_h + m.gap + m.ai_h - 6.0
         + if a.error.is_some() { 36.0 + m.gap } else { 0.0 };
     let boxed = container(c.width(360)).padding(6).style(pop(pl.surface, pl.line));
     let layer = column![Space::new().height(top), row![Space::new().width(left.min(a.size.width - 370.0).max(8.0)), boxed]];

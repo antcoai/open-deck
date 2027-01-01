@@ -32,6 +32,9 @@ pub(crate) struct HomeMetrics {
     pub gap: f32,
     /// bề rộng khung chat AI (căn giữa trang)
     pub ai_w: f32,
+    /// chiều cao ô gõ chữ và của cả khung nhập
+    pub ed_h: f32,
+    pub ai_h: f32,
 }
 
 /// Mã ô nhập AI ở trang chủ (để đưa con trỏ vào sau khi chọn kiểu clone).
@@ -49,6 +52,13 @@ fn grid(w: f32) -> (usize, f32) {
     (n, ((w - CARD_GAP * (n - 1) as f32) / n as f32).floor())
 }
 
+/// Chiều cao hàng nút, lề trong và khoảng cách của khung nhập ở trang chủ.
+const AI_BAR: f32 = 38.0;
+const AI_PAD: f32 = 14.0;
+const AI_GAP: f32 = 10.0;
+/// Hàng thẻ (kỹ năng, file đính kèm) nằm giữa ô chữ và hàng nút.
+const AI_FILES: f32 = 26.0;
+
 fn max_w(_a: &App) -> f32 { 1120.0 }
 
 pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
@@ -62,6 +72,9 @@ pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
     let maxw = max_w(a);
     let box_avail = (content_w - 2.0 * pad_h).max(200.0);
     let inner_w = box_avail.min(maxw);
+    // maket cần chỗ cho lưới mẫu bên dưới nên ô gõ thấp hơn
+    let ed_h = if avail_h < 700.0 || a.maket_on() { 64.0 } else { 108.0 };
+    let tags = !a.gm.selected && (a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty());
     let left = content_x + pad_h + (box_avail - inner_w) / 2.0;
     HomeMetrics {
         pad_v,
@@ -69,9 +82,11 @@ pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
         compact_v: avail_h < 700.0,
         left,
         inner_w,
-        hero_h: if avail_h < 700.0 { 40.0 } else { 64.0 },
+        hero_h: if avail_h < 700.0 { 44.0 } else { 84.0 },
         gap: if avail_h < 700.0 { 10.0 } else { 14.0 },
-        ai_w: inner_w.min(800.0),
+        ai_w: inner_w.min(920.0),
+        ed_h,
+        ai_h: AI_PAD * 2.0 + ed_h + AI_GAP + AI_BAR + if tags { AI_FILES + AI_GAP } else { 0.0 },
     }
 }
 
@@ -148,7 +163,7 @@ fn ai_picker(a: &App) -> Element<'_, Msg> {
             text("gamma.app").size(11.5).color(pl.muted2).wrapping(Wrapping::None),
             icon(ic::CHEV, 14.0, pl.ico),
         ].spacing(6).align_y(Alignment::Center);
-        return button(r).padding([5, 8]).style(flat).on_press(Msg::Menu(Some(crate::app::Menu::Ai))).into();
+        return button(container(r).center_y(Length::Fill)).height(AI_BAR).padding([0, 12]).style(ai_chip).on_press(Msg::Menu(Some(crate::app::Menu::Ai))).into();
     }
     let cur = a.ai.accounts.iter().find(|x| x["id"].as_str() == Some(a.ai.account.as_str()));
     let (p, sub, on) = match cur {
@@ -164,7 +179,7 @@ fn ai_picker(a: &App) -> Element<'_, Msg> {
     let mut r = row![badge(&p), text(name).size(13.5).font(SEMI).color(if on { pl.ink } else { pl.muted }).wrapping(Wrapping::None)].spacing(6).align_y(Alignment::Center);
     if !sub.is_empty() { r = r.push(text(sub).size(11.5).color(pl.muted2).wrapping(Wrapping::None)) }
     r = r.push(icon(ic::CHEV, 14.0, pl.ico));
-    button(r).padding([5, 8]).style(flat).on_press(Msg::Menu(Some(crate::app::Menu::Ai))).into()
+    button(container(r).center_y(Length::Fill)).height(AI_BAR).padding([0, 12]).style(ai_chip).on_press(Msg::Menu(Some(crate::app::Menu::Ai))).into()
 }
 
 /// Hình chữ nhật thu nhỏ đúng tỉ lệ khổ (cạnh dài `max` px).
@@ -176,6 +191,12 @@ fn format_shape(f: &deck::format::Format, max: f32, on: bool) -> Element<'static
     container(Space::new().width(sw).height(sh)).style(panel(if on { p.blue_soft } else { p.surface2 }, 3.0, Some(c))).into()
 }
 
+/// Nút trong hàng công cụ của khung nhập: nền nhạt, bo tròn.
+fn ai_chip(_t: &iced::Theme, s: button::Status) -> button::Style {
+    let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
+    button::Style { background: Some(tint(if hov { 0.1 } else { 0.05 }).into()), text_color: pal().ink, border: iced::border::rounded(AI_BAR / 2.0), ..Default::default() }
+}
+
 /// Nút chọn khổ nhỏ trên thanh khung chat.
 fn format_chip(a: &App) -> Element<'_, Msg> {
     let p = pal();
@@ -185,7 +206,7 @@ fn format_chip(a: &App) -> Element<'_, Msg> {
         text(f.name).size(13.5).font(SEMI).color(p.ink).wrapping(Wrapping::None),
         icon(ic::CHEV, 14.0, p.ico),
     ].spacing(6).align_y(Alignment::Center);
-    button(r).padding([5, 8]).style(flat).on_press(Msg::FormatMenu(!a.format_open)).into()
+    button(container(r).center_y(Length::Fill)).height(AI_BAR).padding([0, 12]).style(ai_chip).on_press(Msg::FormatMenu(!a.format_open)).into()
 }
 
 /// Popup chọn loại thiết kế và khổ (bấm nút khổ trên khung chat).
@@ -233,28 +254,27 @@ pub fn format_layer(a: &App) -> Option<Element<'_, Msg>> {
     Some(iced::widget::opaque(stack![scrim, container(iced::widget::opaque(boxed)).center(Length::Fill)]))
 }
 
-fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
+fn ai_box(a: &App, ed_h: f32) -> Element<'_, Msg> {
     use deck::format::Group;
     let p = pal();
     let ph = match (a.gm.selected, a.clone_mode) {
         (false, Some(m)) => m.placeholder(),
         (false, None) => match a.format.group {
-            Group::Present => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng… (gõ / để chọn kỹ năng)",
+            Group::Present => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm…\nGõ / để chọn kỹ năng",
             Group::Print => "Vd: Poster ngày hội đọc sách 21/4 ở thư viện trường, tông cam ấm, có lịch hoạt động và mã QR đăng ký…",
             Group::Social => "Vd: Bài đăng giới thiệu món trà sữa mới của quán, giảm 20% tuần này, phong cách trẻ trung…",
             Group::Banner => "Vd: Ảnh bìa fanpage cho tiệm hoa, tông hồng pastel, khẩu hiệu “Gửi yêu thương mỗi ngày”…",
             Group::Outdoor => "Gõ một câu là đủ. Vd: Chào mừng đoàn Sở Giáo dục về thăm trường THPT Nguyễn Trãi, 15/1/2027, tông xanh…",
             Group::Web => "Vd: Trang giới thiệu quán cà phê sân vườn ở Đà Lạt: menu nổi bật, giờ mở cửa, bản đồ, nút gọi đặt bàn…",
         },
-        _ => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm, giọng trang trọng… (gõ / để chọn kỹ năng)",
+        _ => "Vd: Làm 10 slide giới thiệu ứng dụng ghi chú cuộc họp cho ban giám đốc, tông xanh đậm…\nGõ / để chọn kỹ năng",
     };
-    let ed_h = if compact_v { 56.0 } else { 68.0 };
     let editor = text_editor(&a.ai_text)
         .id(AI_INPUT)
         .placeholder(ph)
         .on_action(Msg::AiEdit)
-        .size(14.5)
-        .padding([8, 12])
+        .size(16)
+        .padding([6, 8])
         .height(ed_h)
         .style(editor_plain);
 
@@ -301,21 +321,21 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
     let mk = a.maket_on();
     let busy = (a.gm.selected && a.gm.busy) || (mk && a.maket.busy);
     let go_label = if busy { if mk { "Đang tạo…" } else { "Gamma đang tạo…" }.to_string() } else if a.gm.selected || a.format.is_slides() { "Tạo slide".into() } else { format!("Tạo {}", a.format.name.to_lowercase()) };
-    let go = button(text(go_label).size(13.5).font(SEMI).color(p.on_acc).wrapping(Wrapping::None)).padding([7, 16]).style(ink_pill);
+    let go = button(container(text(go_label).size(14.5).font(SEMI).color(p.on_acc).wrapping(Wrapping::None)).center_y(Length::Fill)).height(AI_BAR).padding([0, 22]).style(|t, s| { let mut st = ink_pill(t, s); st.border = iced::border::rounded(AI_BAR / 2.0); st });
     let go = if busy { go } else { go.on_press(Msg::AiGo) };
 
-    let mut left_tools = Row::new().spacing(4).align_y(Alignment::Center);
+    let mut left_tools = Row::new().spacing(8).align_y(Alignment::Center);
     if !a.gm.selected {
         left_tools = left_tools.push(
-            button(row![icon(ic::AICLIP, 15.0, p.ico), text("Đính kèm").size(13).color(p.ico).wrapping(Wrapping::None)].spacing(5).align_y(Alignment::Center))
-                .padding([5, 8]).style(flat_muted).on_press(Msg::AiAttach),
+            button(container(row![icon(ic::AICLIP, 16.0, p.ico), text("Đính kèm").size(13.5).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)].spacing(6).align_y(Alignment::Center)).center_y(Length::Fill))
+                .height(AI_BAR).padding([0, 12]).style(ai_chip).on_press(Msg::AiAttach),
         );
     }
     left_tools = left_tools.push(picker);
     if !a.gm.selected {
         left_tools = left_tools.push(format_chip(a));
     }
-    let bar = row![left_tools.wrap().vertical_spacing(4), Space::new().width(Length::Fill), go]
+    let bar = row![container(left_tools.wrap().vertical_spacing(6)).width(Length::Fill), go]
         .spacing(8)
         .align_y(Alignment::Center);
 
@@ -330,7 +350,13 @@ fn ai_box(a: &App, compact_v: bool) -> Element<'_, Msg> {
     }
     let col = col.push(bar);
 
-    let boxed: Element<Msg> = container(col.spacing(4)).padding([6, 8]).style(card()).into();
+    let boxed: Element<Msg> = container(col.spacing(AI_GAP)).padding(AI_PAD).style(|t| {
+        let mut st = card()(t);
+        st.border.radius = 22.0.into();
+        st.shadow.blur_radius = 36.0;
+        st.shadow.offset.y = 8.0;
+        st
+    }).into();
     let mut out = column![boxed].spacing(8);
     if let Some(e) = &a.ai.home_err {
         out = out.push(container(text(e.clone()).size(12.5).color(p.danger)).padding([7, 10]).width(Length::Fill).style(panel(p.danger_bg, 9.0, Some(p.danger_line))));
@@ -783,9 +809,9 @@ fn home(a: &App, m: HomeMetrics) -> Element<'_, Msg> {
     } else {
         format!("{} về điều gì?", a.format.name)
     };
-    col = col.push(container(text(head).size(if m.compact_v { 22.0 } else { 28.0 }).font(SEMI).color(p.ink)).center_x(Length::Fill).center_y(m.hero_h));
-    col = col.push(container(container(ai_box(a, m.compact_v)).width(m.ai_w)).center_x(Length::Fill));
-    col = col.push(Space::new().height(6.0));
+    col = col.push(container(text(head).size(if m.compact_v { 24.0 } else { 34.0 }).font(SEMI).color(p.ink)).center_x(Length::Fill).center_y(m.hero_h));
+    col = col.push(container(container(ai_box(a, m.ed_h)).width(m.ai_w)).center_x(Length::Fill));
+    col = col.push(Space::new().height(if m.compact_v { 6.0 } else { 18.0 }));
     // maket: chỗ của thư viện nhường cho lưới mẫu (thư viện vẫn ở trang Slides)
     if a.maket_on() { return col.push(makets(a, m.inner_w)).into() }
     col.push(library_section(a, m.inner_w, false)).into()
