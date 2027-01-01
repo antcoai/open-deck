@@ -402,7 +402,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
         if let Some(d) = &a.deck {
             let mut pills = Row::new().spacing(4);
             for i in 0..d.slides.len() {
-                let on = a.multi_slides.contains(&i) || (a.multi_slides.is_empty() && i == a.idx);
+                let on = a.multi_slides.contains(&i);
                 pills = pills.push(
                     button(text(format!("{}", i + 1)).size(11.5).font(if on { SEMI } else { UI }).color(if on { p.on_acc } else { p.ink }))
                         .padding([2, 8])
@@ -419,9 +419,8 @@ fn input_box(a: &App) -> Element<'_, Msg> {
                 );
             }
             let act_row = row![
-                button(text("Trang này").size(11).color(p.muted)).padding([1, 6]).style(flat).on_press(Msg::ClearMultiSlides),
                 button(text("Cả bộ").size(11).color(p.blue)).padding([1, 6]).style(flat).on_press(Msg::SelectAllMultiSlides),
-                button(text("Xoá chọn").size(11).color(p.muted)).padding([1, 6]).style(flat).on_press(Msg::ClearMultiSlides),
+                button(text("Bỏ chọn").size(11).color(if a.multi_slides.is_empty() { p.muted2 } else { p.muted })).padding([1, 6]).style(flat).on_press_maybe((!a.multi_slides.is_empty()).then_some(Msg::ClearMultiSlides)),
                 Space::new().width(Length::Fill),
                 button(text("Xong").size(11).font(SEMI).color(p.acc)).padding([1, 6]).style(flat).on_press(Msg::ToggleAiPagePicker),
             ].spacing(4).align_y(Alignment::Center);
@@ -448,7 +447,7 @@ fn input_box(a: &App) -> Element<'_, Msg> {
     let mut bar = row![ib(ic::AICLIP, "Đính kèm ảnh, PDF, Word, PowerPoint, Excel", Some(Msg::AiFiles))].spacing(4).align_y(Alignment::Center);
     if a.deck.is_some() {
         let multi = !a.multi_slides.is_empty();
-        let lbl = match a.multi_slides.len() { 0 => format!("Trang {}", a.idx + 1), n => format!("{n} trang") };
+        let lbl = match a.multi_slides.len() { 0 => "Chọn trang".to_string(), 1 => format!("Trang {}", a.multi_slides.first().map_or(0, |i| i + 1)), n => format!("{n} trang") };
         let on = multi || a.ai_page_picker;
         bar = bar.push(tip(
             button(row![text(lbl).size(12).color(if on { p.acc } else { p.muted }).wrapping(iced::widget::text::Wrapping::None), icon(ic::CHEV, 12.0, if on { p.acc } else { p.muted })].spacing(3).align_y(Alignment::Center))
@@ -529,13 +528,7 @@ pub fn preview_route(a: &App, prompt: &str, fresh: bool) -> (Option<ai::router::
         low_spec_mode: a.prefs.low_spec_mode(),
         confirm_threshold: a.prefs.ai_confirm_threshold(),
     };
-    let page_count = if fresh || !a.ai.auto || a.page != crate::app::Page::Edit {
-        0
-    } else if !a.multi_slides.is_empty() {
-        a.multi_slides.len()
-    } else {
-        usize::from(a.deck.is_some())
-    };
+    let page_count = if fresh || a.page != crate::app::Page::Edit { 0 } else { a.multi_slides.len() };
     let mut attached_images = 0usize;
     let mut attached_doc_chars = 0usize;
     for f in &a.ai.files {
@@ -553,14 +546,9 @@ pub fn preview_route(a: &App, prompt: &str, fresh: bool) -> (Option<ai::router::
         .filter_map(|sid| a.skills.list.iter().find(|s| &s.id == sid).map(|s| s.bytes))
         .sum();
     let mut slide_chars = 0usize;
-    if !fresh && a.ai.auto && a.page == crate::app::Page::Edit {
+    if !fresh && a.page == crate::app::Page::Edit {
         if let Some(d) = &a.deck {
-            let indices: Vec<usize> = if !a.multi_slides.is_empty() {
-                a.multi_slides.iter().copied().collect()
-            } else {
-                vec![a.idx]
-            };
-            for i in indices.into_iter().take(12) {
+            for i in a.multi_slides.iter().copied().take(12) {
                 if let Some(s) = d.slides.get(i) {
                     if let Some(abs) = deck::resolve(&d.root, &s.file) {
                         let len = std::fs::metadata(abs).map(|m| m.len() as usize).unwrap_or(0);

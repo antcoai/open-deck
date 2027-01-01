@@ -1378,7 +1378,7 @@ fn send(inner: &Arc<Inner>, a: SendArgs, fresh: bool) -> BoxFut<'_, R<Value>> {
         i.emit(UiEvent::Running { on: true });
         drop(st);
         let where_ = match a.slide {
-            Some(s) => format!("(Đang xem slide {}{})", s + 1, a.selection.as_ref().filter(|x| !x.is_empty()).map(|x| format!("; khối đang chọn: {}", head(x, 1500))).unwrap_or_default()),
+            Some(s) => format!("(Đang xem slide {}{}{})", s + 1, if pg.is_empty() { "; chưa chọn trang nào, chỉ hiểu là slide này khi yêu cầu nói \"slide này\", \"trang này\", \"slide hiện tại\"" } else { "" }, a.selection.as_ref().filter(|x| !x.is_empty()).map(|x| format!("; khối đang chọn: {}", head(x, 1500))).unwrap_or_default()),
             None => String::new(),
         };
         let ask_text = [

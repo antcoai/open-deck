@@ -1172,14 +1172,9 @@ impl App {
         }
         if fresh { args["format"] = serde_json::json!(self.format.id) }
         if !fresh && self.page == Page::Edit {
-            if !self.multi_slides.is_empty() {
-                let pages: Vec<usize> = self.multi_slides.iter().copied().collect();
-                args["slide"] = serde_json::json!(pages[0]);
-                args["pages"] = serde_json::json!(pages);
-            } else if self.ai.auto {
-                args["slide"] = serde_json::json!(self.idx);
-                args["pages"] = serde_json::json!([self.idx]);
-            }
+            // chỉ trang người dùng tự tích mới gửi kèm; chưa tích thì chỉ báo đang xem trang nào
+            args["slide"] = serde_json::json!(self.multi_slides.first().copied().unwrap_or(self.idx));
+            args["pages"] = serde_json::json!(self.multi_slides);
         }
         if !self.ai.picked_skills.is_empty() {
             args["skills"] = serde_json::json!(self.ai.picked_skills);
@@ -2060,10 +2055,7 @@ impl App {
                     }
                     self.select_anchor = Some(anc);
                 } else if self.ctrl {
-                    if self.multi_slides.is_empty() && target != self.idx {
-                        self.multi_slides.insert(self.idx);
-                        self.multi_slides.insert(target);
-                    } else if !self.multi_slides.remove(&target) {
+                    if !self.multi_slides.remove(&target) {
                         self.multi_slides.insert(target);
                     }
                     self.select_anchor = Some(target);
@@ -2078,10 +2070,7 @@ impl App {
             Msg::ToggleMultiSlide(i) => {
                 let last = self.deck.as_ref().map(|d| d.slides.len().saturating_sub(1)).unwrap_or(0);
                 let target = i.min(last);
-                if self.multi_slides.is_empty() && target != self.idx {
-                    self.multi_slides.insert(self.idx);
-                    self.multi_slides.insert(target);
-                } else if !self.multi_slides.remove(&target) {
+                if !self.multi_slides.remove(&target) {
                     self.multi_slides.insert(target);
                 }
                 self.select_anchor = Some(target);
@@ -2246,7 +2235,7 @@ impl App {
                 self.ai.pending_send = None;
                 self.sync()
             }
-            Msg::AiQuick(q) => { self.ai.auto = true; self.ai_send(q, false) }
+            Msg::AiQuick(q) => self.ai_send(q, false),
             Msg::AiFiles => Task::perform(async {
                 rfd::AsyncFileDialog::new().set_title("Đính kèm").add_filter("Tài liệu, ảnh", &["pdf", "docx", "pptx", "xlsx", "txt", "md", "csv", "png", "jpg", "jpeg", "webp", "gif"])
                     .pick_files().await.map(|v| v.into_iter().map(|h| h.path().to_path_buf()).collect()).unwrap_or_default()
@@ -2881,15 +2870,17 @@ impl App {
             2730 => { mark(&format!("editai accounts={}", self.ai.accounts.len())); Task::none() }
             2742 => self.update(Msg::AiMore),
             2750 => { mark("aimore"); Task::none() }
+            2756 => self.update(Msg::ToggleAiPagePicker),
+            2764 => { mark(&format!("aipick chon={:?}", self.multi_slides)); Task::none() }
             2774 => {
-                self.ai.more = false;
+                let _ = self.update(Msg::ToggleMultiSlide(0));
                 self.ai.msgs = vec![
                     serde_json::json!({ "id": "u1", "role": "user", "text": "Làm đẹp lại slide này" }),
                     serde_json::json!({ "id": "a1", "role": "assistant", "state": "done", "canUndo": true, "parts": [{ "t": "think", "text": "" }, { "t": "tool", "label": "Đọc slide 3", "ok": true }, { "t": "tool", "label": "Sửa slide 3", "ok": false }, { "t": "tool", "label": "Sửa slide 3", "ok": true }, { "t": "text", "text": "Đã chỉnh lại bố cục và cỡ chữ của slide." }] }),
                 ];
                 Task::none()
             }
-            2786 => { mark("aichat"); Task::none() }
+            2786 => { mark(&format!("aichat chon={:?}", self.multi_slides)); Task::none() }
             2800 => {
                 // chỉ trong bộ nhớ (không ghi vào gói slide đang thử)
                 if let Ok(f) = serde_json::from_value::<deck::forms::Form>(crate::formsctl::sample_form()) { self.engage.forms.push(deck::forms::Form { slide: 2, auto_open: true, ..f }) }
@@ -2898,7 +2889,7 @@ impl App {
             }
             2840 => { mark("editforms"); Task::none() }
             2870 => { mark("editforms2"); Task::none() }
-            2876 => { self.ai.msgs.clear(); self.update(Msg::EditLeft(LeftTab::Langs)) }
+            2876 => { self.ai.msgs.clear(); self.multi_slides.clear(); self.ai_page_picker = false; self.update(Msg::EditLeft(LeftTab::Langs)) }
             2890 => { mark("editlangs"); Task::none() }
             2894 => Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start))]),
             2900 => self.update(Msg::Menu(Some(Menu::Ai))),

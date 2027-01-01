@@ -112,8 +112,6 @@ pub struct AiUi {
     /// các tin đang mở chi tiết từng bước
     pub steps_open: std::collections::HashSet<String>,
     pub del_sure: bool,
-    /// tự gửi kèm trang đang mở
-    pub auto: bool,
     pub conn: crate::app::Connect,
     /// lỗi ở ô Tạo slide trang chủ
     pub home_err: Option<String>,
@@ -130,7 +128,7 @@ impl AiUi {
         let svc = AiService::new(AiConfig { data_dir: data_dir.join("ai"), decks_dir: decks_dir.to_path_buf(), can_install: true, gemini_base: None, home_dir: None }, deck.clone(), Arc::new(Shots));
         AiUi {
             svc, deck, opened_rx: rx, key: String::new(), chat: String::new(), chats: vec![], msgs: vec![], running: false, queue: vec![], accounts: vec![],
-            account: String::new(), files: vec![], picked_skills: vec![], uploading: 0, input: iced::widget::text_editor::Content::new(), brief: vec![], brief_open: false, more: false, steps_open: Default::default(), del_sure: false, auto: true, conn: Default::default(), home_err: None, threshold_in: String::new(), pending_send: None,
+            account: String::new(), files: vec![], picked_skills: vec![], uploading: 0, input: iced::widget::text_editor::Content::new(), brief: vec![], brief_open: false, more: false, steps_open: Default::default(), del_sure: false, conn: Default::default(), home_err: None, threshold_in: String::new(), pending_send: None,
         }
     }
 
