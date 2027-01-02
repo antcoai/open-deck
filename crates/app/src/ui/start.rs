@@ -58,7 +58,7 @@ fn grid(w: f32) -> (usize, f32) {
 const AI_BAR: f32 = 38.0;
 const AI_PAD: f32 = 14.0;
 const AI_GAP: f32 = 10.0;
-/// Hàng thẻ (kỹ năng, file đính kèm) nằm giữa ô chữ và hàng nút.
+/// Hàng thẻ (kỹ năng, file đính kèm) nằm đầu khung, trên ô chữ.
 const AI_FILES: f32 = 26.0;
 /// Hàng chọn loại thiết kế phía trên khung nhập.
 const KIND_H: f32 = 38.0;
@@ -382,14 +382,16 @@ fn ai_box(a: &App, ed_h: f32) -> Element<'_, Msg> {
         .spacing(8)
         .align_y(Alignment::Center);
 
-    let mut col = column![editor];
+    // thẻ đính kèm nằm đầu khung, trên ô gõ
+    // (luôn có ô chứa, kể cả khi trống, để ô gõ không đổi chỗ và mất con trỏ khi thêm/bỏ thẻ)
+    let tags = if has_tags(a) && !a.gm.selected {
+        container(files.wrap().vertical_spacing(5)).padding(Padding { top: 0.0, right: 8.0, bottom: AI_GAP, left: 8.0 })
+    } else { container(Row::new().wrap()) };
+    let mut col = column![column![tags, editor]];
     if !a.gm.selected {
         if let Some(q) = crate::ui::ai::slash_query(&a.ai_text.text()) {
             col = col.push(crate::ui::ai::slash_popup(a, q, false));
         }
-    }
-    if has_tags(a) && !a.gm.selected {
-        col = col.push(container(files.wrap().vertical_spacing(5)).padding([0, 8]));
     }
     let col = col.push(bar);
 
