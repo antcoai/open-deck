@@ -28,6 +28,8 @@ pub(crate) struct HomeMetrics {
     pub inner_w: f32,
     /// chiều cao dòng tiêu đề lớn
     pub hero_h: f32,
+    /// hàng chọn loại thiết kế dưới tiêu đề (0 khi ẩn)
+    pub kind_h: f32,
     /// khoảng cách giữa các khối
     pub gap: f32,
     /// bề rộng khung chat AI (căn giữa trang)
@@ -58,8 +60,20 @@ const AI_PAD: f32 = 14.0;
 const AI_GAP: f32 = 10.0;
 /// Hàng thẻ (kỹ năng, file đính kèm) nằm giữa ô chữ và hàng nút.
 const AI_FILES: f32 = 26.0;
+/// Hàng chọn loại thiết kế phía trên khung nhập.
+const KIND_H: f32 = 38.0;
+/// Loại hay dùng hiện sẵn trên hàng; còn lại nằm trong "Khác".
+const KINDS: [&str; 5] = ["slide-16-9", "phong-hoi-truong", "poster-a3", "post-square", "web-page"];
+
+impl HomeMetrics {
+    /// Khoảng từ mép trên phần nội dung tới khung nhập (chưa tính lề trên và dòng báo lỗi).
+    pub fn ai_top(&self) -> f32 { self.hero_h + self.gap + if self.kind_h > 0.0 { self.kind_h + self.gap } else { 0.0 } }
+}
 
 fn max_w(_a: &App) -> f32 { 1120.0 }
+
+/// Khung nhập có hàng thẻ đính kèm (loại thiết kế, kiểu clone, kỹ năng, file).
+fn has_tags(a: &App) -> bool { a.format_on || a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty() }
 
 pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
     let rw = a.rail_w.clamp(crate::layout::RAIL_MIN, crate::layout::RAIL_MAX);
@@ -74,7 +88,7 @@ pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
     let inner_w = box_avail.min(maxw);
     // maket cần chỗ cho lưới mẫu bên dưới nên ô gõ thấp hơn
     let ed_h = if avail_h < 700.0 || a.maket_on() { 64.0 } else { 108.0 };
-    let tags = !a.gm.selected && (a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty());
+    let tags = !a.gm.selected && has_tags(a);
     let left = content_x + pad_h + (box_avail - inner_w) / 2.0;
     HomeMetrics {
         pad_v,
@@ -83,6 +97,7 @@ pub(crate) fn home_metrics(a: &App) -> HomeMetrics {
         left,
         inner_w,
         hero_h: if avail_h < 700.0 { 44.0 } else { 84.0 },
+        kind_h: if a.gm.selected { 0.0 } else { KIND_H },
         gap: if avail_h < 700.0 { 10.0 } else { 14.0 },
         ai_w: inner_w.min(920.0),
         ed_h,
@@ -191,25 +206,45 @@ fn format_shape(f: &deck::format::Format, max: f32, on: bool) -> Element<'static
     container(Space::new().width(sw).height(sh)).style(panel(if on { p.blue_soft } else { p.surface2 }, 3.0, Some(c))).into()
 }
 
-/// Nút trong hàng công cụ của khung nhập: nền nhạt, bo tròn.
+/// Nút trong hàng công cụ của khung nhập: không nền, chỉ hiện nền nhạt khi rê chuột.
 fn ai_chip(_t: &iced::Theme, s: button::Status) -> button::Style {
     let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
-    button::Style { background: Some(tint(if hov { 0.1 } else { 0.05 }).into()), text_color: pal().ink, border: iced::border::rounded(AI_BAR / 2.0), ..Default::default() }
+    button::Style { background: hov.then(|| tint(0.06).into()), text_color: pal().ink, border: iced::border::rounded(AI_BAR / 2.0), ..Default::default() }
 }
 
-/// Nút chọn khổ nhỏ trên thanh khung chat.
-fn format_chip(a: &App) -> Element<'_, Msg> {
+/// Hàng chọn loại thiết kế phía trên khung nhập: vài loại hay dùng, còn lại trong "Khác".
+/// Loại đã chọn thành thẻ đính kèm trong khung nhập; bấm lại để bỏ.
+fn kinds(a: &App, w: f32) -> Element<'_, Msg> {
+    const GAP: f32 = 8.0;
     let p = pal();
-    let f = a.format;
-    let r = row![
-        container(format_shape(f, 15.0, false)).center(17),
-        text(f.name).size(13.5).font(SEMI).color(p.ink).wrapping(Wrapping::None),
-        icon(ic::CHEV, 14.0, p.ico),
-    ].spacing(6).align_y(Alignment::Center);
-    button(container(r).center_y(Length::Fill)).height(AI_BAR).padding([0, 12]).style(ai_chip).on_press(Msg::FormatMenu(!a.format_open)).into()
+    let pill = |on: bool, r: Row<'static, Msg>, m: Msg| button(container(r.spacing(7).align_y(Alignment::Center)).center_y(Length::Fill)).height(36).padding([0, 14])
+        .style(move |_, s| {
+            let p = pal();
+            let hov = matches!(s, button::Status::Hovered | button::Status::Pressed);
+            button::Style {
+                background: Some(if on { p.blue_soft } else { tint(if hov { 0.1 } else { 0.05 }) }.into()),
+                text_color: if on { p.blue } else { p.ink },
+                border: Border { color: if on { p.blue } else { Color::TRANSPARENT }, width: 1.0, radius: 999.0.into() },
+                ..Default::default()
+            }
+        }).on_press(m);
+    let label = |s: &'static str, on: bool| text(s).size(13.5).font(if on { SEMI } else { MEDIUM }).color(if on { p.blue } else { p.ink }).wrapping(Wrapping::None);
+    let mut r = Row::new().spacing(GAP);
+    // cửa sổ hẹp: bớt loại cho vừa một hàng, luôn chừa chỗ cho "Khác"
+    let mut left = w - 92.0;
+    let mut shown = false;
+    for f in KINDS.iter().filter_map(|id| deck::format::find(id)) {
+        left -= f.name.chars().count() as f32 * 7.8 + 54.0 + GAP;
+        if left < 0.0 { break }
+        let on = a.format_on && a.format.id == f.id;
+        shown |= on;
+        r = r.push(pill(on, row![container(format_shape(f, 15.0, on)).center(17), label(f.name, on)], if on { Msg::FormatClear } else { Msg::Format(f.id) }));
+    }
+    let on = a.format_on && !shown;
+    r.push(pill(on, row![label("Khác", on), icon(ic::CHEV, 14.0, if on { p.blue } else { p.ico })], Msg::FormatMenu(true))).into()
 }
 
-/// Popup chọn loại thiết kế và khổ (bấm nút khổ trên khung chat).
+/// Popup chọn loại thiết kế và khổ (bấm "Khác" trên hàng chọn loại).
 pub fn format_layer(a: &App) -> Option<Element<'_, Msg>> {
     use deck::format::{Group, FORMATS};
     if !a.format_open || a.gm.selected || a.page != Page::Start { return None }
@@ -227,7 +262,7 @@ pub fn format_layer(a: &App) -> Option<Element<'_, Msg>> {
     for g in Group::ALL {
         let mut tiles = Row::new().spacing(GAP);
         for f in FORMATS.iter().filter(|f| f.group == g) {
-            let on = a.format.id == f.id;
+            let on = a.format_on && a.format.id == f.id;
             let r = row![
                 container(format_shape(f, 26.0, on)).center(30),
                 column![
@@ -279,6 +314,17 @@ fn ai_box(a: &App, ed_h: f32) -> Element<'_, Msg> {
         .style(editor_plain);
 
     let mut files = Row::new().spacing(6);
+    if a.format_on {
+        files = files.push(
+            button(row![format_shape(a.format, 13.0, true), text(format!("{}  ×", a.format.name)).size(12.5).font(SEMI).color(p.blue).wrapping(Wrapping::None)].spacing(6).align_y(Alignment::Center))
+                .padding([3, 10])
+                .style(|_, _| {
+                    let pp = pal();
+                    button::Style { background: Some(pp.blue_soft.into()), text_color: pp.blue, border: Border { color: pp.blue, width: 1.0, radius: 999.0.into() }, ..Default::default() }
+                })
+                .on_press(Msg::FormatClear),
+        );
+    }
     if let Some(m) = a.clone_mode {
         files = files.push(
             button(text(format!("{}  ×", m.label())).size(12.5).font(SEMI).color(p.acc).wrapping(Wrapping::None))
@@ -320,11 +366,11 @@ fn ai_box(a: &App, ed_h: f32) -> Element<'_, Msg> {
     let picker = ai_picker(a);
     let mk = a.maket_on();
     let busy = (a.gm.selected && a.gm.busy) || (mk && a.maket.busy);
-    let go_label = if busy { if mk { "Đang tạo…" } else { "Gamma đang tạo…" }.to_string() } else if a.gm.selected || a.format.is_slides() { "Tạo slide".into() } else { format!("Tạo {}", a.format.name.to_lowercase()) };
+    let go_label = if busy { if mk { "Đang tạo…" } else { "Gamma đang tạo…" }.to_string() } else if a.gm.selected || a.format.is_slides() { "Tạo slide".into() } else { format!("Tạo {}", lower_first(a.format.name)) };
     let go = button(container(text(go_label).size(14.5).font(SEMI).color(p.on_acc).wrapping(Wrapping::None)).center_y(Length::Fill)).height(AI_BAR).padding([0, 22]).style(|t, s| { let mut st = ink_pill(t, s); st.border = iced::border::rounded(AI_BAR / 2.0); st });
     let go = if busy { go } else { go.on_press(Msg::AiGo) };
 
-    let mut left_tools = Row::new().spacing(8).align_y(Alignment::Center);
+    let mut left_tools = Row::new().spacing(2).align_y(Alignment::Center);
     if !a.gm.selected {
         left_tools = left_tools.push(
             button(container(row![icon(ic::AICLIP, 16.0, p.ico), text("Đính kèm").size(13.5).font(MEDIUM).color(p.ink).wrapping(Wrapping::None)].spacing(6).align_y(Alignment::Center)).center_y(Length::Fill))
@@ -332,9 +378,6 @@ fn ai_box(a: &App, ed_h: f32) -> Element<'_, Msg> {
         );
     }
     left_tools = left_tools.push(picker);
-    if !a.gm.selected {
-        left_tools = left_tools.push(format_chip(a));
-    }
     let bar = row![container(left_tools.wrap().vertical_spacing(6)).width(Length::Fill), go]
         .spacing(8)
         .align_y(Alignment::Center);
@@ -345,7 +388,7 @@ fn ai_box(a: &App, ed_h: f32) -> Element<'_, Msg> {
             col = col.push(crate::ui::ai::slash_popup(a, q, false));
         }
     }
-    if (a.clone_mode.is_some() || !a.ai_files.is_empty() || !a.ai.picked_skills.is_empty()) && !a.gm.selected {
+    if has_tags(a) && !a.gm.selected {
         col = col.push(container(files.wrap().vertical_spacing(5)).padding([0, 8]));
     }
     let col = col.push(bar);
@@ -365,6 +408,12 @@ fn ai_box(a: &App, ed_h: f32) -> Element<'_, Msg> {
         out = out.push(gamma_job(j));
     }
     out.into()
+}
+
+/// Viết thường chữ đầu, giữ nguyên tên riêng phía sau ("Tài liệu A4" → "tài liệu A4").
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default()
 }
 
 /// Khung một mẫu maket: viền và nền xanh nhạt khi chọn.
@@ -810,6 +859,7 @@ fn home(a: &App, m: HomeMetrics) -> Element<'_, Msg> {
         format!("{} về điều gì?", a.format.name)
     };
     col = col.push(container(text(head).size(if m.compact_v { 24.0 } else { 34.0 }).font(SEMI).color(p.ink)).center_x(Length::Fill).center_y(m.hero_h));
+    if m.kind_h > 0.0 { col = col.push(container(kinds(a, m.ai_w)).center_x(Length::Fill).center_y(m.kind_h)) }
     col = col.push(container(container(ai_box(a, m.ed_h)).width(m.ai_w)).center_x(Length::Fill));
     col = col.push(Space::new().height(if m.compact_v { 6.0 } else { 18.0 }));
     // maket: chỗ của thư viện nhường cho lưới mẫu (thư viện vẫn ở trang Slides)

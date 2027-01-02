@@ -195,6 +195,8 @@ pub struct App {
     pub format_open: bool,
     /// khổ của bộ sẽ tạo ở trang chủ (deck::format)
     pub format: &'static deck::format::Format,
+    /// người dùng đã tự chọn loại (hiện thành thẻ đính kèm); chưa chọn thì theo khổ mặc định
+    pub format_on: bool,
     pub notes_size: f32,
     pub export: Option<ExportPanel>,
     pub remote: Remote,
@@ -319,6 +321,7 @@ pub enum Msg {
     Format(&'static str),
     /// mở/đóng bảng chọn khổ trong khung chat
     FormatMenu(bool),
+    FormatClear,
     /// tạo bộ trống theo khổ (trang khởi đầu, không qua AI)
     NewBlank(&'static str),
     /// đổi khổ bộ đang mở (nhờ trợ lý AI dàn lại từng trang)
@@ -544,7 +547,7 @@ impl App {
         let mut app = App {
             main, size, dirs, prefs, rail_open_w: if rail_w >= layout::RAIL_LABEL_THRESHOLD { rail_w } else { 200.0 }, page: Page::Start, menu: None, side, library: vec![], videos: vec![], confirm_remove: None, spec_open: false, home_search: String::new(), home_new: false, covers: HashMap::new(), cover_busy: false, cover_tried: Default::default(), home_filter: HomeFilter::All,
             deck: None, deck_path: None, import_meta: None, import_fonts_busy: false, import_headless_busy: false, current: Arc::new(RwLock::new(None)), idx: 0, thumbs: vec![], showing: None, web_phone: false, ppop: None,
-            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), notes_size,
+            timer_custom: String::new(), error: None, toast: None, ai_text: text_editor::Content::new(), ai_files: vec![], clone_mode: None, format_open: false, format: deck::format::default(), format_on: false, notes_size,
             export: None, remote: Remote::new(&bin_dir), ai: crate::aictl::AiUi::new(&ai_data, &ai_decks), shift: false, ctrl: false, select_anchor: None, page_picked: false, ai_page_picker: false, last_comp_click: None, drag_split: None, hover_split: None, edit_left_ratio, edit_right_ratio, notes_ratio, gm: GammaUi::new(&gm_data, &gm_decks, gm_sel), guide: crate::ui::guide::GuideMode::Closed, guide_first: false, confirm_video: None, hover_deck: None, hover_strip: None, ed: EditState { left: LeftTab::Slides, right: RightTab::Props, undo: false, redo: false, ready: false, loaded: None, sel_label: String::new(), saved: None, notes: text_editor::Content::new(), notes_file: None, notes_at: None, notes_state: String::new(), bar_sent: String::new(), comps: vec![] }, engage: Engage::default(), forms: Default::default(), share: Default::default(), cloud: Default::default(), mau: Default::default(), kho: Default::default(), maket: Default::default(), video, rail_w, rail_right, settings_open: false, cleanup_busy: false, cleanup_note: String::new(), selected_brand_kit: None, vault: crate::ui::vault::VaultState::default(), collab: crate::collabctl::CollabState::default(), i18n: crate::i18nctl::I18nState::default(), spell: crate::ui::diff_review::SpellState::default(), skills: crate::ui::skills::SkillState::default(), multi_slides: std::collections::BTreeSet::new(), copilot: CopilotState::default(), export_cancel: None, thumb_gen: 0, thumb_cancel: None, thumb_error_shown: false, jobs_tx, jobs_rx, main_ready: false, scales: HashMap::new(), views: HashMap::new(), tx, rx, selftest,
         };
         app.remote.relay_url = app.prefs.relay_url();
@@ -1888,13 +1891,14 @@ impl App {
             Msg::AiAttached(v) => { for p in v { if !self.ai_files.contains(&p) { self.ai_files.push(p) } } Task::none() }
             Msg::AiUnattach(i) => { if i < self.ai_files.len() { self.ai_files.remove(i); } Task::none() }
             Msg::Format(id) => {
-                if let Some(f) = deck::format::find(id) { self.format = f }
+                if let Some(f) = deck::format::find(id) { self.format = f; self.format_on = true }
                 self.format_open = false;
                 self.ai.home_err = None;
                 // mẫu đang chọn không có ở khổ mới thì bỏ chọn
                 if self.maket.sel.as_ref().is_some_and(|s| !self.maket_list().iter().any(|u| u.id() == s)) { self.maket.sel = None }
                 Task::none()
             }
+            Msg::FormatClear => { let t = self.update(Msg::Format(deck::format::default().id)); self.format_on = false; t }
             Msg::FormatMenu(on) => { self.format_open = on; Task::none() }
             Msg::ChangeFormat(id) => {
                 self.menu = None;
@@ -3018,7 +3022,7 @@ impl App {
             6500 => { let t = self.update(Msg::Format("bang-ron")); let id = self.maket_list()[2].id().to_string(); Task::batch([t, self.update(Msg::Maket(crate::maketctl::Mk::Pick(id)))]) }
             6540 => { mark("maketngang"); Task::none() }
             // nút tài khoản: chưa đăng nhập rồi đã đăng nhập (đổi màu ngay trong hộp, hộp vẫn mở)
-            6560 => { self.format = deck::format::default(); Task::batch([self.update(Msg::Cloud(crate::cloudctl::Cl::Logout)), self.update(Msg::Menu(Some(Menu::App)))]) }
+            6560 => { self.format = deck::format::default(); self.format_on = false; Task::batch([self.update(Msg::Cloud(crate::cloudctl::Cl::Logout)), self.update(Msg::Menu(Some(Menu::App)))]) }
             6600 => { mark(&format!("accout who={:?} menu={:?}", self.cloud_who(), self.menu)); Task::none() }
             6620 => {
                 let s = self.prefs.relay_url();
@@ -3055,7 +3059,18 @@ impl App {
             7510 => Task::batch([self.update(Msg::EditRight(RightTab::Props)), self.update(Msg::EditLeft(LeftTab::Forms))]),
             7530 => { mark("propsforms"); Task::none() }
             7650 => { mark("propsforms2"); Task::none() }
-            7670 => self.update(Msg::CloseRequested(self.main)),
+            // trang chủ: hàng chọn loại, loại đã chọn thành thẻ đính kèm, popup "Khác", cửa sổ nhỏ nhất
+            7670 => { self.ai_text = text_editor::Content::new(); Task::batch([self.update(Msg::EditLeft(LeftTab::Slides)), self.update(Msg::Page(Page::Start)), self.update(Msg::FormatClear)]) }
+            7720 => { mark("homekinds"); Task::none() }
+            7770 => self.update(Msg::Format("slide-16-9")),
+            7790 => { mark("homepick"); Task::none() }
+            7840 => self.update(Msg::FormatMenu(true)),
+            7860 => { mark("homemore"); Task::none() }
+            7910 => { let t = self.update(Msg::Format("a4-doc")); Task::batch([t, self.update(Msg::Menu(Some(Menu::Ai)))]) }
+            7930 => { mark("homeother"); Task::none() }
+            7980 => Task::batch([self.update(Msg::Menu(None)), window::resize(self.main, Size::new(900.0, 600.0))]),
+            8030 => { mark("homesmall"); Task::none() }
+            8080 => self.update(Msg::CloseRequested(self.main)),
             _ => Task::none(),
         }
     }

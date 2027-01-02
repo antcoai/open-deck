@@ -167,7 +167,7 @@ const HOME_STEPS: &[GuideStep] = &[
         at: Some("home_ai"),
         visual: None,
         title: "Tạo bài bằng AI hoặc Clone phong cách",
-        summary: "Mô tả chủ đề, số slide và tông màu ngay ở ô trung tâm. Bạn có thể **Đính kèm** PDF/Word/PPTX/Excel/Ảnh, gõ **/** để chọn kỹ năng, chọn **16 khổ thiết kế**. Muốn clone ảnh hay trang web thì bấm **Tạo mới**.",
+        summary: "Mô tả chủ đề, số slide và tông màu ngay ở ô trung tâm. Bạn có thể **Đính kèm** PDF/Word/PPTX/Excel/Ảnh, gõ **/** để chọn kỹ năng, chọn **loại thiết kế** ở hàng phía trên (bấm **Khác** để xem đủ các khổ). Muốn clone ảnh hay trang web thì bấm **Tạo mới**.",
         shortcuts: &[("/", "Gọi kỹ năng"), ("Ctrl O", "Mở thư mục")],
         deep_tips: &[
             "Gợi ý prompt rõ ràng: “10 slide giới thiệu sản phẩm cho ban giám đốc, tông xanh đậm, giọng trang trọng, có bảng KPI”.",
@@ -464,7 +464,7 @@ fn target(a: &App, ctx: GuideContext, at: &str) -> Option<R> {
             let m = super::start::home_metrics(a);
             let mut y = HEADER + m.pad_v;
             if a.error.is_some() { y += 36.0 + m.gap; }
-            y += m.hero_h + m.gap;
+            y += m.ai_top();
             let ai_h = m.ai_h;
             if at == "home_ai" {
                 return Some(R { x: m.left + (m.inner_w - m.ai_w) / 2.0, y, w: m.ai_w, h: ai_h });
